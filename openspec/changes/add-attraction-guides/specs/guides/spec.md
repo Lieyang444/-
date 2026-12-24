@@ -113,9 +113,11 @@ scene_cards:       id CHAR(36) PK, slug VARCHAR(96) UNIQUE, title VARCHAR(120), 
                    createdAt DATETIME(3), updatedAt DATETIME(3)
 guide_revision_log: id BIGINT AUTO_INCREMENT PK, guideId CHAR(36) NOT NULL, snapshotJson JSON NOT NULL,
                    publishedBy CHAR(36) NOT NULL, createdAt DATETIME(3)          -- append-only
-page_view_stats:   id BIGINT AUTO_INCREMENT PK, targetType ENUM('attraction','guide','post') NOT NULL,
+page_view_stats:   id BIGINT AUTO_INCREMENT PK, targetType ENUM('attraction','card','post') NOT NULL,
                    targetId CHAR(36) NOT NULL, date DATE NOT NULL, pv INT UNSIGNED NOT NULL DEFAULT 1,
                    UNIQUE KEY uk_target_day (targetType, targetId, date)          -- 榜单唯一数据源(home 读)
+                   -- 裁决：MVP 草图的 'guide' 并入 'attraction'（guide 1:1，详情即景点页，S2.3）；
+                   -- 'card' 为 S3.2 场景卡 PV；'post' 预留给社区 P1，本期无写入方。
 index_outbox:      id BIGINT AUTO_INCREMENT PK, sourceType ENUM('guide','card') NOT NULL,
                    sourceId CHAR(36) NOT NULL, op ENUM('UPSERT','DELETE') NOT NULL, version INT UNSIGNED NOT NULL,
                    status ENUM('PENDING','DONE','FAILED') NOT NULL DEFAULT 'PENDING',
