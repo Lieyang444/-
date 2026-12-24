@@ -132,6 +132,10 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
     // BFF→后端身份戳（tasks 3.6 配套）：后端 require-bff-client 开关开启时凭此放行写请求；
     // 注意这是 BFF 自己打的，不是转发浏览器头（浏览器的同名头只用于 BFF 侧写门）。
     headers.set("x-bff-client", "1");
+    // 16C 登记：后端 register 按 IP 限流，须透传真实客户端 IP（前端反代层设置 XFF 时原样转发）。
+    // Next 的 Request 不暴露 socket peer；无代理层时后端只见 BFF 主机地址（灰带：外网部署须配前置 nginx X-Forwarded-For）。
+    const xff = req.headers.get("x-forwarded-for");
+    if (xff) headers.set("x-forwarded-for", xff);
     const ct = req.headers.get("content-type");
     if (ct) headers.set("content-type", ct);
     if (bearer) headers.set("authorization", `Bearer ${bearer}`);

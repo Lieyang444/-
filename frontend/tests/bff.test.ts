@@ -241,3 +241,37 @@ describe("S3.4 SSE 透传与 logout", () => {
     expect(await res.json()).toEqual({ status: "UP" });
   });
 });
+
+describe("S1.6 BFF 客户端 IP 透传（16C 登记灰带，tasks 3.1）", () => {
+  it("入站带 X-Forwarded-For：原样转发（后端 register IP 桶按真实首 IP 计）", async () => {
+    const spy = stubFetch(async (_url, init) => {
+      const up = new Headers(init?.headers);
+      expect(up.get("x-forwarded-for")).toBe("203.0.113.7, 10.0.0.1");
+      return jsonRes({ id: "u1" }, 201);
+    });
+    const res = await forward(
+      makeReq("/api/bff/auth/register", {
+        method: "POST",
+        body: "{}",
+        headers: { "x-bff-client": "1", "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
+      }),
+      { path: "/api/v1/auth/register", write: true },
+    );
+    expect(res.status).toBe(201);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("入站无 XFF：不发明伪值（无代理层时后端按 socket 地址归桶，灰带登记在前置 nginx）", async () => {
+    const spy = stubFetch(async (_url, init) => {
+      const up = new Headers(init?.headers);
+      expect(up.get("x-forwarded-for")).toBeNull();
+      return jsonRes({ id: "u1" }, 201);
+    });
+    const res = await forward(
+      makeReq("/api/bff/auth/register", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/register", write: true },
+    );
+    expect(res.status).toBe(201);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});

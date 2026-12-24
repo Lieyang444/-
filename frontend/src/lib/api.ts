@@ -2,17 +2,24 @@
 // 写请求自动带 `x-bff-client: 1`（BFF 写门，§4.2 CSRF 双保险）；token 永不进浏览器。
 // 上层只依赖 status 与 code，永不解析 message 文本（A1）。
 
+/** 后端封套 §3.3：fieldErrors 为数组形 [{field,message,code?}]（code 如 CITY_UNKNOWN）。 */
+export interface FieldError {
+  field: string;
+  message: string;
+  code?: string;
+}
+
 export interface ApiErrorBody {
   code: string;
   message: string;
-  fieldErrors?: Record<string, string>;
+  fieldErrors?: FieldError[];
   traceId?: string;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly fieldErrors?: Record<string, string>;
+  readonly fieldErrors?: FieldError[];
   readonly traceId?: string;
 
   constructor(status: number, body: ApiErrorBody) {

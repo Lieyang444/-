@@ -1,4 +1,5 @@
 import { serverFetch } from "../server/backend";
+import { AccountWidget } from "../components/AccountWidget";
 import { HealthButton } from "../components/HealthButton";
 import { t } from "../lib/copy";
 
@@ -20,6 +21,7 @@ export default async function HomePage() {
     <main>
       <h1>{t("app.title", undefined, "en")}</h1>
       <p>{up ? t("health.serverUp", undefined, "en") : t("health.serverDown", undefined, "en")}</p>
+      <AccountWidget />
       <HealthButton />
     </main>
   );

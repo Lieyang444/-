@@ -1,5 +1,13 @@
 // A5：埋点事件命名 域_动作，必须先在此白名单登记，未登记事件编译失败。
-export const TRACK_EVENTS = ["health_probe"] as const;
+export const TRACK_EVENTS = [
+  "health_probe",
+  // add-account-profile A5（proposal 登记名，逐字）：
+  "auth_register",
+  "auth_login_success",
+  "auth_login_fail",
+  "auth_logout",
+  "profile_save",
+] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 
 // 骨架实现：仅 console 输出；接入真实分析端点由后续 change 替换本函数体。

@@ -18,9 +18,9 @@
 
 ## 3. 前端（Next/BFF）
 
-- [ ] 3.1 BFF auth 路由：at/rt HttpOnly Cookie 写入/剥离/轮换/清除（架构 §4.2 属性逐项） — 验证：浏览器全链路无 token 可见。附带（16C 登记）：BFF 转发须带 `X-Forwarded-For` 客户端真实 IP，否则后端 register 每 IP 限流会把同机 BFF 后的全站注册流量灌进同一个桶
-- [ ] 3.2 登录/注册浮层 + 401→refresh→重放管线（含单飞锁） — 验证：会话过期编辑不丢数据
-- [ ] 3.3 档案页表单 + 字典全量 key + 埋点 5 事件 — 验证：typecheck + build + vitest 绿
+- [x] 3.1 BFF auth 路由：at/rt HttpOnly Cookie 写入/剥离/轮换/清除（架构 §4.2 属性逐项） — 验证：vitest bff.test.ts 14/14（双 Cookie 属性逐项、剥离、轮换、清除）+ 浏览器 E2E 2026-12-24（注册→登录态→刷新后会话存续）。XFF 透传已补：入站有 XFF 原样转发、无则不发明伪值（2 测试；无代理层时后端按 socket 地址归桶，外网部署前置 nginx 设 XFF = 灰带）
+- [x] 3.2 登录/注册浮层 + 401→refresh→重放管线（含单飞锁） — 验证：管线在 server/bff.ts（"at 失效：单飞 refresh→轮换→重放"、"并发双请求共用一次 refresh"两测试）——"会话过期编辑不丢数据"由 BFF 重放承担，客户端零 refresh；AuthModal/AccountWidget/fetchMe（401=匿名语义，account.test.ts 7/7）；E2E 注册→档案保存→整页刷新登录态与数据均在。三方对照抓出并纠正一处漂移：me 路由曾误登记 `/users/me`，按 spec R5 归位 `/auth/me`（E2E 404 暴露）
+- [x] 3.3 档案页表单 + 字典全量 key + 埋点 5 事件 — 验证：typecheck + build + vitest 24/24 全绿；档案页四字段表单（8 城/枚举选项）；en/zh 全量 key（zh 键集由类型强制对齐）；TRACK_EVENTS 白名单登记 5 事件，E2E 实测 `[track] auth_register`/`profile_save` 控制台输出（login_success/fail/logout 组件接线 + 白名单在册，收口冒烟补测）
 
 ## 4. 收口
 
