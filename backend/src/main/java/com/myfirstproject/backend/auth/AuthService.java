@@ -28,6 +28,9 @@ public class AuthService {
     public record IssuedSession(String id, String email, Instant createdAt,
                                 String accessToken, String refreshToken) {}
 
+    /** refresh 轮换响应：只有双 token（S3.1——不重复回 user，BFF 只换 Cookie）。 */
+    public record Tokens(String accessToken, String refreshToken) {}
+
     private record UserRow(String id, String email, String passwordHash, Instant createdAt) {}
 
     private static final String PASSWORD_FIELD = "password";
@@ -92,6 +95,52 @@ public class AuthService {
         }
         loginFailLimiter.reset(email); // S2.4：一次成功登录清零失败计数
         return issueSession(user);
+    }
+
+    /**
+     * R3 一次性轮换（S3.1/S3.2/S3.5）：UPDATE ... WHERE revokedAt IS NULL 的 affected-rows 就是
+     * 原子裁决点——同 jti 并发双发恰一个抢到（A3"成功数==1"）；抢不到的先整族吊销再 401 REFRESH_REUSED
+     * （宁可误伤要求重登，S3.5 裁决原文）。jti 签名有效但库里不存在（伪造/清理过的旧 token）同样走 REUSED，
+     * 不给"这枚签名是不是真的"任何反馈面。
+     * 已知灰带：双发场景下若败者吊销先于胜者 INSERT 提交，胜者新行可幸存——语义仍是"该族至多一枚活票"，
+     * 攻击者拿不到活票；反向（胜者票被败者吊销）按 S3.5"宁可误伤"接受。
+     * 逐语句 autocommit 而非 @Transactional：败者路径"吊销+抛 401"若共事务，抛出即回滚吊销（反向失效）；
+     * 胜者路径最坏"claim 提交而 INSERT 失败"= 该族全灭强制重登——fail-closed 方向可接受。
+     */
+    public Tokens rotateRefresh(String sub, String jti, String familyId) {
+        int claimed = jdbc.update(
+                "UPDATE refresh_tokens SET revokedAt = NOW(3) WHERE jti = ? AND revokedAt IS NULL", jti);
+        if (claimed == 0) {
+            jdbc.update("UPDATE refresh_tokens SET revokedAt = NOW(3) WHERE familyId = ? AND revokedAt IS NULL",
+                    familyId);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_REUSED",
+                    "This session has been signed out. Please sign in again.");
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        String newJti = Uuid7.next();
+        jdbc.update("INSERT INTO refresh_tokens (id, userId, jti, familyId, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+                Uuid7.next(), sub, newJti, familyId,
+                Timestamp.from(now.plusSeconds(JwtService.REFRESH_TTL_SECONDS)), Timestamp.from(now));
+        return new Tokens(jwt.issueAccessToken(sub), jwt.issueRefreshToken(sub, newJti, familyId));
+    }
+
+    /** R4 登出：该用户全部族一次吊销（S4.1 全端下线）；调用方保证无有效凭据时不进这里（S4.2 no-op）。 */
+    public void logoutAllFor(String userId) {
+        jdbc.update("UPDATE refresh_tokens SET revokedAt = NOW(3) WHERE userId = ? AND revokedAt IS NULL", userId);
+    }
+
+    /** R5 me：{id,email,createdAt} 平铺（S5.1）。sub 必有点查得到（FK 保证），查不到按 AUTH_REQUIRED 防御性收敛。 */
+    public record PublicUser(String id, String email, Instant createdAt) {}
+
+    public PublicUser me(String userId) {
+        List<PublicUser> rows = jdbc.query("SELECT id, email, createdAt FROM users WHERE id = ?",
+                (rs, i) -> new PublicUser(rs.getString("id"), rs.getString("email"),
+                        rs.getTimestamp("createdAt").toInstant()),
+                userId);
+        if (rows.isEmpty()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "Authentication is required.");
+        }
+        return rows.get(0);
     }
 
     /** 一次登录 = 一个新 refresh 族（S2.6 多设备并行；族吊销在 R3/R4 语义里）。 */

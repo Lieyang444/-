@@ -1,0 +1,76 @@
+package com.myfirstproject.backend.auth;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.OptionalLong;
+
+import com.myfirstproject.backend.auth.JwtService.Claims;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * 安全链内的 access 认证 + R7 已认证限流（account spec R5/R7）：
+ * - 只认 typ=access——refresh token 打 /me 之类一律视同无凭据（S5.2 不细分原因，统一走入口点 AUTH_REQUIRED，
+ *   避免探测面）；refresh/logout 端点自带 Bearer 分诊，不依赖本 filter；
+ * - 验通即占 R7 桶：安全方法读桶、其余写桶（429+Retry-After，同全局封套），与 S1.6/S2.4 叠加取先命中者；
+ * - Cookie 形态凭据早在 CredentialPolicyFilter(order -150) 就被拒，这里天然只见 Header。
+ * 实例由 SecurityConfig 构造并 addFilterBefore 挂链——故不加 @Component（避免 Boot 双注册）。
+ */
+public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private final JwtService jwt;
+    private final SlidingWindowRateLimiter authWriteLimiter;
+    private final SlidingWindowRateLimiter authReadLimiter;
+
+    public JwtAuthFilter(JwtService jwt, SlidingWindowRateLimiter authWriteLimiter,
+                         SlidingWindowRateLimiter authReadLimiter) {
+        this.jwt = jwt;
+        this.authWriteLimiter = authWriteLimiter;
+        this.authReadLimiter = authReadLimiter;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        try {
+            String header = request.getHeader("Authorization");
+            if (header != null && header.startsWith("Bearer ")) {
+                try {
+                    Claims claims = jwt.verify(header.substring(7).trim(), JwtService.TYPE_ACCESS);
+                    AuthContext.set(claims);
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(claims.sub(), null, List.of());
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                    SlidingWindowRateLimiter bucket = isSafeMethod(request.getMethod())
+                            ? authReadLimiter : authWriteLimiter;
+                    OptionalLong limited = bucket.tryAcquire(claims.sub());
+                    if (limited.isPresent()) {
+                        rejectRateLimited(response, limited.getAsLong());
+                        return;
+                    }
+                } catch (JwtException ignored) {
+                    // 无效/过期/typ 不符的 access：视同匿名——permitAll 端点自己裁决，受保护路径由入口点统一 401
+                }
+            }
+            chain.doFilter(request, response);
+        } finally {
+            AuthContext.clear();
+        }
+    }
+
+    private boolean isSafeMethod(String method) {
+        return "GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method);
+    }
+
+    private void rejectRateLimited(HttpServletResponse response, long retryAfterSeconds) throws IOException {
+        response.setStatus(429);
+        response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests. Please slow down.\"}");
+    }
+}

@@ -2,6 +2,10 @@ package com.myfirstproject.backend.config;
 
 import java.util.List;
 
+import com.myfirstproject.backend.auth.JwtAuthFilter;
+import com.myfirstproject.backend.auth.JwtService;
+import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +15,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -23,7 +28,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * 时才注册白名单；默认只放行 Header 凭据（无 credentials 模式——Cookie 本来就被拒）。
  *
  * Cookie 拒收 + 写门开关见 CredentialPolicyFilter（注册在安全链之前）。
- * JWT 认证过滤器由 add-account-profile 在此链上补充。
+ * JwtAuthFilter（account 16D）挂在链内：只认 access typ、验通即占 R7 读写桶；
+ * refresh/logout 端点自带 Bearer 分诊（错误语义是 TOKEN_INVALID/no-op，不是入口点的 AUTH_REQUIRED），故 permitAll。
  */
 @Configuration
 @EnableWebSecurity
@@ -33,7 +39,9 @@ public class SecurityConfig {
     private String corsAllowedOrigin;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
+            @Qualifier("authWriteLimiter") SlidingWindowRateLimiter authWriteLimiter,
+            @Qualifier("authReadLimiter") SlidingWindowRateLimiter authReadLimiter) throws Exception {
         String origin = corsAllowedOrigin == null ? "" : corsAllowedOrigin.trim();
         http
             .csrf(csrf -> csrf.disable())
@@ -44,12 +52,15 @@ public class SecurityConfig {
                 }
             })
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(new JwtAuthFilter(jwtService, authWriteLimiter, authReadLimiter),
+                    UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/v1/health", "/error").permitAll()
-                // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS 封套出现）；
-                // refresh/logout/me 随 16D 逐条放行，authReadLimiter/authWriteLimiter 也在 16D 接管
-                .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS/TOKEN_INVALID 封套出现）；
+                // /auth/me 与 /users/** 不在名单内 = 必须 access 认证（入口点统一 AUTH_REQUIRED）
+                .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
+                                 "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(401);

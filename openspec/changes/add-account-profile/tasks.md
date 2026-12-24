@@ -5,9 +5,9 @@
 ## 1. 后端（auth）
 
 - [x] 1.1 迁移：`users` + `refresh_tokens` 表（Flyway V1__auth.sql） — 验证：SchemaMigrationTest 4 例绿（test 库每 JVM 一次 clean→migrate 即空库重放证明；email UNIQUE 在 0900_ai_ci 下大小写不敏感实测）
-- [ ] 1.2 接口测试全套（对照 spec §2 R1–R4 场景逐条命名，含探测防护时序/重放吊销矩阵） — 验证：红→实现→绿。进度：R1/R2 同名 13 例绿（AuthRegisterTest s1_1–s1_6+malformed、AuthLoginTest s2_1–s2_6）；R3/R4 随 1.4 落地
+- [x] 1.2 接口测试全套（对照 spec §2 R1–R4 场景逐条命名，含探测防护时序/重放吊销矩阵） — 验证：R1–R4 同名 25 例绿（R1/R2 13 例见 1.3；R3 AuthRefreshTest s3_1–s3_5+伪造 jti、R4 AuthLogoutMeTest s4_1/s4_2；另 S5 me 两例、R7 读写桶两例）。A2 双证据、A3 并发双发成功数==1（s3_5）与族吊销矩阵（s3_2）均在位
 - [x] 1.3 实现：register/login（Argon2id + 常数时间防枚举）+ JWT 签发 — 验证：s1/s2 全绿；A2 双证据在位（s2_2 断言两路径 401 封套字节一致 + PasswordHasherTest 断言 dummy Argon2 恒执行）；P95≤300ms 留 4.1 收口实测（当前默认 Argon2 参数，若超标降 m 重标）
-- [ ] 1.4 实现：refresh 一次性轮换 + family 吊销 + logout 全族下线 — 验证：重放用例绿
+- [x] 1.4 实现：refresh 一次性轮换 + family 吊销 + logout 全族下线 — 验证：重放用例绿（UPDATE...revokedAt IS NULL affected-rows 原子裁决；败者吊销+401 REFRESH_REUSED；autocommit 逐语句而非共事务的理由见 AuthService 注释；逐语句最坏=该族全灭强制重登，fail-closed）。JwtAuthFilter 只认 access typ、验通占 R7 桶；me 归属取 AuthContext.sub
 - [x] 1.5 限流：login 每 email 5 次失败/15min、register 每 IP 10 次/h → 429+Retry-After — 验证：s1_6（第 11 次 429+Retry-After∈[1,3600]，垃圾体同 429 证判定序前置）、s2_4（第 6 次含正确密码 429+Retry-After≤900；成功登录清零后再计满）、s2_5（429 体不含 token/user）。滑动窗口 Clock 种子于 RateLimitConfig，进程内桶仅单实例适用（多实例换 Redis 已登记灰带）
 - [x] 1.6 Cookie 凭据拒收（架构 v2）：携带 Cookie 无 Header 一律 401 — 验证：复用 revise-stack 3.6 成果，CredentialPolicyFilterTest s6_1–s6_9 绿（order −150 先于安全链，permitAll 端点同样拒）
 

@@ -17,8 +17,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,11 +45,13 @@ public class AuthController {
 
     private final ObjectMapper om = JsonMapper.builder().build();
     private final AuthService authService;
+    private final JwtService jwtService;
     private final SlidingWindowRateLimiter registerIpLimiter;
 
-    public AuthController(AuthService authService,
+    public AuthController(AuthService authService, JwtService jwtService,
                           @Qualifier("registerIpLimiter") SlidingWindowRateLimiter registerIpLimiter) {
         this.authService = authService;
+        this.jwtService = jwtService;
         this.registerIpLimiter = registerIpLimiter;
     }
 
@@ -69,6 +73,80 @@ public class AuthController {
         AuthService.IssuedSession session = authService.login(
                 textField(body, "email"), textField(body, "password"));
         return sessionJson(session);
+    }
+
+    /**
+     * R3 刷新：Bearer 必须是 refresh typ——一切密码学失败（错签/过期/access 打错端点/坏格式）
+     * 统一 401 TOKEN_INVALID（S3.3/S3.4 不细分原因；且 refresh 端点永不回 AUTH_REQUIRED，
+     * 否则 BFF"401→刷新→重放"管线自己咬自己）。裁决通过后进 Service 的原子轮换。
+     */
+    @PostMapping("/refresh")
+    public Map<String, Object> refresh(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        String token = bearerOrNull(authorization);
+        if (token == null) {
+            throw tokenInvalid();
+        }
+        JwtService.Claims claims;
+        try {
+            claims = jwtService.verify(token, JwtService.TYPE_REFRESH);
+        } catch (JwtException e) {
+            throw tokenInvalid();
+        }
+        AuthService.Tokens tokens = authService.rotateRefresh(claims.sub(), claims.jti(), claims.fid());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("accessToken", tokens.accessToken());
+        body.put("refreshToken", tokens.refreshToken());
+        return body;
+    }
+
+    /**
+     * R4 登出恒 204（S4.2）：无凭据/凭据失效都 no-op——登出永不因"未登录"报错，BFF 照常清 Cookie。
+     * 凭据 access 或 refresh 任一有效即可（S4 括注）：access 给 sub，refresh 同样给 sub；吊销该用户全部族（S4.1）。
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        String token = bearerOrNull(authorization);
+        if (token != null) {
+            String sub = null;
+            try {
+                sub = jwtService.verify(token, JwtService.TYPE_ACCESS).sub();
+            } catch (JwtException e) {
+                try {
+                    sub = jwtService.verify(token, JwtService.TYPE_REFRESH).sub();
+                } catch (JwtException ignored) {
+                    // 双 typ 都不过：无主凭据，no-op
+                }
+            }
+            if (sub != null) {
+                authService.logoutAllFor(sub);
+            }
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    /** R5 当前用户：归属只认 filter 验通过的 access claims（typ=refresh/过期/缺失都到不了这里，S5.2 由入口点统一 401）。 */
+    @GetMapping("/me")
+    public Map<String, Object> me() {
+        AuthService.PublicUser user = authService.me(AuthContext.require().sub());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", user.id());
+        body.put("email", user.email());
+        body.put("createdAt", ISO_MILLIS.format(user.createdAt()));
+        return body;
+    }
+
+    /** RFC 7235 大小写敏感前缀；非 Bearer 形态对本模块等价于"无凭据"。 */
+    private static String bearerOrNull(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return null;
+        }
+        String token = authorization.substring(7).trim();
+        return token.isEmpty() ? null : token;
+    }
+
+    private ApiException tokenInvalid() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID",
+                "Session is no longer valid. Please sign in again.");
     }
 
     /** 限流之后的第一道：坏 JSON / 非对象 → 400 MALFORMED_REQUEST；未知字段 → 400 UNKNOWN_FIELD。 */
