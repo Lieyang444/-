@@ -4,6 +4,10 @@ export const en = {
   "health.button": "Check backend health",
   "health.ok": "Backend is UP",
   "health.error": "Backend request failed ({code})",
+  "health.serverUp": "Server-rendered status: backend UP",
+  "health.serverDown": "Server-rendered status: backend unreachable",
+  "offline.title": "You are offline",
+  "offline.body": "Reconnect and refresh to continue.",
 } as const;
 
 export type CopyKey = keyof typeof en;

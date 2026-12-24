@@ -6,4 +6,8 @@ export const zh: Record<CopyKey, string> = {
   "health.button": "探测后端健康状态",
   "health.ok": "后端正常（UP）",
   "health.error": "后端请求失败（{code}）",
+  "health.serverUp": "服务端渲染状态：后端 UP",
+  "health.serverDown": "服务端渲染状态：后端不可达",
+  "offline.title": "当前离线",
+  "offline.body": "恢复联网后刷新即可继续。",
 };

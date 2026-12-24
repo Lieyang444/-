@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { en, type CopyKey } from "../src/copy/en";
-import { zh } from "../src/copy/zh";
+import { en, type CopyKey } from "../src/lib/copy/en";
+import { zh } from "../src/lib/copy/zh";
 import { t } from "../src/lib/copy";
 
 describe("copy dictionaries (A1)", () => {

@@ -1,5 +1,5 @@
-import { en, type CopyKey } from "../copy/en";
-import { zh } from "../copy/zh";
+import { en, type CopyKey } from "./copy/en";
+import { zh } from "./copy/zh";
 
 const dict = { en, zh } as const;
 export type Locale = keyof typeof dict;
@@ -8,6 +8,8 @@ export type Locale = keyof typeof dict;
 const FALLBACK: Locale = "en";
 
 export function detectLocale(): Locale {
+  // SSR 下无 navigator：默认语言 en（A1"UI 默认英文"）。
+  if (typeof navigator === "undefined") return FALLBACK;
   return navigator.language.toLowerCase().startsWith("zh") ? "zh" : FALLBACK;
 }
 

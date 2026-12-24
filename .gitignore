@@ -4,6 +4,8 @@ dist/
 build/
 target/
 *.class
+.next/
+*.tsbuildinfo
 
 # 环境与本地配置
 .env
