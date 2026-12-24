@@ -6,7 +6,6 @@
 
 ## 进行中
 
-- `revise-stack-nextjs/` — 技术栈基座修订：Next.js SSR+PWA / BFF / 零 CORS / MySQL VECTOR（2026-12-24 已批准，实施中——§3 前端/BFF/SW 已完成，剩 §3.6 后端配合项）
 - `add-account-profile/` — 邮箱+密码注册登录（JWT/BFF）、Trip 档案（2026-12-24 已批准，实施排队：第 1 个）
 - `add-attraction-guides/` — 景点攻略 + 场景卡 + RAG 索引管道（2026-12-24 已批准，实施排队：第 2 个）
 - `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/审核 fail-closed/反馈）（2026-12-24 已批准，实施排队：第 3 个）
@@ -15,4 +14,7 @@
 
 ## 已归档
 
-- `archive/add-project-scaffold/` — 前后端分离骨架（2026-12-24 完成：双包编译/测试/构建全绿 + 冒烟 200/401）
+（命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-24-add-project-scaffold/` — 前后端分离骨架（2026-12-24 完成：双包编译/测试/构建全绿 + 冒烟 200/401）
+- `archive/2026-12-24-revise-stack-nextjs/` — 技术栈基座修订（2026-12-24 完成：Next.js 16 + BFF 契约测试 15/15 + 后端凭据策略测试 9/9 + check.sh 全绿 + 双服务冒烟 9 项；CORS 默认关闭落地；行为已合入 specs/bff-credentials）

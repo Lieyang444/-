@@ -18,9 +18,9 @@
 
 ## 3. 实施迁移（另行批准后执行，逐条按 TDD）
 
-- [ ] 3.1 `frontend/`（根级）重建为 Next.js（App Router + TS + standalone 输出），删除 Vite 包 — 验证：`next build` + `typecheck` 绿，check.sh 第 4 节适配
-- [ ] 3.2 BFF 认证：`/api/bff/auth/*`（register/login/refresh/logout）+ at/rt Cookie + Bearer 转发 — 验证：浏览器 DevTools 中无任何 token 可见
-- [ ] 3.3 BFF 写操作通道：`x-bff-client` 头强制 + 429/400 透传语义 — 验证：CSRF 模拟用例（cross-site form/fetch）被拒
-- [ ] 3.4 SSE 透传 handler（不缓冲、断链清理、超时预算） — 验证：mock 后端流式 200 chunk 无聚合
-- [ ] 3.5 PWA：manifest + SW（shell 缓存 + 离线页；API/SSE 永不缓存） — 验证：断网打开首页外壳
-- [ ] 3.6 后端配合项：仅接受 Header 凭据（拒 Cookie 凭据）+ `x-bff-client` 校验开关 — 验证：带 Cookie 无 Header 请求 401
+- [x] 3.1 `frontend/`（根级）重建为 Next.js（App Router + TS + standalone 输出），删除 Vite 包 — 验证：`next build` 绿（8 路由，全部 ƒ Dynamic）+ `tsc --noEmit` 0 错；check.sh §4 直接复用（tsc+vitest），commit 9e011ce
+- [x] 3.2 BFF 认证：`/api/bff/auth/*`（register/login/refresh/logout）+ at/rt Cookie + Bearer 转发 — 验证：bff.test.ts 契约用例逐项断言 Cookie 属性（Path/Max-Age/HttpOnly/Lax）+ 响应体无 token + 上游 Cookie 头不外泄；单飞刷新并发恰一次（tests/bff.test.ts，15/15 绿）；真实登录链路随 add-account-profile 后端落地后补 E2E
+- [x] 3.3 BFF 写操作通道：`x-bff-client` 头强制 + 429/400 透传语义 — 验证：冒烟 POST :3002/api/bff/auth/login 无该头 → 403 BFF_CLIENT_REQUIRED（不打上游）；429 用例断言 retry-after 穿透；跨站简单请求无法携带自定义头即被此门拒
+- [x] 3.4 SSE 透传 handler（不缓冲、断链清理、超时预算） — 验证：bff.test.ts 双帧透传用例（body 分块不聚合、no-transform、X-Accel-Buffering: no、AbortSignal.any 300s 预算 + req.signal 传播）
+- [x] 3.5 PWA：manifest + SW（shell 缓存 + 离线页；API/SSE 永不缓存） — 验证：冒烟 :3002/sw.js、/offline.html 均 200；SW 对 /api/* 与非 GET 直接 pass-through 不缓存；断网开首页外壳为真机手动项（PWA 验收随首个 UI change 走查）
+- [x] 3.6 后端配合项：仅接受 Header 凭据（拒 Cookie 凭据）+ `x-bff-client` 校验开关 — 验证：`mvn test` 9/9（CredentialPolicyFilterTest 5 + WriteGateTest 4）；冒烟 GET :8090/api/v1/health + Cookie 头 → 401 AUTH_REQUIRED（连 permitAll 端点也拒，过滤器 order -150 先于安全链）；开关 dev 默认关、生产经 `REQUIRE_BFF_CLIENT=true` 开；CORS 同步改为默认关闭（§4.1 全零 CORS 兑现）

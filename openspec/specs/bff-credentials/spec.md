@@ -1,0 +1,89 @@
+# Capability: bff-credentials — BFF 凭据与后端凭据策略（已生效行为）
+
+> 合流自 archive/2026-12-24-revise-stack-nextjs（tasks §3.2/3.3/3.4/3.6）。
+> 测试锚点：frontend/tests/bff.test.ts（契约 12 例）+ backend CredentialPolicy*Test（9 例）。
+> 契约背景：docs/architecture.md §4。
+
+## Requirements
+
+### Requirement: 浏览器 JS 全程不可见 token
+BFF（`/api/bff/auth/*`）SHALL 把后端 JSON 中的 `accessToken`/`refreshToken` 剥离出响应体，改写为 HttpOnly Cookie：`at`（Max-Age=900，Path=/api/bff）与 `rt`（Max-Age=2592000，Path=/api/bff/auth），均 `HttpOnly; SameSite=Lax`，生产加 `Secure`。
+
+#### Scenario: 登录成功签发
+- **WHEN** 登录成功（上游返回双 token）
+- **THEN** BFF 响应体无 accessToken/refreshToken，Set-Cookie 恰两条且属性逐项匹配
+
+#### Scenario: 登录失败不写凭据
+- **WHEN** 上游返回 401 INVALID_CREDENTIALS
+- **THEN** 封套原样透传且响应不含任何 Set-Cookie
+
+### Requirement: BFF 到后端只走 Header 凭据
+BFF SHALL 将 `at` 转为 `Authorization: Bearer` 打后端，并恒带 `x-bff-client: 1`；浏览器侧 Cookie 头（含 `at`/`rt` 本体与任何其他 Cookie）SHALL NOT 出现在上游请求中。
+
+#### Scenario: 转发请求头集合
+- **WHEN** BFF 转发了携带浏览器 Cookie 的登录请求
+- **THEN** 上游请求含 x-bff-client: 1 且无 cookie 头
+
+### Requirement: at 失效静默刷新（单飞）
+遇上游 401 且有 `rt` 时，BFF SHALL 用 `rt` 调 `POST /api/v1/auth/refresh` 并轮换双 Cookie 后**重放一次**原请求；同一 `rt` 的并发刷新 SHALL 合并为恰一次上游调用；刷新失败（含 REFRESH_REUSED）SHALL 透传错误码并清空双 Cookie。
+
+#### Scenario: 过期 at 自动续期
+- **WHEN** 上游对 at 返回 401 且持有 rt
+- **THEN** BFF 完成 refresh（1 次）+ 重放（1 次），客户端拿到重放结果且收到新双 Cookie
+
+#### Scenario: refresh 被后端判重放
+- **WHEN** 上游对 refresh 返回 401 REFRESH_REUSED
+- **THEN** 响应透传 REFRESH_REUSED 且双 Cookie 被清空（Max-Age=0）
+
+### Requirement: BFF 写门
+BFF 的写路由（register/login/refresh/logout 及后续所有写通道）SHALL 要求请求头 `x-bff-client: 1`，缺失时 SHALL 直接返回 403 `BFF_CLIENT_REQUIRED` 且不打后端。
+
+#### Scenario: 跨站表单伪造写请求
+- **WHEN** POST /api/bff/auth/login 未携带 x-bff-client 头
+- **THEN** 403 BFF_CLIENT_REQUIRED，上游零调用
+
+### Requirement: 错误语义透传
+BFF SHALL 原样透传上游状态码、错误封套与 `content-type`/`x-trace-id`/`retry-after` 头；上游网络不可达时 SHALL 返回 502 `UPSTREAM_UNREACHABLE`。
+
+#### Scenario: 限流透传
+- **WHEN** 上游返回 429 且带 Retry-After: 30
+- **THEN** 客户端收到 429 + Retry-After: 30 + 原封套
+
+### Requirement: SSE 透传不缓冲
+`/api/bff/ask` 等 SSE 通道 SHALL 以流透传上游 body（不聚合不分块），响应头含 `cache-control: no-cache, no-transform` 与 `x-accel-buffering: no`；客户端断链 SHALL 传播 abort 到上游；流总时长预算 300s。
+
+#### Scenario: 两帧流式响应
+- **WHEN** 上游按 chunk 依次发出 meta 与 delta 帧
+- **THEN** 客户端 BFF 响应为同源同序两帧，头部含 no-transform 与 x-accel-buffering: no
+
+### Requirement: logout 无条件终结会话
+logout 路由 SHALL 无论上游结果一律清空双 Cookie 并返回 204；`at` 已死而 `rt` 存活时 SHALL 改用 `rt` 作 Bearer 重试上游（保证后端族吊销可达）。
+
+#### Scenario: 过期 at 下登出
+- **WHEN** 携带死 at + 活 rt 调用 logout
+- **THEN** 上游收到 Bearer rt 的调用，客户端收到 204 与双清 Cookie
+
+### Requirement: 后端拒收 Cookie 形态凭据
+后端 SHALL 在 Spring Security 链之前（order -150）对 `/api/v1/**` 上一切携带非空 `Cookie` 头的请求返回 401 `AUTH_REQUIRED`（不判别 Cookie 内容，fail-closed；含 permitAll 端点）。
+
+#### Scenario: 带 Cookie 打健康检查
+- **WHEN** GET /api/v1/health 携带任意 Cookie 头
+- **THEN** 401 且 body 为 AUTH_REQUIRED 封套
+
+### Requirement: 后端 x-bff-client 校验开关
+`app.require-bff-client`（env `REQUIRE_BFF_CLIENT`，默认 false）开启后，`/api/v1/**` 的 POST/PUT/PATCH/DELETE SHALL 要求 `x-bff-client: 1`，缺失返回 403 `BFF_CLIENT_REQUIRED`；安全方法不受影响；Cookie 拒收规则优先于写门。
+
+#### Scenario: 开关开启后的裸写
+- **WHEN** REQUIRE_BFF_CLIENT=true 且 POST /api/v1/** 无 x-bff-client 头
+- **THEN** 403 BFF_CLIENT_REQUIRED
+
+#### Scenario: BFF 流量不受开关影响
+- **WHEN** 开关开启且写请求经 BFF 转发
+- **THEN** 请求携带 x-bff-client: 1 过门，落入正常认证判定
+
+### Requirement: CORS 默认关闭
+后端 CORS SHALL 默认整段关闭；仅当显式配置 `app.cors-allowed-origin`（本地直连 :8090 联调）时注册白名单，且不开启 credentials 模式（Cookie 已被拒）。
+
+#### Scenario: 默认配置无 CORS 头
+- **WHEN** 未设置 CORS_ALLOWED_ORIGIN 时发起跨源预检
+- **THEN** 响应不含 Access-Control-Allow-* 头

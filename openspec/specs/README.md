@@ -6,8 +6,8 @@
 
 ## 当前 capabilities
 
-（尚无——首个 change 归档后在此登记索引。）
-
 | Capability | 文件 | 最近更新 |
 |---|---|---|
-| _（空）_ | | |
+| bff-credentials | `bff-credentials/spec.md` | 2026-12-24（合流自 revise-stack-nextjs） |
+
+另：全站错误码登记表见 `error-codes.md`（architecture.md §3.4）。
