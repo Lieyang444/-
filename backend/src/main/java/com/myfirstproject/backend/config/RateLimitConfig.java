@@ -56,4 +56,11 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.admin-write-per-min:30}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== home spec S1.4：聚合端点单桶 60/min/IP（防刷穿 DB；正常 ISR 流量不可能触发） =====
+    @Bean
+    SlidingWindowRateLimiter homeReadLimiter(
+            @Value("${app.rate-limit.home-read-per-min:60}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

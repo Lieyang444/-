@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import com.myfirstproject.backend.home.BlockCache;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,9 @@ public abstract class AbstractIntegrationTest {
     protected List<SlidingWindowRateLimiter> rateLimiters;
 
     @Autowired
+    protected List<BlockCache> homeCaches;   // home 模块进程内缓存，同限流桶不随库清空
+
+    @Autowired
     protected ConfigurableEnvironment environment;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -72,8 +76,11 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM page_view_visitors");
         jdbc.update("DELETE FROM index_outbox");
         jdbc.update("DELETE FROM doc_embeddings");
+        jdbc.update("DELETE FROM recommend_slots");
+        jdbc.update("DELETE FROM posts");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
+        homeCaches.forEach(BlockCache::clear);
         setAdminUserIds("");   // operator 白名单每用例归零（guides S5.1），需要者显式注入
     }
 

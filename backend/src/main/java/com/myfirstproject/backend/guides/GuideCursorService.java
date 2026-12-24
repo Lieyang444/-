@@ -59,10 +59,17 @@ public class GuideCursorService {
         }
         byte[] raw;
         byte[] sig;
+        String payloadB64 = cursor.substring(0, dot);
+        String sigB64 = cursor.substring(dot + 1);
         try {
-            raw = B64D.decode(cursor.substring(0, dot));
-            sig = B64D.decode(cursor.substring(dot + 1));
+            raw = B64D.decode(payloadB64);
+            sig = B64D.decode(sigB64);
         } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", invalid);
+        }
+        // 规范编码校验：base64url 尾组含被忽略的填充位（HMAC 32B → 末字符仅 2 位有效），
+        // 不校验则"改尾字符同 2-bit 组"篡改在解码侧字节不变、签名照验通过（半概率漏检）。
+        if (!B64.encodeToString(raw).equals(payloadB64) || !B64.encodeToString(sig).equals(sigB64)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", invalid);
         }
         if (!java.security.MessageDigest.isEqual(hmac(raw), sig)

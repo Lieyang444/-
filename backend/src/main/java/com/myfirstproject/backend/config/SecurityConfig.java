@@ -64,7 +64,9 @@ public class SecurityConfig {
                 // 公开读（guides spec §1：游客匿名直连，RSC/ISR；写侧 /api/v1/admin/** 仍走认证+operator 门）
                 .requestMatchers(HttpMethod.GET, "/api/v1/attractions", "/api/v1/attractions/*",
                                  "/api/v1/scene-cards", "/api/v1/scene-cards/*",
-                                 "/api/v1/tags").permitAll()
+                                 "/api/v1/tags",
+                                 // home spec S1.1/S5.1：聚合首页 + 帖子只读详情（游客匿名）
+                                 "/api/v1/home/sections", "/api/v1/posts/*").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(401);

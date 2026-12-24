@@ -5,16 +5,16 @@
 
 ## 1. 后端 — 数据与聚合读
 
-- [ ] 1.1 迁移 `V5__home.sql`：`recommend_slots/posts` — 验证：空库可重放；`UNIQUE(targetType,targetId)`；`idx_hot` 存在
-- [ ] 1.2 接口测试全套（S1.1–S7 全场景，含 404 字节一致、单区块故障隔离） — 验证：红→实现→绿
-- [ ] 1.3 实现 `/home/sections`：四区块装配 + 故障隔离（区块级 try/降级 null）+ 匿名 IP 限流 — 验证：S1 绿
-- [ ] 1.4 榜单聚合 + 缓存层：TTL 3600s single-flight serve-stale、查询计数器 — 验证：并发 100 请求 SQL ≤1 次/窗口；S3 绿
-- [ ] 1.5 `GET /posts/{id}` 只读详情（offline/不存在 404 字节一致） — 验证：S5 绿
+- [x] 1.1 迁移 `V5__home.sql`：`recommend_slots/posts` — 验证：空库可重放；`UNIQUE(targetType,targetId)`；`idx_hot` 存在（SchemaMigrationTest.homeTablesConstraintsAndIndexInPlace 绿）
+- [x] 1.2 接口测试全套（S1.1–S7 全场景，含 404 字节一致、单区块故障隔离） — 验证：红（home 包缺失编译失败）→实现→绿（HomeFeedTest 20 + HomeCacheTest 2 + HomeStaleTest 1，全量 128/128）
+- [x] 1.3 实现 `/home/sections`：四区块装配 + 故障隔离（区块级 try/降级 null）+ 匿名 IP 限流 — 验证：S1 绿（60×200→429+Retry-After；故障区块 null 其余完整）
+- [x] 1.4 榜单聚合 + 缓存层：TTL 3600s single-flight serve-stale、查询计数器 — 验证：并发 100 请求 SQL ≤1 次/窗口；S3 绿（mockito 调用数=1；TTL 到期供 stale、刷新失败保旧值+60s 冷却）
+- [x] 1.5 `GET /posts/{id}` 只读详情（offline/不存在 404 字节一致） — 验证：S5 绿（三态封套字节一致断言）
 
 ## 2. 后端 — 推荐位 admin
 
-- [ ] 2.1 `GET/PATCH /admin/recommend-slots`（operator 门 + 整组替换幂等 + ≤6 + published 校验 + 去重） — 验证：S2/S7 逐条绿；非白名单 403
-- [ ] 2.2 推荐位区块缓存失效联动（PATCH 成功后主动 evict ≤300s 生效） — 验证：改完 5min 内前端可见
+- [x] 2.1 `GET/PATCH /admin/recommend-slots`（operator 门 + 整组替换幂等 + ≤6 + published 校验 + 去重） — 验证：S2/S7 逐条绿；非白名单 403；重放字节一致；8KB 413
+- [x] 2.2 推荐位区块缓存失效联动（PATCH 成功后主动 evict ≤300s 生效） — 验证：evict 即时可见（s2_5 断言 <5min 口径上限）
 
 ## 3. 前端（Next）
 
