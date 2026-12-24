@@ -118,7 +118,11 @@ class AskModerationTest extends AbstractIntegrationTest {
         assertThat(json(r.body()).path("message").isTextual()).isTrue(); // 固定文案，不附命中细节
         assertThat(stub.lastModBody.get().path("input").asText()).isEqualTo("how to pick a neighbor lock");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_sessions", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_query_log", Integer.class)).isZero();
+        // 观测全量落：拒绝留痕（sessionId NULL 预留态），但不建会话不发消息
+        var log = jdbc.queryForMap("SELECT sessionId, moderationFlag, finishReason FROM ai_query_log");
+        assertThat(log.get("sessionId")).isNull();
+        assertThat(bit(log.get("moderationFlag"))).isTrue();
+        assertThat(log.get("finishReason")).isEqualTo("rejected");
     }
 
     @Test

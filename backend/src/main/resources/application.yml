@@ -12,6 +12,12 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/myfirstproject?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:123456}
+  # 图片上传（qa S5.1）：容器上限比业务判据（10MB）高一档——超限先走代码判定得
+  # IMAGE_TOO_LARGE，容器分支（MaxUploadSizeExceededException→同码 413）只兜误配。
+  servlet:
+    multipart:
+      max-file-size: ${MAX_FILE_SIZE:11MB}
+      max-request-size: ${MAX_REQUEST_SIZE:12MB}
   flyway:
     enabled: true
     # 种子内容在 db/seed（V4），仅 main profile 应用；test profile 显式钉回仅 migration，
@@ -67,5 +73,14 @@ app:
       base-url: ${AI_MODERATION_BASE_URL:}
       api-key: ${AI_MODERATION_API_KEY:}
       timeout-ms: ${AI_MODERATION_TIMEOUT_MS:8000} # 单次送审上限，超时判不可用（§4 超时场景判据）
+    # 图片提取端点（qa S5.3，VisionClient）：同判据每调用现读；未配置=上传一律 502
+    # LLM_UNAVAILABLE（无"只存图不提取"通道——visionDescription NOT NULL，提取是落库前提）。
+    vision:
+      model: ${AI_VISION_MODEL:}
+      base-url: ${AI_VISION_BASE_URL:}
+      api-key: ${AI_VISION_API_KEY:}
+      timeout-ms: ${AI_VISION_TIMEOUT_MS:20000} # 非流式整次提取，比逐 token 生成宽
     ping-ms: ${AI_PING_MS:15000}     # S3.2 注释帧保活间隔（nginx 空闲超时护栏）
     budget-ms: ${AI_BUDGET_MS:15000} # S1.3 总预算，超则 truncated
+    daily-quota: ${AI_DAILY_QUOTA:100} # S1.6 每日提问上限/用户（UTC-日，计数=已落库 user 消息行）
+    image-cleanup-ms: ${AI_IMAGE_CLEANUP_MS:3600000} # S5.2 到期图片清理轮询（孤儿行）

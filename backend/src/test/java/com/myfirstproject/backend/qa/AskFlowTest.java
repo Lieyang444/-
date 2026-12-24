@@ -58,6 +58,7 @@ class AskFlowTest extends AbstractIntegrationTest {
         var s = environment.getPropertySources();
         s.remove("aiTestProps");
         s.remove("aiFlowProps");
+        s.remove("quotaProps");
     }
 
     private void setAiProps(String baseUrl) {
@@ -212,5 +213,25 @@ class AskFlowTest extends AbstractIntegrationTest {
         assertThat(r.status()).isEqualTo(429);
         assertThat(json(r.body()).path("code").asText()).isEqualTo("ASK_RATE_LIMITED");
         assertThat(r.header("Retry-After")).isNotNull();
+    }
+
+    @Test
+    void dailyQuotaBlocksAfterCountReachedWithRetryUntilUtcMidnight() throws Exception {
+        // S1.6 日配额 100/UTC-日（tasks 2.5）：阈值可配小以测；计数源=user 消息行（拒绝天然不计）
+        environment.getPropertySources().addFirst(new MapPropertySource("quotaProps",
+                Map.of("app.ai.daily-quota", 2)));
+        register();
+        assertThat(AskClient.ask(port, access.get(), "{\"message\":\"daily quota one ok!\"}").status()).isEqualTo(200);
+        assertThat(AskClient.ask(port, access.get(), "{\"message\":\"daily quota two ok!\"}").status()).isEqualTo(200);
+        Resp r = sendBody("POST", "/api/v1/ask", "{\"message\":\"daily quota third blocked\"}",
+                "authorization", "Bearer " + access.get());
+        assertThat(r.status()).isEqualTo(429);
+        assertThat(json(r.body()).path("code").asText()).isEqualTo("ASK_QUOTA_EXCEEDED");
+        assertThat(Integer.parseInt(r.header("Retry-After"))).isPositive().isLessThanOrEqualTo(86_400);
+
+        // UTC 昨日行不计今日额（S1.6"每日"以 UTC 判窗）：把两条 user 行挪到昨日 → 放行
+        jdbc.update("UPDATE chat_messages SET createdAt = DATE_SUB(createdAt, INTERVAL 1 DAY) WHERE role = 'user'");
+        var again = AskClient.ask(port, access.get(), "{\"message\":\"fresh day first ask goes\"}");
+        assertThat(again.status()).isEqualTo(200);
     }
 }

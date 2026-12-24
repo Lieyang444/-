@@ -43,9 +43,12 @@
 - [x] 2.1 输入审核（文本+OCR 文）+ fail-closed 全链路 — 验证：审核 mock down 用例零泄漏（输出被截停、无新 token）
   > ModerationService（OpenAI 兼容 /moderations，embed 同判例：零 SDK/每调用现读/未配置=审不了）三态归一
   > PASS/REJECTED/UNAVAILABLE，永不抛异常。输入侧命中/不可用/未配置 → 同码 400 MODERATION_REJECTED 固定
-  > 文案、SSE 前封套退出、chat_sessions/ai_query_log 零写入（PassThrough 端口已删=强制闭环兑现）。
+  > 文案、SSE 前封套退出、不建会话不发消息（PassThrough 端口已删=强制闭环兑现）；但观测全量落——
+  > 拒绝留痕 ai_query_log(sessionId NULL 预留态、moderationFlag=1、finishReason='rejected'，建表注释专为
+  > 拒绝预留此态×§2 观测含失败），断言在 AskModerationTest 用例一。
   > 三场景零泄漏（§4）：5xx/超时(timeout-ms 判据)/畸形 200 全部 UNAVAILABLE，哨兵 LEAK-58d3 断言不出现
-  > 在响应或流中。OCR 文送审复用同一 moderate() 入口，挂接点在图片上传端点（2.3 落地，本变更无图片面）。
+  > 在响应或流中。OCR 文送审复用同一 moderate() 入口，2.3 已接入上传链（提取文非 PASS → 400 不落库，
+  > ChatImageTest 断言送审 input=vision 提取文而非图片本体）。
 - [x] 2.2 输出按句缓冲审查 + `moderated` 事件 + 截断落库标记 — 验证：命中句后续内容零下发
   > SentenceBuffer：终止符+空格切句（尾随空格入句 → delta 拼接与 LLM 原始流逐字节一致），流末余段=末句
   > EOS 送审。每句 PASS 才 delta；REJECTED → 截停 + moderated{OUTPUT_MODERATED} + done{moderated}，落库
@@ -53,9 +56,30 @@
   > UNAVAILABLE → error{MODERATION_UNAVAILABLE} 后关闭（无 done），已冲刷保留 moderated=false，log
   > finishReason 截 VARCHAR(16)="moderation_unava"。首 token 观测=首个过审句冲刷（裁决②）。
   > AskModerationTest 7 用例 + happyPath 帧序 3delta→2 句（拼接文本不变）。全量 157/157。
-- [ ] 2.3 图片上传端点：jpg/png/≤10MB/归属/TTL 清理 job + vision 描述提取 — 验证：S5 组矩阵绿
-- [ ] 2.4 反馈端点：一次性、unsolved 必选原因、跨用户 404 — 验证：S6 组绿；北极星 SQL 出数与手工核对一致
-- [ ] 2.5 配额与并发：10/min、100/day(UTC)、同会话 409、消息 3–2000 码点 — 验证：429 带 Retry-After；日切边界用例
+- [x] 2.3 图片上传端点：jpg/png/≤10MB/归属/TTL 清理 job + vision 描述提取 — 验证：S5 组矩阵绿
+  > POST /api/v1/chat/images（multipart 字段 file）。校验顺序即无半状态：大小(>10MB→413 IMAGE_TOO_LARGE，
+  > 容器 11MB 双保险=MaxUploadSizeExceededException 同码)→magic(FFD8FF/89504E47→mime 结论，不信任客户端
+  > 声明；不符→400 INVALID_IMAGE 且 vision 未调)→ImageIO 解码探针→VisionClient 提取(OpenAI 兼容非流式
+  > data-URL；失败/未配置→502 LLM_UNAVAILABLE)→提取文送审(非 PASS→400 不落库)→INSERT(expiresAt=now+30d)。
+  > TTL job @Scheduled 每小时：派生表圈"过期且无消息引用"孤儿每轮 500 删；被历史引用行保留=FK RESTRICT
+  > 灰带登记。ask 挂图：归属+expiresAt 检查(过期=IMAGE_NOT_FOUND 同形)、user 行 imageId 置位、
+  > lastWindow LEFT JOIN 以 "[uploaded image description]" 代图进 prompt（含往轮，本体永不进）。
+  > ChatImageTest 10 用例（201 链/mime/GIF 伪装/坏流/413/502/审拒/prompt 代图/过期/他人/TTL 矩阵）。
+- [x] 2.4 反馈端点：一次性、unsolved 必选原因、跨用户 404 — 验证：S6 组绿；北极星 SQL 出数与手工核对一致
+  > POST /api/v1/chat/messages/{id}/feedback 原始体手解(S8.3 UNKNOWN_FIELD)：solved=true 带 reason→400、
+  > solved=false 缺/非法枚举→400 VALIDATION_FAILED、非 assistant/非本人/不存在→同形 404 MESSAGE_NOT_FOUND
+  > （DB CHECK ck_cm_feedback_only_assistant 的 API 面）、UPDATE…WHERE solvedStatus IS NULL 原子守卫
+  > 0 行→409 FEEDBACK_LOCKED（并发双发只一个 204）、成功 204。北极星口径=solvedStatus/unsolvedReason 列
+  > 直读（V7 ENUM），20-8 归档时出样例 SQL 与手工核对。ChatFeedbackTest 5 用例。
+- [x] 2.5 配额与并发：10/min、100/day(UTC)、同会话 409、消息 3–2000 码点 — 验证：429 带 Retry-After；日切边界用例
+  > 日配额判于 10/min 限流之后（spec 判定序）：计数源=chat_messages user 行 JOIN chat_sessions
+  > （输入审拒绝不建消息→天然不计），UTC 日首比较（灰带=存服务器本地时间，部署假设 TZ=UTC，20-8 登记）；
+  > 429 ASK_QUOTA_EXCEEDED+Retry-After(至 UTC 零点，钳 [1,86400])，app.ai.daily-quota 默 100 可配。
+  > AskFlowTest quota 用例含日切边界（昨日 user 行挪出计数→放行）。同会话 409/3–2000 码点 1.x 已绿。
+  > R8 历史端点随本项落地（3.3 前端列表页的依赖面）：GET /chat/sessions 与 /chat/sessions/{id}/messages
+  > cursor 20/页（ChatCursorService=GuideCursorService 判例：HMAC+规范编码+15min+userId/流向绑定）、
+  > 消息 createdAt DESC 新→旧、citations 原 JSON 直返（A-三方对照 API 半边=SSE 帧==API==DB 字符串用例绿）、
+  > PATCH title 1–80 码点 200 回显。ChatHistoryTest 7 用例。全量 180/180。
 
 ## 3. 前端（Next）
 

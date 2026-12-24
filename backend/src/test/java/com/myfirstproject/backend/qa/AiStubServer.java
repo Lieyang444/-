@@ -20,11 +20,14 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class AiStubServer implements AutoCloseable {
 
-    enum Mode { NORMAL, FAIL_500, SLOW }
+    enum Mode { NORMAL, FAIL_500, SLOW, VISION, VISION_FAIL }
 
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
     static final List<String> CHUNKS = List.of("Yes — ", "the museum is open. ", "Open daily at 9.");
+    /** vision 桩应答（S5.3 提取文；OCR 断言用哨兵词）。 */
+    static final String VISION_TEXT = "Sign: Gate 3. Opens 09:00 daily. Ticket 25 CNY.";
+    final AtomicReference<JsonNode> lastVisionBody = new AtomicReference<>();
 
     private final HttpServer server;
     final AtomicReference<Mode> mode = new AtomicReference<>(Mode.NORMAL);
@@ -51,6 +54,21 @@ final class AiStubServer implements AutoCloseable {
             lastBody.set(OM.readTree(req));
             if (mode.get() == Mode.FAIL_500) {
                 ex.sendResponseHeaders(500, -1);
+                ex.close();
+                return;
+            }
+            if (mode.get() == Mode.VISION || mode.get() == Mode.VISION_FAIL) { // S5.3 非流式提取
+                lastVisionBody.set(OM.readTree(req));
+                if (mode.get() == Mode.VISION_FAIL) {
+                    ex.sendResponseHeaders(500, -1);
+                    ex.close();
+                    return;
+                }
+                byte[] vout = OM.writeValueAsBytes(Map.of("choices",
+                        List.of(Map.of("message", Map.of("role", "assistant", "content", VISION_TEXT)))));
+                ex.getResponseHeaders().add("content-type", "application/json");
+                ex.sendResponseHeaders(200, vout.length);
+                ex.getResponseBody().write(vout);
                 ex.close();
                 return;
             }

@@ -132,11 +132,28 @@ public class AskService {
     // ---- SSE 开启前：同步阶段（全部以封套错误退出；成功则持锁返回） ----
 
     public Prepared validateAndPrepare(String userId, String rawBody) {
-        // 1) 限流 10/min/用户（S1.6；日配额 100/UTC-日在 tasks 2.5 追加于其后）
+        long tEnter = System.nanoTime(); // 拒绝留痕的 latency 基准（审核 400 路径唯一消费者）
+        // 1) 限流 10/min/用户（S1.6）
         askLimiter.tryAcquire(userId).ifPresent(retryAfter -> {
             throw new RateLimitedException("ASK_RATE_LIMITED", retryAfter,
                     "Too many questions. Please wait before asking again.");
         });
+        // 1b) 日配额 100/UTC-日（S1.6/tasks 2.5）。计数源=user 消息行：输入审拒绝不建消息，
+        //     天然不计配额（失败重试不吃额度）。灰带：createdAt 存服务器本地时间、判窗按
+        //     UTC 日首——部署假设服务器 TZ=UTC（20-8 归档登记）。
+        int dailyQuota = Integer.parseInt(env.getProperty("app.ai.daily-quota", "100"));
+        java.time.LocalDate utcToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        Integer usedToday = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chat_messages cm JOIN chat_sessions cs ON cs.id = cm.sessionId"
+                        + " WHERE cs.userId = ? AND cm.role = 'user' AND cm.createdAt >= ?",
+                Integer.class, userId, utcToday.atStartOfDay());
+        if (usedToday != null && usedToday >= dailyQuota) {
+            long retrySec = java.time.Duration.between(
+                    java.time.Instant.now(), utcToday.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC))
+                    .getSeconds();
+            throw new RateLimitedException("ASK_QUOTA_EXCEEDED", Math.max(1, retrySec),
+                    "You've reached your daily question limit. Please come back tomorrow.");
+        }
         // 2) MALFORMED
         JsonNode body;
         try {
@@ -166,21 +183,29 @@ public class AskService {
         }
         String message = msg.asString();
         // 5) 输入审核（S7.1 fail-closed：命中/不可用/未配置 → 同码 400 固定文案，不附细节，
-        //    SSE 未开启前以封套退出；审核通过前不落库不留痕）
+        //    SSE 未开启前以封套退出；会话/消息不落库）
         if (moderation.moderate(message) != ModerationService.Verdict.PASS) {
+            // 观测全量落（§2 表头含失败）：拒绝也留痕——建表注释专意为此预留 sessionId NULL 态；
+            // 命中与"审不了"同码同痕（moderationFlag=1），诊断区分留待供应商码接入
+            jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, topScore, latencyMs,"
+                            + " firstTokenMs, moderationFlag, offTopic, finishReason, createdAt)"
+                            + " VALUES (NULL, ?, 0, NULL, ?, NULL, 1, 0, 'rejected', ?)",
+                    truncate500(message),
+                    (int) ((System.nanoTime() - tEnter) / 1_000_000), LocalDateTime.now());
             throw new ApiException(HttpStatus.BAD_REQUEST, "MODERATION_REJECTED",
                     "Sorry, we can't answer this question. Please ask about your trip in China.");
         }
-        // 6) 会话归属（S1.5 防探测）+ 同会话并发（S1.4）+ imageId 归属（S5.2，端点在 2.3）
+        // 6) 会话归属（S1.5 防探测）+ 同会话并发（S1.4）+ imageId 归属/时效（S5.2）
         String reqSession = body.hasNonNull("sessionId") ? body.get("sessionId").asString() : null;
-        if (body.has("imageId") && !body.get("imageId").isNull()) {
-            String imageId = body.get("imageId").asString();
-            Integer mine = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM chat_images WHERE id = ? AND userId = ?", Integer.class, imageId, userId);
+        String imageId = body.hasNonNull("imageId") ? body.get("imageId").asString() : null;
+        if (imageId != null) {
+            // 过期=与不存在/他人同码（S5.2 到期失效；TTL 清理滞后不给探测面）
+            Integer mine = jdbc.queryForObject("SELECT COUNT(*) FROM chat_images"
+                            + " WHERE id = ? AND userId = ? AND expiresAt > ?",
+                    Integer.class, imageId, userId, LocalDateTime.now());
             if (mine == null || mine == 0) {
                 throw new ApiException(HttpStatus.NOT_FOUND, "IMAGE_NOT_FOUND", "Image not found.");
             }
-            // 2.3 实装：imageId 有效时该轮以 visionDescription 代图（S5.4）
         }
         boolean newSession = reqSession == null;
         String sessionId = newSession ? Uuid7.next() : reqSession;
@@ -204,8 +229,9 @@ public class AskService {
             } else {
                 jdbc.update("UPDATE chat_sessions SET updatedAt = ? WHERE id = ?", now, sessionId);
             }
-            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, createdAt) VALUES (?, ?, 'user', ?, ?)",
-                    Uuid7.next(), sessionId, message, now);
+            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, imageId, createdAt)"
+                            + " VALUES (?, ?, 'user', ?, ?, ?)",
+                    Uuid7.next(), sessionId, message, imageId, now);
         } catch (RuntimeException e) {
             locks.release(sessionId);
             throw e;
@@ -337,12 +363,21 @@ public class AskService {
                 cited.isEmpty() ? 0 : 1, res.topScore(), finishReason, 0, moderationFlag);
     }
 
-    /** S2.2 最近 10 条（含本轮 user；DATETIME(3)+UUIDv7 双键定序）→ 升序进 Prompt。 */
+    /**
+     * S2.2 最近 10 条（含本轮 user；DATETIME(3)+UUIDv7 双键定序）→ 升序进 Prompt。
+     * S5.4：挂图轮以 visionDescription 代图（图片本体永不进 prompt），往轮同样成立。
+     */
     private List<Map<String, String>> lastWindow(String sessionId) {
         List<Map<String, String>> rows = jdbc.query(
-                "SELECT role, content FROM chat_messages WHERE sessionId = ?"
-                        + " ORDER BY createdAt DESC, id DESC LIMIT ?",
-                (rs, i) -> Map.of("role", rs.getString(1), "content", rs.getString(2)),
+                "SELECT cm.role, cm.content, ci.visionDescription FROM chat_messages cm"
+                        + " LEFT JOIN chat_images ci ON ci.id = cm.imageId"
+                        + " WHERE cm.sessionId = ? ORDER BY cm.createdAt DESC, cm.id DESC LIMIT ?",
+                (rs, i) -> {
+                    String vd = rs.getString(3);
+                    return Map.of("role", rs.getString(1), "content", vd == null
+                            ? rs.getString(2)
+                            : rs.getString(2) + "\n[uploaded image description]: " + vd);
+                },
                 sessionId, PromptBuilder.WINDOW_MESSAGES);
         java.util.Collections.reverse(rows); // DESC 取最近 → 升序进 Prompt
         return rows;

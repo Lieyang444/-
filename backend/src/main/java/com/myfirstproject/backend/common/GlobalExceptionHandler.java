@@ -69,6 +69,14 @@ public class GlobalExceptionHandler {
                 .body(envelope("METHOD_NOT_ALLOWED", "This method is not supported for the resource."));
     }
 
+    /** multipart 超容器上限（qa S5.1 双保险：10MB 业务判在 service，容器 11MB 兜误配）。 */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(envelope("IMAGE_TOO_LARGE", "Image exceeds the 10 MB limit."));
+    }
+
     /** 未知路径兜底 404（否则被 catch-all 吞成 500 INTERNAL，谎报服务端故障）。 */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(NoResourceFoundException ex) {
