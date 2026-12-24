@@ -47,10 +47,10 @@ done
 
 echo "== 4. 渐进构建校验（对应包存在才执行，骨架阶段不阻塞） =="
 if [ -f backend/pom.xml ]; then
-  if (cd backend && mvn -q -B compile) >/dev/null 2>&1; then
-    ok "backend: mvn compile"
+  if (cd backend && mvn -q -B test) >/dev/null 2>&1; then
+    ok "backend: mvn test"
   else
-    bad "backend: mvn compile 失败（cd backend && mvn -B compile 看详情）"
+    bad "backend: mvn test 失败（cd backend && mvn -B test 看详情）"
   fi
 fi
 if [ -d frontend/node_modules ]; then

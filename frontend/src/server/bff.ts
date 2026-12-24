@@ -129,6 +129,9 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
 
   const call = (bearer: string | null) => {
     const headers = new Headers();
+    // BFF→后端身份戳（tasks 3.6 配套）：后端 require-bff-client 开关开启时凭此放行写请求；
+    // 注意这是 BFF 自己打的，不是转发浏览器头（浏览器的同名头只用于 BFF 侧写门）。
+    headers.set("x-bff-client", "1");
     const ct = req.headers.get("content-type");
     if (ct) headers.set("content-type", ct);
     if (bearer) headers.set("authorization", `Bearer ${bearer}`);

@@ -42,14 +42,19 @@ afterEach(() => {
 
 describe("S3.2 token 签发→Cookie 剥离", () => {
   it("login 成功：body 无 token，双 Cookie 属性逐项匹配（at 15min/rt 30d、Path、HttpOnly、Lax）", async () => {
-    stubFetch(async (url) => {
+    const spy = stubFetch(async (url, init) => {
       expect(url).toBe(`${BASE}/api/v1/auth/login`);
+      // BFF→后端：必带身份戳 x-bff-client:1（后端写门开关凭据），且绝不泄漏浏览器 Cookie 头
+      const up = new Headers(init?.headers);
+      expect(up.get("x-bff-client")).toBe("1");
+      expect(up.get("cookie")).toBeNull();
       return jsonRes({ user: { id: "u1" }, accessToken: "AT1", refreshToken: "RT1" }, 200);
     });
     const res = await forward(
-      makeReq("/api/bff/auth/login", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      makeReq("/api/bff/auth/login", { method: "POST", body: "{}", headers: { "x-bff-client": "1" }, cookie: "junk=abc" }),
       { path: "/api/v1/auth/login", write: true, tokenIssue: true },
     );
+    expect(spy).toHaveBeenCalledTimes(1);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body).toEqual({ user: { id: "u1" } }); // accessToken/refreshToken 已剥离

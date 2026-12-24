@@ -6,5 +6,7 @@ spring:
     name: my-first-project-backend
 
 app:
-  # dev 环境 Vite dev server 的白名单来源；生产同源部署时不使用（architecture.md §4）
-  cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  # CORS 默认关闭（architecture.md §4.1 全零 CORS）：仅本地直连 :8090 自测时设 CORS_ALLOWED_ORIGIN 按需开；生产永不设置
+  cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:}
+  # 写接口 x-bff-client 校验开关（revise-stack 3.6）：dev 默认关；开启后非安全方法必须带 x-bff-client: 1（BFF 转发时自带）
+  require-bff-client: ${REQUIRE_BFF_CLIENT:false}

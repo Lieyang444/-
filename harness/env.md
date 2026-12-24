@@ -21,7 +21,7 @@
 | 后端端口 | 8090（避开 8080/8081/3000/3001 已占用端口；`application.yml` 默认值与此一致） |
 | 前端端口 | 3002（Next.js；3000/3001 已占用，3002 已实测空闲 2026-12-24；原 Vite :5173 随 revise-stack-nextjs 废弃，代码迁移见该 change tasks §3） |
 | 数据库名 | TBD（骨架未接库；todo change 引入 MySQL schema 时登记） |
-| 必需环境变量 | 见 `.env.example`：后端 `SERVER_PORT`（`AI_*`/`MODERATION_*` 随 add-ai-assistant 启用）+ 前端 `PORT` / `BACKEND_API_BASE`（全部有本地默认值，可不设） |
+| 必需环境变量 | 见 `.env.example`：后端 `SERVER_PORT`（`REQUIRE_BFF_CLIENT` 生产置 true、`CORS_ALLOWED_ORIGIN` 仅本地直连联调时设；`AI_*`/`MODERATION_*` 随 add-ai-assistant 启用）+ 前端 `PORT` / `BACKEND_API_BASE`（全部有本地默认值，可不设） |
 
 ## 约定
 
