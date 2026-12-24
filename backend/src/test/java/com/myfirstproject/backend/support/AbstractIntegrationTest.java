@@ -64,6 +64,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM tags");
         jdbc.update("DELETE FROM guide_revision_log");
         jdbc.update("DELETE FROM page_view_stats");
+        jdbc.update("DELETE FROM page_view_visitors");
         jdbc.update("DELETE FROM index_outbox");
         jdbc.update("DELETE FROM doc_embeddings");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");

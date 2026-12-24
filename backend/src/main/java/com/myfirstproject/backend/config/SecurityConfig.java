@@ -61,6 +61,9 @@ public class SecurityConfig {
                 // /auth/me 与 /users/** 不在名单内 = 必须 access 认证（入口点统一 AUTH_REQUIRED）
                 .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
                                  "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                // 公开读（guides spec §1：游客匿名直连，RSC/ISR；写侧 /api/v1/admin/** 仍走认证+operator 门）
+                .requestMatchers(HttpMethod.GET, "/api/v1/attractions", "/api/v1/attractions/*",
+                                 "/api/v1/scene-cards", "/api/v1/scene-cards/*").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(401);

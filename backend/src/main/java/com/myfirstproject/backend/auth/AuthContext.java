@@ -15,6 +15,11 @@ public final class AuthContext {
         CLAIMS.set(claims);
     }
 
+    /** 公开端点的"可选身份"入口（如 guides PV：登录=userId、匿名=IP 分流，guides S4.1）。 */
+    public static java.util.Optional<JwtService.Claims> optional() {
+        return java.util.Optional.ofNullable(CLAIMS.get());
+    }
+
     /** 仅已认证路径（Security 已保证非空）；未认证调用点属编程错误。 */
     public static JwtService.Claims require() {
         JwtService.Claims claims = CLAIMS.get();

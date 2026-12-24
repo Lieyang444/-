@@ -117,6 +117,18 @@ CREATE TABLE page_view_stats (
     UNIQUE KEY uk_target_day (targetType, targetId, date)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
+-- visitor 日去重登记表（S4.1 推导需求）：uk_target_day 只能保证"每 target 每天一行 pv 计数"，
+-- "同 visitor 同日只 +1"需要 (target,date,visitor) 维度的存在性判定。visitor 一律存
+-- SHA256(登录=userId/匿名=ip+UTCday+salt)，原始 IP/userId 不落库（S4.2）。
+CREATE TABLE page_view_visitors (
+    targetType  ENUM('attraction', 'card', 'post') NOT NULL,
+    targetId    CHAR(36)        NOT NULL,
+    date        DATE            NOT NULL,
+    visitorHash CHAR(64)        NOT NULL,
+    firstSeenAt DATETIME(3)     NOT NULL COMMENT 'UTC',
+    PRIMARY KEY (targetType, targetId, date, visitorHash)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
 CREATE TABLE index_outbox (
     id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     sourceType ENUM('guide', 'card') NOT NULL,

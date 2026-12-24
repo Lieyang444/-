@@ -1,0 +1,57 @@
+package com.myfirstproject.backend.guides;
+
+import java.util.Map;
+import java.util.Optional;
+
+import com.myfirstproject.backend.auth.AuthContext;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 公开读路由（permitAll，SecurityConfig 已放行 GET）。IP 口径与 BFF 透传约定一致：
+ * 入站有 X-Forwarded-For 原样取首值，无则 socket 地址——不发明伪值（account 3.1 同款灰带）。
+ */
+@RestController
+public class GuidesController {
+
+    private final GuidesService guides;
+
+    public GuidesController(GuidesService guides) {
+        this.guides = guides;
+    }
+
+    @GetMapping("/api/v1/attractions")
+    public Map<String, Object> list(@RequestParam(value = "city", required = false) String city,
+                                    @RequestParam(value = "tag", required = false) String tag,
+                                    @RequestParam(value = "cursor", required = false) String cursor,
+                                    HttpServletRequest req) {
+        Optional<String> sub = AuthContext.optional().map(c -> c.sub());
+        guides.readGate(sub.orElse(null), clientIp(req));
+        return guides.list(city, tag, cursor, sub.orElse(null));
+    }
+
+    @GetMapping("/api/v1/attractions/{slug}")
+    public Map<String, Object> detail(@PathVariable("slug") String slug, HttpServletRequest req) {
+        Optional<String> sub = AuthContext.optional().map(c -> c.sub());
+        guides.readGate(sub.orElse(null), clientIp(req));
+        return guides.detail(slug, sub, clientIp(req));
+    }
+
+    @GetMapping("/api/v1/scene-cards/{slug}")
+    public Map<String, Object> card(@PathVariable("slug") String slug, HttpServletRequest req) {
+        Optional<String> sub = AuthContext.optional().map(c -> c.sub());
+        guides.readGate(sub.orElse(null), clientIp(req));
+        return guides.card(slug, sub, clientIp(req));
+    }
+
+    private static String clientIp(HttpServletRequest req) {
+        String xff = req.getHeader("x-forwarded-for");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        return req.getRemoteAddr();
+    }
+}

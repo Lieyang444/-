@@ -28,3 +28,8 @@ app:
     login-fail-per-15min: 5      # S2.4 每 email 失败次数/15min
     auth-write-per-min: 30       # R7 已认证写/用户/分
     read-per-min: 120            # R7 读/用户/分
+    public-read-per-min: 120     # guides R8 公开读/分（登录=sub，匿名=IP）
+    admin-write-per-min: 30      # guides R8 admin 写/分/operator
+  # 列表游标 HMAC（guides S1.5 条件绑定+15min 过期）与 PV 匿名 hash 盐（S4.2）——生产必须 env 注入
+  cursor-secret: ${CURSOR_SECRET:dev-only-insecure-cursor-secret}
+  pv-salt: ${PV_SALT:dev-only-insecure-pv-salt}

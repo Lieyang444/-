@@ -43,4 +43,17 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.read-per-min}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== guides spec R8 =====
+    @Bean
+    SlidingWindowRateLimiter contentReadLimiter(
+            @Value("${app.rate-limit.public-read-per-min:120}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter adminWriteLimiter(
+            @Value("${app.rate-limit.admin-write-per-min:30}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

@@ -6,9 +6,9 @@
 
 - [x] 1.1 迁移：`cities/tags/attractions/attraction_guides/scene_cards/attraction_tags/guide_revision_log/page_view_stats`（Flyway V2__content.sql） — 验证 2026-12-24：SchemaMigrationTest 5/5 绿（空库重放；attractions.slug UNIQUE、guide 1:1 uk、uk_target_day、FK→cities 均断言）。命名登记：V2 已被 trip_profiles 占用→顺延 **V3__content.sql**；同文件完成 **cityCode FK 闭环**（trip_profiles 加 fk_tp_city+脏值洗除，account V2 注释预告的切换点兑现；TripProfileService 白名单常量退役改查库，7/7 仍绿）。裁决登记：`doc_embeddings` ai-assistant spec 说"归本 change 建"，但本变更消费者是首写方——按 page_view_stats 首写建表判例提前到 V3（形状逐字取 ai-assistant spec §3.1，embedding JSON）；test profile 关 validate-on-migrate（每 JVM clean→migrate 即重建，dev/prod 校验不受影响）
 - [ ] 1.2 接口测试全套（S1–S8 全场景，含防探测字节一致、分页游标复用） — 验证：红→实现→绿
-- [ ] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证：S1–S3 绿
-- [ ] 1.4 实现：场景卡 GET + 卡片 stale — 验证：S4 绿
-- [ ] 1.5 PV 去重：visitorHash（登录=userId；匿名=SHA256(ip+day+salt)） — 验证：同 visitor 同日重复访问 pv 不变
+- [ ] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证 2026-12-24：S1.1–S1.6、S2.1–S2.5 绿（GuidesQueryTest 9/9，含游标翻页/条件绑定/防探测字节一致/stale 90 整边界）；游标过期分支在 GuideCursorTest 单测 4/4。踩坑登记：keyset 参数勿用 setTimestamp（JVM 默认时区↔connectionTimeZone 换算与 LocalDateTime 写路径不对称，第二页清空即此症），绑 LocalDateTime 原样墙钟
+- [x] 1.4 实现：场景卡 GET + 卡片 stale — 验证 2026-12-24：s3_1 绿（200 全字段、draft/不存在 404 CARD_NOT_FOUND 字节一致）
+- [x] 1.5 PV 去重：visitorHash（登录=userId；匿名=SHA256(ip+day+salt)） — 验证 2026-12-24：GuidesPvTest 3/3（匿名刷 10 次 pv=1、登录/匿名双 visitor 各 +1、跨 UTC 日独立行、visitorHash 64hex 无原始 IP）。结构登记：spec 未列但推导必需——`page_view_visitors` (target,date,visitor) 存在性键落 V3（uk_target_day 只能管"每 target 每天一行"，管不了"每 visitor 只 +1"）
 
 ## 2. 后端 — 运营写与索引
 
