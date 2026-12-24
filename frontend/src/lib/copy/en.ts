@@ -119,6 +119,15 @@ export const en = {
   "auth.err.GUIDE_STATE_CONFLICT": "This content is not in a state that allows that action.",
   "auth.err.SLUG_TAKEN": "That slug is already used by another page.",
   "auth.err.NOT_FOUND": "That item no longer exists.",
+  // add-home-feed 3.4：首页区块标题/hero CTA/帖子详情（A1：错误只认 code→key）。
+  // hero 文案 en 值即草案 F4 原文，逐字锁定（spec S6.2，copy 测试断言）。
+  "home.hero.cta": "Stuck in China? Ask now",
+  "home.section.editorPicks": "Editor's picks",
+  "home.section.hotAttractions": "Popular attractions",
+  "home.section.hotPosts": "Popular questions",
+  "home.section.sceneEntries": "Popular scenarios",
+  "post.replies": "{count} replies",
+  "post.relatedCard": "Related scenario card",
   "city.CN-BJ": "Beijing",
   "city.CN-SH": "Shanghai",
   "city.CN-XA": "Xi'an",

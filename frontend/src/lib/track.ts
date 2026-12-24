@@ -11,6 +11,9 @@ export const TRACK_EVENTS = [
   "guide_view",
   "card_view",
   "guide_filter_search",
+  // add-home-feed S6.3（spec A5 登记名，逐字）：
+  "home_section_view",
+  "home_cta_click",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 
