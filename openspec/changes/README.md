@@ -6,4 +6,4 @@
 
 ## 进行中
 
-- `add-todo-list/` — Todo 单用户私有待办清单（spec 已出，待批准）
+- `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准）
