@@ -12,8 +12,9 @@
 
 ## 现状
 
-骨架阶段：`check.sh` 为占位实现（校验目录约定 + 文档齐全），`setup.sh`/`dev.sh` 未创建，
-由首个 change 按技术栈实现并在本表更新状态。
+骨架阶段：`check.sh` 为占位实现（校验目录约定 + 文档齐全），`setup.sh`/`dev.sh` 未创建。
+前后端命令面契约（两包各自的 lint/test/build 聚合、:8090/:5173 双进程同停）已定稿于
+`docs/architecture.md` §5.1，随首个后端 change 实装进脚本。
 
 ## 规则
 

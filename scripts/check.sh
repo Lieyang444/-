@@ -17,7 +17,8 @@ for f in \
   openspec/changes/templates/tasks.md openspec/changes/templates/design.md \
   openspec/changes/templates/spec-delta.md \
   skills/README.md harness/README.md harness/env.md harness/commands.md \
-  harness/feedback.md harness/guardrails.md scripts/check.sh docs/workflow.md
+  harness/feedback.md harness/guardrails.md scripts/check.sh docs/workflow.md \
+  docs/architecture.md
 do
   [ -f "$f" ] && ok "$f" || bad "缺失: $f"
 done
