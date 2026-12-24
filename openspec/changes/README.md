@@ -6,6 +6,7 @@
 
 ## 进行中
 
+- `add-auth-security-and-status/` — auth 响应安全边界（禁 `password_hash`/`salt`/`verification_code`）+ 用户四态 200/423/401/403 状态机（2026-12-24 提案待审阅，未进入实现）
 - `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/审核 fail-closed/反馈）（2026-12-24 已批准，实施排队：第 3 个）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
 
