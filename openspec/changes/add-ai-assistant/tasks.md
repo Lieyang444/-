@@ -83,10 +83,41 @@
 
 ## 3. 前端（Next）
 
-- [ ] 3.1 `/ask` 对话页：BFF SSE 透传（不缓冲）、流渲染、部分失败保留已收内容 + 手动重试 — 验证：E2E 断流用例；DevTools 网络帧序无聚合
-- [ ] 3.2 引用卡渲染（[1][2] 锚点 + 出处卡，来源下线态"offline"降级样式）+ `ai_citation_click` — 验证：快照测试
-- [ ] 3.3 图片上传交互（压缩预检、进度、审核拒绝态）+ 会话历史列表页 — 验证：typecheck + vitest
-- [ ] 3.4 反馈组件（Solved / Not-solved 原因单选锁）+ 兜底态样式（含"去社区"置灰引导） — 验证：S6 前端态矩阵
+- [x] 3.1 `/ask` 对话页：BFF SSE 透传（不缓冲）、流渲染、部分失败保留已收内容 + 手动重试 — 验证：E2E 断流用例；DevTools 网络帧序无聚合
+  > 复用 /api/bff/ask 路由 + bff.ts SSE 透传（不缓冲/no-transform/X-Accel-Buffering/断链传播/300s 预算，
+  > 1.x 已绿零改动）。前端解析 lib/ask.feedSse（§3.2 帧契约纯函数：`data: <json>`+空行、`: ping` 忽略、
+  > 半包/粘包容忍、坏帧静默丢弃）；lib/chat.askOnce 收口四态 done/moderated/streamError/networkError——
+  > 已收 delta 由 AskPanel 保留 + retry 按钮（复用原题原图 imageId）；预检错误（未达 meta）回滚乐观
+  > user 消息（后端拒绝不建消息，UI 不留幽灵行）+ 保留输入。E2E 关闭裁决（用户 20-6）下验证口径=
+  > 逻辑层：tests/ask-sse 6 用例 + tests/chat askOnce 7 用例（含任意切点粘帧、流内 error、无 done 断流）。
+  > 埋点口径：ai_answer_shown 仅 done/moderated 发（断流无 finishReason 不发，A5 字段 finishReason/
+  > citationCount）；ai_question_submit 在 ask 收口前发（sessionId 新会话为空串）。
+- [x] 3.2 引用卡渲染（[1][2] 锚点 + 出处卡，来源下线态"offline"降级样式）+ `ai_citation_click` — 验证：快照测试
+  > 正文 [n] 上标锚点=anchorCitations 对 mdToHtml 已转义输出的后处理（纯函数直测：越界/[0]/注入面
+  > 三口径）；出处卡 CitationCard 列表（guide→/attractions/{slug}、card→/cards/{slug}）。快照测试
+  > 口径改判=纯函数测试（项目无 jsdom/RTL 判例：组件薄壳+逻辑进 lib）。S3.3 灰卡裁决登记：零 CORS
+  > 拓扑浏览器只能打同源 BFF → 新增公开探测路由 /api/bff/probe/{attractions|scene-cards}/{slug}
+  > （auth:false、白名单两段式路径收窄，不做全域透传）；挂载探测 404→灰卡，网络/5xx 不灰（误伤
+  > 在线来源比漏灰更伤信任）。埋点 ai_citation_click（sourceType/sourceId）：正文锚点容器委托 + 卡
+  > 链接两入口共用同 handler。
+- [x] 3.3 图片上传交互（压缩预检、进度、审核拒绝态）+ 会话历史列表页 — 验证：typecheck + vitest
+  > planUpload 纯函数（tests/chat 直测）：非 jpg/png→INVALID_IMAGE、>25MB→IMAGE_TOO_LARGE、>1.5MB→
+  > canvas 降边 1568+JPEG q0.85（解图失败透传，后端 magic/probe 兜底；压缩后仍 >10MB 本地拦）。
+  > 进度=阶段式（compressing→uploading→2.5s 后 analyzing，上传响应含服务端 vision 同请求内），
+  > 审核拒绝态 MODERATION_REJECTED→ask.image.rejected 本地文案。埋点 ai_image_upload（实际出网
+  > mimeType/sizeBytes）。历史列表=SessionHistory 侧栏（cursor 加载更多+行内改名 PATCH）+ 点选会话
+  > listMessages 回载（新→旧 reverse）；BFF 面新建 chat/[...path] wildcard（GET auth/POST+PATCH
+  > auth+write，admin 判例，images multipart 经 forward 原样透传——apiFetch 对 FormData 不再强设
+  > JSON content-type）。typecheck 0 错 + vitest 8 文件 71/71。
+- [x] 3.4 反馈组件（Solved / Not-solved 原因单选锁）+ 兜底态样式（含"去社区"置灰引导） — 验证：S6 前端态矩阵
+  > 前端态矩阵（spec 无独立矩阵文档，按 S6/S1/S7 行为面归并登记）：done{stop}=正文+引用+反馈可交互；
+  > done{fallback/off_topic}=模板话术+banner 引导+去社区 disabled 置灰按钮（communitySoon）；
+  > done{truncated}=ask.banner.truncated 横幅（重试引导）；done{moderated}/moderated 帧=已收保留+
+  > ask.banner.moderated；error 帧=errCopyKey(code) 横幅+已收保留+重试；断流=ask.streamInterrupted+
+  > 重试；预检 409/429/400 审拒/400 校验=errCopyKey 横幅（A1 只认 code，新增 13 个 auth.err.* 键
+  > en/zh 双写，copy.test 键集锁）；反馈提交/409 他端已答/历史 solvedStatus 回载=三径同归锁定态
+  > （ask.feedback.thanks）；历史回载 moderated/truncated 布尔→对应 banner。unsolved 必选原因单选
+  > （三枚举与后端一致），提交成功/409 均发 ai_feedback_submit（solved/unsolvedReason）。
 
 ## 4. 评测与收口（不进 CI）
 

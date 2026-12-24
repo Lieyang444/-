@@ -14,6 +14,12 @@ export const TRACK_EVENTS = [
   // add-home-feed S6.3（spec A5 登记名，逐字）：
   "home_section_view",
   "home_cta_click",
+  // add-ai-assistant 3.x（qa spec A5 登记名，逐字）：
+  "ai_question_submit",
+  "ai_answer_shown",
+  "ai_citation_click",
+  "ai_feedback_submit",
+  "ai_image_upload",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 

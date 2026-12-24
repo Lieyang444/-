@@ -35,7 +35,10 @@ export class ApiError extends Error {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body != null) {
-    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    // FormData 必须让 fetch 自设 multipart boundary（手设 JSON content-type 会毁掉上传体）
+    if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
     headers.set("x-bff-client", "1");
   }
   const res = await fetch(`/api/bff${path}`, { ...init, headers });
