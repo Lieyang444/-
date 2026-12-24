@@ -19,10 +19,10 @@
 
 ## 3. 前端（Next）
 
-- [ ] 3.1 `/attractions/[slug]`（SSR+ISR 60s，四区块，Markdown 渲染转义，stale 提示条，外链复制） — 验证：build + 快照测试；draft slug 命中 Next 404 页
-- [ ] 3.2 `/attractions` 城市/标签筛选 + 游标加载更多 + 空态引导去 AI 提问 — 验证：typecheck + vitest
-- [ ] 3.3 `/cards/[slug]` + `/admin` 最小表单（列表/编辑/发布/下线，闸门前端预检+服务端兜底） — 验证：E2E 发布一条含图攻略
-- [ ] 3.4 字典 key 全量 + 埋点 3 事件 — 验证：copy 测试绿（zh 键集==en 键集）
+- [x] 3.1 `/attractions/[slug]`（SSR+ISR 60s，四区块，Markdown 渲染转义，stale 提示条，外链复制） — 验证 2026-12-24：prod `next build`(13.9s)+`next start`:3002，curl SSR HTML 断言全中——`/attractions/e2e-bund-night` 200 含正文（"Waibaidu Bridge"）、sourceLinks 外链（Time Out Shanghai, https）、封面 img（picsum seed/e2e）、"Last verified 2026-12-24"；stale 双向：zuocang-art-district（lastVerifiedAt=2026-09-15>90d）出 guide.stale 横幅、west-lake 新鲜页无横幅；draft/未知 slug `/attractions/definitely-not-a-slug` → HTTP 404 Next 404 页（后端 draft/不存在字节一致 404 已由 GuidesQueryTest S1 断言，BFF 透传 notFound()）；转义由 markdown.test.ts 7 例覆盖（XSS/协议白名单）；外链复制=SourceLinks.tsx navigator.clipboard+guide.copyLink/linkCopied。登记：任务书"快照测试"按 repo 测试栈（vitest node-env，无 jsdom/RTL）降为 SSR HTML 断言，与前两 change 判例一致
+- [x] 3.2 `/attractions` 城市/标签筛选 + 游标加载更多 + 空态引导去 AI 提问 — 验证 2026-12-24：tsc 绿 + vitest 36/36（guides-bff.test.ts 5 例：city/tag/after 游标参数转发+错误码透传；bff 14 例）。FilterBar 城市/标签 chips（挂 guide_filter_search 埋点）、游标"加载更多"、空态 CTA 组件均在位；组件交互层按 repo 判例不入 vitest
+- [x] 3.3 `/cards/[slug]` + `/admin` 最小表单（列表/编辑/发布/下线，闸门前端预检+服务端兜底） — 验证 2026-12-24：`/cards/alipay-foreign-card` curl 200 含 Last verified；`/admin` 浏览器 E2E 全链通过：注册运营 e2e-op@test.local→ADMIN_USER_IDS 白名单（重启注入）→登录→新建景点 e2e-bund-night（draft 行首位）→**无攻略景点开表单→保存 POST 创建首篇→发布钮激活→发布成功**→景点行发布→DB 双 published+**outbox 同事务 guide UPSERT PENDING**（景点本身不入索引=spec ENUM('guide','card') 设计）→公开页 200。E2E 发现并修复 AdminConsole 两缺陷（①无攻略景点无表单入口、无法创建首篇；②保存后不重取详情致 guide 恒 null、发布静默无效），闸门前端预检（正文非空/https 外链≥1/核验日期不晚于今天→禁用发布+逐条 alert）现场生效：预检不满足钮禁用、合规后激活；服务端兜底=AdminGuidesTest s5 全绿。登记：用户指令关闭每步自动浏览器 E2E，后续验证走 curl/DB/单测
+- [x] 3.4 字典 key 全量 + 埋点 3 事件 — 验证 2026-12-24：copy.test.ts 3 例绿（zh 键集==en 键集）；埋点 3 事件逐字入 track.ts 白名单（guide_view/card_view/guide_filter_search，未登记事件编译失败）并接线：attractions/[slug]/page.tsx:68、cards/[slug]/page.tsx:41、FilterBar.tsx:34
 
 ## 4. 内容与收口
 
