@@ -40,6 +40,12 @@ public class GuidesController {
         return guides.detail(slug, sub, clientIp(req));
     }
 
+    /** 公开标签字典（3.2 筛选条结构推导：列表接受 tag 参数但前端无从得知取值）。 */
+    @GetMapping("/api/v1/tags")
+    public Map<String, Object> tags() {
+        return Map.of("items", guides.tags());
+    }
+
     @GetMapping("/api/v1/scene-cards/{slug}")
     public Map<String, Object> card(@PathVariable("slug") String slug, HttpServletRequest req) {
         Optional<String> sub = AuthContext.optional().map(c -> c.sub());

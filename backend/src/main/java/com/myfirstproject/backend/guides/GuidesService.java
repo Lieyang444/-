@@ -129,6 +129,19 @@ public class GuidesService {
         return body;
     }
 
+    /** 公开标签字典（3.2 筛选条结构推导，只读最小集）。 */
+    public List<Map<String, Object>> tags() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : jdbc.queryForList("SELECT id, name, slug FROM tags ORDER BY slug")) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", row.get("id"));
+            item.put("name", row.get("name"));
+            item.put("slug", row.get("slug"));
+            out.add(item);
+        }
+        return out;
+    }
+
     // ===== R2 详情 =====
 
     public Map<String, Object> detail(String slug, Optional<String> userId, String ip) {

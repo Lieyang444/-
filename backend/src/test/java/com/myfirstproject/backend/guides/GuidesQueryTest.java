@@ -226,4 +226,23 @@ class GuidesQueryTest extends AbstractIntegrationTest {
         assertThat(json(absent).path("code").asText()).isEqualTo("CARD_NOT_FOUND");
         assertThat(draft).isEqualTo(absent);
     }
+
+    @Test
+    @DisplayName("公开标签字典（3.2 筛选条结构推导，登记于 tasks 2.2 增补同款）：GET /api/v1/tags 匿名 200 items[{id,name,slug}]")
+    void publicTagsForFilterChips() throws Exception {
+        String id = seedTag("temples");
+        Resp r = send("GET", "/api/v1/tags");
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        JsonNode items = json(r.body()).path("items");
+        assertThat(items.toString()).contains("\"slug\":\"temples\"");
+        boolean found = false;
+        for (JsonNode n : items) {
+            if ("temples".equals(n.path("slug").asText())) {
+                found = true;
+                assertThat(n.path("id").asText()).isEqualTo(id);
+                assertThat(n.path("name").asText()).isEqualTo("temples");
+            }
+        }
+        assertThat(found).isTrue();
+    }
 }
