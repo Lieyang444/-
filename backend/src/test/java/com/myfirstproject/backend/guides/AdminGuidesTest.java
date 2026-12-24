@@ -336,6 +336,46 @@ class AdminGuidesTest extends AbstractIntegrationTest {
         assertThat(c.body()).isEqualTo(a.body());
     }
 
+    @Test
+    @DisplayName("admin 列表（3.3 控制台结构推导，登记于 tasks 2.x）：GET /admin/attractions 与 /admin/scene-cards 单页 ≤50 倒序，draft/published/offline 全状态可见，最小字段无正文")
+    void adminListShowsAllStatuses() throws Exception {
+        loginAsOperator();
+        // A1：建+发布攻略再下架 → offline；A2：纯 draft
+        String[] g = mkDraftGuide();
+        assertThat(post("/attractions/" + g[0] + "/publish", "{}").status()).isEqualTo(200);
+        assertThat(post("/guides/" + g[1] + "/publish", "{}").status()).isEqualTo(200);
+        assertThat(post("/attractions/" + g[0] + "/offline", "{}").status()).isEqualTo(200);
+        Resp a2 = post("/attractions", attrBody("attr-" + UUID.randomUUID().toString().substring(0, 8)));
+        assertThat(a2.status()).as(a2.body()).isEqualTo(201);
+        String a2Id = json(a2.body()).path("id").asText();
+
+        Resp l = get("/attractions");
+        assertThat(l.status()).as(l.body()).isEqualTo(200);
+        JsonNode items = json(l.body()).path("items");
+        java.util.Map<String, String> byId = new java.util.HashMap<>();
+        items.forEach(n -> byId.put(n.path("id").asText(), n.path("status").asText()));
+        assertThat(byId).containsEntry(g[0], "offline").containsEntry(a2Id, "draft");
+        JsonNode row = items.get(0);
+        assertThat(row.has("nameEn")).isTrue();
+        assertThat(row.has("cityCode")).isTrue();
+        assertThat(row.has("updatedAt")).isTrue();
+        assertThat(row.has("bodyMd")).isFalse(); // 列表不携正文
+
+        // 场景卡：draft + published 并存可见
+        String slugC = "card-" + UUID.randomUUID().toString().substring(0, 8);
+        Resp c1 = post("/scene-cards", cardBody(slugC));
+        assertThat(c1.status()).as(c1.body()).isEqualTo(201);
+        String c1Id = json(c1.body()).path("id").asText();
+        assertThat(post("/scene-cards/" + c1Id + "/publish", "{}").status()).isEqualTo(200);
+        String c2Id = json(post("/scene-cards", cardBody(slugC + "-b")).body()).path("id").asText();
+
+        Resp lc = get("/scene-cards");
+        assertThat(lc.status()).as(lc.body()).isEqualTo(200);
+        java.util.Map<String, String> cards = new java.util.HashMap<>();
+        json(lc.body()).path("items").forEach(n -> cards.put(n.path("id").asText(), n.path("status").asText()));
+        assertThat(cards).containsEntry(c1Id, "published").containsEntry(c2Id, "draft");
+    }
+
     /** 景点体逐槽位拼装（null=键缺席，便于测"缺省允许"）。 */
     private static String attrJson(String slug, String nameEn, String nameZh, String city,
                                    String lat, String lng, String openHours, String price) {

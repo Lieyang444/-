@@ -49,6 +49,12 @@ public class AdminContentController {
 
     // ===== attractions =====
 
+    /** admin 列表（3.3 控制台推导，单页 ≤50 全状态，见 Service 注释）。 */
+    @GetMapping("/attractions")
+    public Map<String, Object> listAttractions() {
+        return Map.of("items", service.listAttractions());
+    }
+
     @PostMapping("/attractions")
     public ResponseEntity<Map<String, Object>> createAttraction(@RequestBody String raw) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createAttraction(parse(raw, ATTRACT_FIELDS)));
@@ -97,6 +103,11 @@ public class AdminContentController {
     }
 
     // ===== scene cards =====
+
+    @GetMapping("/scene-cards")
+    public Map<String, Object> listCards() {
+        return Map.of("items", service.listCards());
+    }
 
     @PostMapping("/scene-cards")
     public ResponseEntity<Map<String, Object>> createCard(@RequestBody String raw) {

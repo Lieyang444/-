@@ -503,6 +503,43 @@ public class AdminContentService {
         return out;
     }
 
+    // ===== admin lists（3.3 控制台结构推导：单页 ≤50、updatedAt 倒序、无游标、全状态可见、不携正文） =====
+
+    public List<Map<String, Object>> listAttractions() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT id, slug, nameEn, cityCode, status, updatedAt FROM attractions"
+                        + " ORDER BY updatedAt DESC LIMIT 50")) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", row.get("id"));
+            item.put("slug", row.get("slug"));
+            item.put("nameEn", row.get("nameEn"));
+            item.put("cityCode", row.get("cityCode"));
+            item.put("status", row.get("status"));
+            item.put("updatedAt", iso(row.get("updatedAt")));
+            out.add(item);
+        }
+        return out;
+    }
+
+    public List<Map<String, Object>> listCards() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT id, slug, title, scenarioTag, status, publishedAt, updatedAt FROM scene_cards"
+                        + " ORDER BY updatedAt DESC LIMIT 50")) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", row.get("id"));
+            item.put("slug", row.get("slug"));
+            item.put("title", row.get("title"));
+            item.put("scenarioTag", row.get("scenarioTag"));
+            item.put("status", row.get("status"));
+            item.put("publishedAt", iso(row.get("publishedAt")));
+            item.put("updatedAt", iso(row.get("updatedAt")));
+            out.add(item);
+        }
+        return out;
+    }
+
     // ===== taxonomy =====
 
     public List<Map<String, Object>> cities() {
