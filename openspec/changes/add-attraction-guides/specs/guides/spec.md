@@ -25,6 +25,7 @@ account（cities FK 闭环）。
 - **S1.4 未知筛选值**：`city=XX-YY` 或 tag slug 不存在 → 400 `VALIDATION_FAILED` + `fieldErrors.code ∈ {CITY_UNKNOWN, TAG_UNKNOWN}`（输入错误与合法空结果分流——裁决记录）。
 - **S1.5 游标**：cursor 篡改/跨筛选条件复用/过期（15min）→ 400 `INVALID_CURSOR`（游标机制同 todo spec 3.4：HMAC+条件绑定）。
 - **S1.6 draft/offline 不可见**：任何筛选都不返回非 published 项。
+- **S1.7 公开标签字典**（3.2 筛选条结构推导，4.2 三方对照回写）：`GET /api/v1/tags` 匿名 200 `{items:[{id,name,slug}]}`；静态查询未挂公开读限流桶（tasks 2.2 登记为接受项）。
 
 ### R2 攻略详情 `GET /api/v1/attractions/{slug}`
 
@@ -33,6 +34,7 @@ account（cities FK 闭环）。
 - **S2.3 PV 异步**：200 响应后异步 upsert `page_view_stats(targetType=attraction)`；PV 写失败只记日志，**不影响响应**；响应中不含 pv 字段（防刷榜窥探）。
 - **S2.4 stale 服务端判定**：`stale = (today − lastVerifiedAt) > 90 天`；UI 文案由前端按 A1 取词典，服务端只给布尔。
 - **S2.5 slug 非法**：不匹配 `^[a-z0-9]+(-[a-z0-9]+)*$` → 404（与不存在同形状，不报 400 泄露规则）。
+- **S2.6 JSON 数组列 NULL 归一**（4.2 三方对照发现，登记）：`docsRequired`/`checklist` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），但公开读 `guide.docsRequired`/`guide.checklist` 须归一为 `[]`——前端详情页直接 `.length` 解引用，null 出参会打穿"字符串数组"契约致 500。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours **维持 null 原样**（前端已 `?? []`/可选链兜底），仅这两个数组列归一。
 
 ### R3 场景卡 `GET /api/v1/scene-cards/{slug}`
 

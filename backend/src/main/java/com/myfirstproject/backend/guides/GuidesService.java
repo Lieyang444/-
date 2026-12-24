@@ -178,9 +178,9 @@ public class GuidesService {
         Object req = row.get("requiresBooking");
         guide.put("requiresBooking", req instanceof Boolean b ? b : ((Number) req).intValue() != 0);
         guide.put("passportChannelNote", row.get("passportChannelNote"));
-        guide.put("docsRequired", parseJson(row.get("docsRequired")));
+        guide.put("docsRequired", parseJsonArrayOrEmpty(row.get("docsRequired")));
         guide.put("paymentNote", row.get("paymentNote"));
-        guide.put("checklist", parseJson(row.get("checklist")));
+        guide.put("checklist", parseJsonArrayOrEmpty(row.get("checklist")));
         guide.put("sourceLinks", parseJson(row.get("sourceLinks")));
         guide.put("lastVerifiedAt", String.valueOf(toDate(row.get("lastVerifiedAt"))));
         guide.put("stale", isStale(toDate(row.get("lastVerifiedAt")), today));
@@ -251,6 +251,12 @@ public class GuidesService {
         }
         String s = v instanceof byte[] b ? new String(b, java.nio.charset.StandardCharsets.UTF_8) : v.toString();
         return OM.readTree(s);
+    }
+
+    /** S2.6：docsRequired/checklist 写侧可缺省落 DB NULL，公开读归一为 []（前端 .length 契约）。 */
+    private JsonNode parseJsonArrayOrEmpty(Object v) {
+        JsonNode n = parseJson(v);
+        return n == null || n.isNull() ? OM.createArrayNode() : n;
     }
 
     // Connector/J 9：DATE→LocalDate、DATETIME→LocalDateTime（instanceof 双兼容，account 16E 踩坑登记同款）

@@ -23,14 +23,16 @@ interface DetailDto {
     nameEn: string;
     nameZh: string | null;
     cityCode: string;
-    addressEn: string;
+    addressEn: string | null;
+    lat: number | null;
+    lng: number | null;
     openHours: OpenHour[] | null;
     ticketPriceNote: string | null;
     coverUrl: string | null;
   };
   guide: {
     bodyMd: string;
-    requiresBooking: boolean | null;
+    requiresBooking: boolean;
     passportChannelNote: string | null;
     docsRequired: string[];
     paymentNote: string | null;

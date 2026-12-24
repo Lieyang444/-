@@ -36,9 +36,9 @@ interface GuideDto {
   bodyMd: string;
   requiresBooking: boolean;
   passportChannelNote: string | null;
-  docsRequired: string[];
+  docsRequired: string[] | null;
   paymentNote: string | null;
-  checklist: string[];
+  checklist: string[] | null;
   sourceLinks: SourceLink[];
   lastVerifiedAt: string | null;
   status: string;

@@ -198,6 +198,33 @@ class GuidesQueryTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("S2.1 推导（4.2 三方对照发现）：docsRequired/checklist 未配置（DB NULL）→ 公开详情归一空数组")
+    void s2_1_derived_nullJsonArraysNormalizeToEmpty() throws Exception {
+        // spec §2 把两字段声明为字符串数组（R6 校验表），前端详情直接 .length 解引用；
+        // 写侧 strArrayJson 对缺省字段落 NULL——公开读不归一即 null 出参打穿契约。
+        String attrId = UUID.randomUUID().toString();
+        String guideId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, ?, 'published', ?, ?)",
+                attrId, "Sparse", "sparse-guide", "CN-BJ", now, now);
+        jdbc.update("INSERT INTO attraction_guides (id, attractionId, bodyMd, requiresBooking,"
+                        + " sourceLinks, lastVerifiedAt, status, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, ?, '# Sparse', 0, ?, ?, 'published', ?, ?, ?)",
+                guideId, attrId, "[{\"title\":\"src\",\"url\":\"https://s.test\"}]", TODAY, now, now, now);
+
+        Resp r = send("GET", LIST + "/sparse-guide");
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        JsonNode guide = json(r.body()).path("guide");
+        assertThat(guide.path("docsRequired").isArray()).as(guide.toString()).isTrue();
+        assertThat(guide.path("docsRequired")).isEmpty();
+        assertThat(guide.path("checklist").isArray()).as(guide.toString()).isTrue();
+        assertThat(guide.path("checklist")).isEmpty();
+        // VARCHAR 可空标量（passport/payment/addressEn 等）null→null 维持原样，不在此归一范围
+        assertThat(guide.path("passportChannelNote").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("S3.1 场景卡 200 全字段；未发布/不存在 404 CARD_NOT_FOUND 字节一致")
     void s3_1_cardReadAndProbeProtection() throws Exception {
         LocalDateTime now = LocalDateTime.now();
