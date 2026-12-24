@@ -24,4 +24,4 @@
 
 ## 4. 收口
 
-- [ ] 4.1 `sh scripts/check.sh` 全绿；spec↔TS↔DTO 三方对照评审 — 验证：评审记录写入本 tasks 备注后归档
+- [x] 4.1 `sh scripts/check.sh` 全绿；spec↔TS↔DTO 三方对照评审 — 验证 2026-12-24：`sh scripts/check.sh` RESULT: PASS（mvn 59/59 + vitest 24/24 + typecheck + build）。**A1 场景↔测试 1:1 映射**：S1.1–S1.6→AuthRegisterTest.s1_1_normal…s1_6_registerRateLimit（另 malformedBodyEnvelope 证 MALFORMED 判定序）；S2.1–S2.6→AuthLoginTest.s2_1_normal…s2_6_repeatLoginNewFamily；S3.1–S3.5→AuthRefreshTest.s3_1_normalRotation…s3_5_concurrentDoubleSpend；S4.1/S4.2→AuthLogoutMeTest.s4_1_logoutRevokesAllFamilies/s4_2_idempotent；S5.1/S5.2→同文件 s5_1_me/s5_2_meUnauthorized；S6.1–S6.7→TripProfileTest.s6_1_getWithoutProfile…s6_7_unknownField；R7→R7AuthRateLimitTest.r7_readLimit/r7_writeLimit（Cookie 拒收 9 例归 revise-stack 已归档能力）。**三方对照评审**：spec §3.2 路由/字段 ↔ BFF 路由与 api.ts DTO ↔ 后端 Controller/响应逐条核对，抓出并纠正一处漂移——me 曾误登记 `/users/me`，按 spec R5 归位 `/api/v1/auth/me`（E2E 404 暴露，见 3.2）；错误码表逐码核对已汇入 specs/error-codes.md（13 行）。A6 实测数字见 spec §4；A7 全绿。行为已合入 specs/auth/spec.md

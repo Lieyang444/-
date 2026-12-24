@@ -112,10 +112,10 @@ trip_profiles:  userId CHAR(36) PK FK→users,          -- 1:1
 
 ## 4. 验收标准（可勾选；全部以接口测试/E2E 证据为准）
 
-- [ ] A1 S1.1–S7 每条场景存在同名接口测试且全绿（1:1 映射表贴 PR）
-- [ ] A2 探测防护双证据：未知 email 与错密码的 401 响应体字节一致；单测断言 dummy Argon2 恒执行
-- [ ] A3 重放矩阵：同 rt 并发双发成功数==1；族吊销后该族全部 rt → `REFRESH_REUSED`
+- [x] A1 S1.1–S7 每条场景存在同名接口测试且全绿（1:1 映射表贴 PR） — 证据 2026-12-24：映射表见 tasks 4.1；59/59 绿（check.sh）
+- [x] A2 探测防护双证据：未知 email 与错密码的 401 响应体字节一致；单测断言 dummy Argon2 恒执行 — 证据：s2_2_identicalUnauthorized（字节断言）+ PasswordHasherTest（dummy 恒执行）
+- [x] A3 重放矩阵：同 rt 并发双发成功数==1；族吊销后该族全部 rt → `REFRESH_REUSED` — 证据：s3_5_concurrentDoubleSpend、s3_2_reuseRevokesFamily
 - [x] A4 Cookie 属性 E2E：at/rt 的 Path/HttpOnly/SameSite 逐项匹配 §3.2；全流程 `document.cookie` 无 token — 证据 2026-12-24：属性逐项断言于 vitest（bff.test.ts "双 Cookie 属性"用例）；浏览器全链路（注册→档案→刷新）后 `document.cookie===""`、localStorage/sessionStorage 均空（CDP Runtime.evaluate）
-- [ ] A5 限流断言：S1.6/S2.4 命中 429 且带 `Retry-After` 头
-- [ ] A6 性能（预热后单并发各 100 采样）：login P95 ≤ 300ms（Argon2id 预算内）、me P95 ≤ 20ms、PATCH profile P95 ≤ 50ms
-- [ ] A7 `sh scripts/check.sh` 全绿；`spec ↔ TS ↔ DTO` 三方对照评审记录附于 tasks 4.1
+- [x] A5 限流断言：S1.6/S2.4 命中 429 且带 `Retry-After` 头 — 证据：s1_6（第 11 次 429，Retry-After∈[1,3600]，垃圾体同 429 证判定序前置）、s2_4（第 6 次含正确密码 429，Retry-After≤900）、r7_readLimit/r7_writeLimit
+- [x] A6 性能（预热后单并发各 100 采样）：login P95 ≤ 300ms（Argon2id 预算内）、me P95 ≤ 20ms、PATCH profile P95 ≤ 50ms — 实测 2026-12-24（dev 库，节奏限 429 零命中）：login p50=91ms/p95=106ms/max=121ms；me p50=3.7ms/p95=4.6ms/max=6.9ms；PATCH p50=7.6ms/p95=8.6ms/max=29ms
+- [x] A7 `sh scripts/check.sh` 全绿；`spec ↔ TS ↔ DTO` 三方对照评审记录附于 tasks 4.1 — 证据 2026-12-24：RESULT: PASS；评审记录（含 me 路由漂移纠正）在 tasks 4.1
