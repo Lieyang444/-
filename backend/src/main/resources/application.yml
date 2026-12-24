@@ -7,7 +7,9 @@ spring:
   datasource:
     # 本地 MySQL 8.4（harness/env.md 登记）；createDatabaseIfNotExist 让空机首启可跑通。
     # 时间为 UTC 口径（DATETIME(3) 存 UTC，API 序列化补 Z 后缀，架构 §3.1 ISO8601 毫秒）。
-    url: ${DB_URL:jdbc:mysql://localhost:3306/myfirstproject?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC}
+    # forceConnectionTimeZoneToSession=true 必须与 connectionTimeZone=UTC 成对出现：
+    # 前者才真正 SET time_zone='+00:00'，否则 NOW()/CURRENT_TIMESTAMP 按系统时区（+08:00）走，与存量 DATETIME 差整小时。
+    url: ${DB_URL:jdbc:mysql://localhost:3306/myfirstproject?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:123456}
   flyway:

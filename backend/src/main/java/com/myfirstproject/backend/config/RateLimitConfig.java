@@ -1,0 +1,46 @@
+package com.myfirstproject.backend.config;
+
+import java.time.Clock;
+import java.time.Duration;
+
+import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * 四个限流桶（account spec S1.6/S2.4/R7，阈值来自 app.rate-limit.*，默认值即 spec 数值）。
+ * 注入处用 @Qualifier 按 Bean 方法名选取；R7 两桶在 16D JwtAuthFilter 落地后接管已认证流量。
+ */
+@Configuration
+public class RateLimitConfig {
+
+    @Bean
+    Clock appClock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    SlidingWindowRateLimiter registerIpLimiter(
+            @Value("${app.rate-limit.register-per-hour}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofHours(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter loginFailLimiter(
+            @Value("${app.rate-limit.login-fail-per-15min}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(15), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter authWriteLimiter(
+            @Value("${app.rate-limit.auth-write-per-min}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter authReadLimiter(
+            @Value("${app.rate-limit.read-per-min}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+}

@@ -47,6 +47,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/v1/health", "/error").permitAll()
+                // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS 封套出现）；
+                // refresh/logout/me 随 16D 逐条放行，authReadLimiter/authWriteLimiter 也在 16D 接管
+                .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(401);

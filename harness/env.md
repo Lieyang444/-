@@ -27,5 +27,6 @@
 ## 约定
 
 - 端口/库名/环境变量只在本文件与 `.env.example` 登记；代码里的默认值必须与此一致。
+- JDBC URL 时区参数必须成对：`connectionTimeZone=UTC`（驱动读写换算）+ `forceConnectionTimeZoneToSession=true`（真正 SET 会话时区）。只写前者时 `NOW()` 仍按系统 +08:00，与 UTC 存量 DATETIME 差 8 小时（16C 的 s2_1 集成测试实测踩中）。
 - 需要新工具链（如 pnpm、docker）→ 在所属 change 的 design.md 声明，装好后回填本文。
 - 任何"我这跑得通"的争议，以在**干净 shell 里重跑验证命令**的结果为准。

@@ -4,7 +4,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +21,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * 接口测试基座：RANDOM_PORT 真实 servlet 链 + test profile 独立库。
- * 每 JVM 一次 clean→migrate（证明空库可重放，tasks 1.1），每用例前全表清空保证隔离。
+ * 每 JVM 一次 clean→migrate（证明空库可重放，tasks 1.1），每用例前全表清空保证隔离；
+ * 限流桶是进程内状态、不随库清空，上下文跨用例复用，故每用例前一并 clear 防串窗。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -30,7 +37,12 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected Flyway flyway;
 
+    @Autowired
+    protected List<SlidingWindowRateLimiter> rateLimiters;
+
     private final HttpClient client = HttpClient.newHttpClient();
+
+    private static final ObjectMapper OM = JsonMapper.builder().build();
 
     private static boolean schemaReplayed = false;
 
@@ -46,9 +58,16 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM trip_profiles");
         jdbc.update("DELETE FROM users");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
+        rateLimiters.forEach(SlidingWindowRateLimiter::clear);
     }
 
-    public record Resp(int status, String body) {}
+    /** 响应：状态 + 体 + 头（Retry-After 等契约头必须可断言）。头名一律小写查询。 */
+    public record Resp(int status, String body, Map<String, List<String>> headers) {
+        public String header(String name) {
+            List<String> values = headers.get(name.toLowerCase());
+            return values == null || values.isEmpty() ? null : values.get(0);
+        }
+    }
 
     /** 真实 HTTP 调用（不重定向），headers 传 "名","值" 交替对。 */
     protected Resp send(String method, String path, String... headers) throws Exception {
@@ -58,7 +77,7 @@ public abstract class AbstractIntegrationTest {
         }
         builder.method(method, HttpRequest.BodyPublishers.noBody());
         HttpResponse<String> res = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new Resp(res.statusCode(), res.body());
+        return new Resp(res.statusCode(), res.body(), res.headers().map());
     }
 
     protected Resp sendBody(String method, String path, String jsonBody, String... headers) throws Exception {
@@ -69,6 +88,11 @@ public abstract class AbstractIntegrationTest {
         }
         builder.method(method, HttpRequest.BodyPublishers.ofString(jsonBody));
         HttpResponse<String> res = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new Resp(res.statusCode(), res.body());
+        return new Resp(res.statusCode(), res.body(), res.headers().map());
+    }
+
+    /** 封套/契约 JSON 断言入口（Jackson 3，unchecked）。 */
+    protected static JsonNode json(String body) {
+        return OM.readTree(body);
     }
 }

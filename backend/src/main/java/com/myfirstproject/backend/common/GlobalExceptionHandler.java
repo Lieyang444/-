@@ -1,18 +1,24 @@
 package com.myfirstproject.backend.common;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * 统一错误封套：{code, message, fieldErrors?, traceId?（仅 5xx）}（architecture.md §3.3）。
  * 5xx 的 message 是固定英文脱敏文案；前端 UI 文案按 code 取本地词典（A1）。
+ * 429 走专属分支补 Retry-After 头（§3.2"429 必带"）；空体/不可读体归 MALFORMED_REQUEST，
+ * 保证一切错误都是同一封套形状。
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -25,19 +31,48 @@ public class GlobalExceptionHandler {
         body.put("code", ex.code());
         body.put("message", ex.getMessage());
         if (ex.fieldErrors() != null && !ex.fieldErrors().isEmpty()) {
-            body.put("fieldErrors", ex.fieldErrors());
+            List<Map<String, Object>> fields = new ArrayList<>();
+            for (ApiException.FieldError fe : ex.fieldErrors()) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("field", fe.field());
+                entry.put("message", fe.message());
+                if (fe.code() != null) {
+                    entry.put("code", fe.code());
+                }
+                fields.add(entry);
+            }
+            body.put("fieldErrors", fields);
         }
         return ResponseEntity.status(ex.status()).body(body);
+    }
+
+    @ExceptionHandler(RateLimitedException.class)
+    public ResponseEntity<Map<String, Object>> handleRateLimited(RateLimitedException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.retryAfterSeconds()))
+                .body(envelope(ex.code(), ex.getMessage()));
+    }
+
+    /** 体缺失/不可读（@RequestBody String 也逃不过空体）→ 400 MALFORMED_REQUEST，同封套。 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(envelope("MALFORMED_REQUEST", "Request body is missing or not readable."));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
         String traceId = UUID.randomUUID().toString().replace("-", "");
         log.error("unhandled exception traceId={}", traceId, ex);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", "INTERNAL");
-        body.put("message", "Something went wrong on our side. Please try again later.");
+        Map<String, Object> body = envelope("INTERNAL", "Something went wrong on our side. Please try again later.");
         body.put("traceId", traceId);
         return ResponseEntity.status(500).body(body);
+    }
+
+    private static Map<String, Object> envelope(String code, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code);
+        body.put("message", message);
+        return body;
     }
 }
