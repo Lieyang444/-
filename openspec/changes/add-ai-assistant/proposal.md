@@ -25,11 +25,20 @@
    故一期采 **Spring AI `SimpleVectorStore` + MySQL 表持久化 + 应用层余弦暴力算**（<10ms，零扩展依赖，
    完全够 MVP）；MySQL 原生 VECTOR/索引列为规模升级预案（实施首日验证 8.4.9 的 VECTOR 可用性后登记）。
    对索引管道（guides R7）接口不变：只依赖"按文档原子换版"语义。
+   **1.2 首日实测（2026-12-24，本机 8.4.9）**：400 chunk × 1536 维真库基准——查询 P50 **0.30ms** /
+   P95 **0.90ms**（目标 <10ms 达标 11 倍余量），全量快照装载 331ms（仅版本变更时重建）；
+   VECTOR 可用性结论：`VECTOR(3)` 列与 `VECTOR_DIM()` 均实测不存在（1064/1305），原生向量列
+   升级预案随 MySQL 9.x 驱动层再议，本期 JSON+应用层余弦为唯一且足够选项。证据
+   `qa/VectorSearchBenchmarkTest`（宽界回归护栏进 CI，真实数字以打印报告为准）。
 2. **流式 × 审核矛盾**：全文送审=首 token 超预算；不审=一票否决失守。裁决：**按句缓冲**——
    累积至句边界送审该句，过审即发；命中则终止生成、发 `moderated` 事件替换剩余文案。
    首 token 预算只承担第一句的审核延迟。
 3. **模型供应商**：Spring AI + OpenAI 兼容端点（`AI_*` env，chat/vision/embed 三模型位）；
    CI 全链路用 mock provider（固定延迟/固定响应），真实供应商指标只做评测集离线跑，不进 CI 断言。
+  **实施口径登记**：不引入 Spring AI 库依赖（Boot 4.2.1 兼容性无实证，且裁决①已把 Spring AI
+  使用面收缩为"OpenAI 兼容协议调用"本身）；chat/vision/审核三客户端按 `OpenAiEmbeddingClient`
+  同判例手写（java.net.http + 每调用现读 `app.ai.*` env，运行中补配免重启），mock provider =
+  测试内嵌 HttpServer 桩（`IndexPipelineTest` 同判例）。协议与 env 三位口径不变。
 
 ## 影响面
 

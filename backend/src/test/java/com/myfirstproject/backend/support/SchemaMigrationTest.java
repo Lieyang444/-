@@ -21,8 +21,8 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5：V4 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5");
+        // 号位 1/2/3/5/7：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -116,5 +116,59 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 "INSERT INTO posts (id, title, bodyMd, cityCode, publishedAt, createdAt, updatedAt)"
                         + " VALUES (?, 't', 'b', 'CN-XX', ?, ?, ?)", UUID.randomUUID().toString(), now, now, now))
                 .isInstanceOf(DataIntegrityViolationException.class); // fk_posts_city 生效
+    }
+
+    /** add-ai-assistant tasks 1.1：chat_* / ai_query_log 的 FK/CHECK/索引（qa spec §3.1）。 */
+    @Test
+    void aiChatTablesConstraintsAndIndexesInPlace() {
+        LocalDateTime now = LocalDateTime.now();
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "ai@x.com");
+        String sid = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO chat_sessions (id, userId, title, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
+                sid, userId, "Museum question", now, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO chat_sessions (id, userId, title, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(), "no-such-user", "t", now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_cs_user
+        assertThat(jdbc.queryForList("SHOW INDEX FROM chat_sessions WHERE Key_name = 'idx_user_updated'"))
+                .as("会话列表游标分页键 (userId, updatedAt)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "updatedAt");
+
+        String imgId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO chat_images (id, userId, mime, sizeBytes, body, visionDescription, expiresAt, createdAt)"
+                + " VALUES (?, ?, 'image/png', 3, ?, 'table text', ?, ?)", imgId, userId, new byte[] {1, 2, 3},
+                now.plusDays(30), now);
+        assertThat(jdbc.queryForList("SHOW INDEX FROM chat_images WHERE Key_name = 'idx_expires'"))
+                .as("TTL 清扫索引").hasSize(1);
+
+        jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, imageId, citations, createdAt)"
+                        + " VALUES (?, ?, 'user', 'q', ?, NULL, ?)", UUID.randomUUID().toString(), sid, imgId, now);
+        jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, solvedStatus, createdAt)"
+                        + " VALUES (?, ?, 'assistant', 'a', 'solved', ?)", UUID.randomUUID().toString(), sid, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO chat_messages (id, sessionId, role, content, solvedStatus, createdAt)"
+                        + " VALUES (?, ?, 'user', 'q', 'solved', ?)", UUID.randomUUID().toString(), sid, now))
+                .isInstanceOf(Exception.class); // CHECK：反馈只挂 assistant（S6.3）
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO chat_messages (id, sessionId, role, content, imageId, createdAt)"
+                        + " VALUES (?, ?, 'user', 'q', 'no-such-image', ?)", UUID.randomUUID().toString(), sid, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_cm_image
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM chat_sessions WHERE id = ?", sid))
+                .isInstanceOf(DataIntegrityViolationException.class); // FK 一律 RESTRICT：删除走应用层
+        assertThat(jdbc.queryForList("SHOW INDEX FROM chat_messages WHERE Key_name = 'idx_session_created'"))
+                .as("窗口/Prompt 取数键 (sessionId, createdAt)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("sessionId", "createdAt");
+
+        jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, topScore, latencyMs, firstTokenMs,"
+                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, 'q', 0, NULL, 5, NULL, 0, 0, ?, ?)",
+                sid, "fallback", now);
+        long firstLogId = jdbc.queryForObject("SELECT id FROM ai_query_log ORDER BY id DESC LIMIT 1", Long.class);
+        jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, latencyMs, finishReason, createdAt)"
+                + " VALUES (?, 'q2', 1, 5, 'answered', ?)", sid, now);
+        assertThat(jdbc.queryForObject("SELECT id FROM ai_query_log ORDER BY id DESC LIMIT 1", Long.class))
+                .isGreaterThan(firstLogId); // AUTO_INCREMENT 且 DELETE 不回卷（观测表只增）
+        assertThat(jdbc.queryForList("SHOW INDEX FROM ai_query_log WHERE Key_name = 'idx_created'"))
+                .as("观测查询键").hasSize(1);
     }
 }

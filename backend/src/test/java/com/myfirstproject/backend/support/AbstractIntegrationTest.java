@@ -78,6 +78,10 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM doc_embeddings");
         jdbc.update("DELETE FROM recommend_slots");
         jdbc.update("DELETE FROM posts");
+        jdbc.update("DELETE FROM chat_messages");
+        jdbc.update("DELETE FROM chat_images");
+        jdbc.update("DELETE FROM chat_sessions");
+        jdbc.update("DELETE FROM ai_query_log");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
         homeCaches.forEach(BlockCache::clear);
