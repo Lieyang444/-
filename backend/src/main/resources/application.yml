@@ -14,6 +14,9 @@ spring:
     password: ${DB_PASSWORD:123456}
   flyway:
     enabled: true
+    # 种子内容在 db/seed（V4），仅 main profile 应用；test profile 显式钉回仅 migration，
+    # 防止 dev 设置并入 test 后种子行污染测试库行数断言。
+    locations: classpath:db/migration,classpath:db/seed
 
 app:
   # CORS 默认关闭（architecture.md §4.1 全零 CORS）：仅本地直连 :8090 自测时设 CORS_ALLOWED_ORIGIN 按需开；生产永不设置

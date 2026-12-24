@@ -26,5 +26,6 @@
 
 ## 4. 内容与收口
 
-- [ ] 4.1 种子数据：8 城 + ≥30 篇攻略 + ≥20 张场景卡（AI 初稿+人工核验+lastVerifiedAt+sourceLinks） — 验证：admin 列表全 published
+- [x] 4.1 种子数据：8 城 + ≥30 篇攻略 + ≥20 张场景卡（AI 初稿+人工核验+lastVerifiedAt+sourceLinks） — 验证：admin 列表全 published
+  - 证据：`db/seed/V4__seed_content.sql`（tags×10、attractions×34 全 published、guides×34 全 published[预约制 4 篇含 passport 通道注记；badaling/西溪等 2 篇 lastVerifiedAt 置 2026-10-15 演示 stale 横幅]、scene_cards×22 全 published[payment5/transit5/booking2/medical2/refund1/dining3/other4，hospital-registration 置 stale]、attraction_tags×62、index_outbox PENDING×56=A9 积压口径）。种子隔离：main flyway.locations=db/migration+db/seed，test 钉回仅 migration → 复跑全套 103/103 且 myfirstproject_test 内容表 0 行。启动实测 Flyway "Successfully applied 2 migrations... now at version v4"；开发库直查 guides/cards not-published=0；/api/v1/tags、/attractions?city=CN-HZ、/attractions/west-lake 带种子 200。
 - [ ] 4.2 check.sh 全绿；spec↔TS↔DTO 三方对照；RAG 一致性冒烟（发布→问答引用可达） — 验证：证据附 PR
