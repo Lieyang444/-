@@ -1,0 +1,33 @@
+# Tasks: add-ai-assistant
+
+> TDD；mock provider（固定延迟/响应）承担全部 CI 断言。评测集离线跑独立于 check.sh。
+
+## 1. 后端 — 数据与主链路
+
+- [ ] 1.1 迁移：`chat_sessions/chat_messages/chat_images/ai_query_log/doc_embeddings`（Flyway V3__ai.sql） — 验证：空库可重放；FK/索引齐备
+- [ ] 1.2 首日验证：SimpleVectorStore+表持久化 跑通 400-chunk 暴力检索 <10ms；顺带记录 MySQL 8.4.9 VECTOR 可用性结论 — 验证：基准报告贴 PR，更新本 proposal 裁决 1
+- [ ] 1.3 SSE 事件协议实现（meta/delta/citations/done/error + 15s ping） — 验证：契约测试逐事件断言顺序与 schema
+- [ ] 1.4 ask 主链路：隐式建档、10 条窗口 Prompt、三段式 Prompt 模板、mock provider 流式 — 验证：S1 组绿；同会话指代消解用例（"that museum"）
+- [ ] 1.5 RAG：消费者侧检索（topK5/0.5）、引用去重合并、citations 落库与事件 — 验证：S3 组绿（含下线语料引用 404 前端契约）
+- [ ] 1.6 兜底双轨：0.3 阈值卡片池回落 + "not sure" 模板 + 越界拒答话术 + offTopic/fallback 落日志 — 验证：S4 组绿
+
+## 2. 后端 — 审核/图片/反馈
+
+- [ ] 2.1 输入审核（文本+OCR 文）+ fail-closed 全链路 — 验证：审核 mock down 用例零泄漏（输出被截停、无新 token）
+- [ ] 2.2 输出按句缓冲审查 + `moderated` 事件 + 截断落库标记 — 验证：命中句后续内容零下发
+- [ ] 2.3 图片上传端点：jpg/png/≤10MB/归属/TTL 清理 job + vision 描述提取 — 验证：S5 组矩阵绿
+- [ ] 2.4 反馈端点：一次性、unsolved 必选原因、跨用户 404 — 验证：S6 组绿；北极星 SQL 出数与手工核对一致
+- [ ] 2.5 配额与并发：10/min、100/day(UTC)、同会话 409、消息 3–2000 码点 — 验证：429 带 Retry-After；日切边界用例
+
+## 3. 前端（Next）
+
+- [ ] 3.1 `/ask` 对话页：BFF SSE 透传（不缓冲）、流渲染、部分失败保留已收内容 + 手动重试 — 验证：E2E 断流用例；DevTools 网络帧序无聚合
+- [ ] 3.2 引用卡渲染（[1][2] 锚点 + 出处卡，来源下线态"offline"降级样式）+ `ai_citation_click` — 验证：快照测试
+- [ ] 3.3 图片上传交互（压缩预检、进度、审核拒绝态）+ 会话历史列表页 — 验证：typecheck + vitest
+- [ ] 3.4 反馈组件（Solved / Not-solved 原因单选锁）+ 兜底态样式（含"去社区"置灰引导） — 验证：S6 前端态矩阵
+
+## 4. 评测与收口（不进 CI）
+
+- [ ] 4.1 评测集：越界 50 题（编造率=0）、格式合规 30 题（≥90%）、OCR 20 图（≥90%）、多轮指代 10 组 — 验证：报告归档至本 change 目录
+- [ ] 4.2 真实供应商冒烟：P95 首 token ≤3s、全答 ≤15s（30 题采样） — 验证：报告归档
+- [ ] 4.3 check.sh 全绿；spec↔TS↔DTO 三方对照；北极星看板查询脚本化 — 验证：证据附 PR
