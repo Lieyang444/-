@@ -6,11 +6,11 @@
 
 ## 进行中
 
-- `revise-stack-nextjs/` — 技术栈基座修订：Next.js SSR+PWA / BFF / 零 CORS / MySQL VECTOR（契约已修订，实施迁移待批准）
-- `add-account-profile/` — 邮箱+密码注册登录（JWT/BFF）、Trip 档案（spec 起草完成，待批准实施）
-- `add-attraction-guides/` — 景点攻略 + 场景卡 + RAG 索引管道（spec 起草完成，待批准实施）
-- `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/审核 fail-closed/反馈）（spec 起草完成，待批准实施）
-- `add-home-feed/` — 首页/发现（聚合读故障隔离/榜单缓存/推荐位/入口埋点）（spec 起草完成，待批准实施）
+- `revise-stack-nextjs/` — 技术栈基座修订：Next.js SSR+PWA / BFF / 零 CORS / MySQL VECTOR（2026-12-24 已批准，实施中——§3 前端/BFF/SW 已完成，剩 §3.6 后端配合项）
+- `add-account-profile/` — 邮箱+密码注册登录（JWT/BFF）、Trip 档案（2026-12-24 已批准，实施排队：第 1 个）
+- `add-attraction-guides/` — 景点攻略 + 场景卡 + RAG 索引管道（2026-12-24 已批准，实施排队：第 2 个）
+- `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/审核 fail-closed/反馈）（2026-12-24 已批准，实施排队：第 3 个）
+- `add-home-feed/` — 首页/发现（聚合读故障隔离/榜单缓存/推荐位/入口埋点）（2026-12-24 已批准，实施排队：第 4 个）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
 
 ## 已归档
