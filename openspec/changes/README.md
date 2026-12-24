@@ -6,4 +6,5 @@
 
 ## 进行中
 
+- `add-project-scaffold/` — 前后端分离骨架（src/backend + src/frontend，已批准，实施中）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准）
