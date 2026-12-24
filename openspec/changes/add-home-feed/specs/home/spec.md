@@ -1,0 +1,167 @@
+# Spec Delta: home — 首页/发现（ADDED）
+
+> 继承：A1–A6、architecture v2（SSR+ISR、BFF 同源）、guides spec（`page_view_stats`/
+> `scene_cards`/`attractions` 只读）、account spec（CTA 登录浮层）。长度按 Unicode 码点计。
+> 本模块纯读为主 + 一个 admin 写端点；判定顺序：限流(429) → MALFORMED → UNKNOWN_FIELD → 业务。
+
+## 1. 模块边界
+
+**In Scope：** ①`GET /api/v1/home/sections` 聚合读（四区块、故障隔离） ②编辑推荐位
+（`recommend_slots` 建表 + admin 整组替换） ③热门景点榜（`page_view_stats` 7 日 SUM + 小时级缓存）
+④热帖流 + `GET /api/v1/posts/{id}` 只读详情（`posts` 最小建表 + 种子） ⑤CTA/场景卡入口路由契约
+⑥区块曝光与点击埋点契约。
+**Out of Scope：** 个性化/协同过滤、搜索联想、无限下拉（固定 Top N）、Push/邮件、多语言内容版本、
+评论与帖子 UGC 写路径（社区 P1）、A/B 实验。
+**依赖：** guides（PV 数据、published 内容）；account（仅 CTA 前端浮层交互）；revise-stack-nextjs
+（ISR/SSR）。**被依赖：** 无（MVP §7：首页可最后联调）。
+
+## 2. 核心场景
+
+### R1 聚合读 `GET /api/v1/home/sections`（无参数；游客可匿名）
+
+- **S1.1 正常**：200，响应固定四键 `{editorPicks, hotAttractions, hotPosts, sceneEntries}`，
+  每区块 `{items: [...], generatedAt}`；为 SSR 单次往返设计（Next RSC 直读 `BACKEND_API_BASE`）。
+- **S1.2 故障隔离**：任区块数据源异常（DB 子查询失败等）→ 该区块整体 `null`（其余照常返回，
+  HTTP 仍 200）+ 服务端 WARN 日志带 traceId。前端规则：`null` 与 `items:[]` 一律**区块整体隐藏**
+  （MVP F1"不显示空态"），禁渲染空骨架。
+- **S1.3 无参数**：任何 query 参数 → 400 `UNKNOWN_FIELD`（field=参数名）；响应禁未知字段（A1）。
+- **S1.4 限流**：匿名按 IP 60 req/min → 429 `RATE_LIMITED` + `Retry-After`（防聚合端点被刷穿
+  DB；正常 ISR 流量下不可能触发）。
+
+### R2 编辑推荐位（editorPicks）
+
+- **S2.1 读装配**：`recommend_slots.active=1` 按 `sortOrder ASC`（≤6 条）→ join 目标
+  （targetType guide→attraction 详情投影 / card→场景卡投影）；目标已非 published → **读时跳过**
+  （软引用降级，同 qa S3.3 思路，不回填不改表）。
+- **S2.2 空态**：active 0 条（或全部被跳过）→ `items:[]`，前端隐藏整个 Banner 区块。
+- **S2.3 admin 整组替换**：`GET /api/v1/admin/recommend-slots` 返回当前 active 组；
+  `PATCH /api/v1/admin/recommend-slots` body `{items:[{targetType, targetId}]}`（≤6）——
+  **单资源 upsert 整组替换**（禁 PUT 公约的 PATCH 形态）：数组序即 `sortOrder`（1 起）；
+  提交集外的旧 active 置 0；同 target 重复 → 400 `VALIDATION_FAILED`（field=items）；
+  target 不存在或非 published → 400 + `fieldErrors` 定位到下标。天然幂等：同 body 重放结果相同。
+- **S2.4 operator 门**：两 admin 端点 `sub ∈ ADMIN_USER_IDS`，否则 403 `FORBIDDEN`
+  （guides 同款的唯一 403 场景）。
+- **S2.5 生效时限**：PATCH 成功后主动 evict 本区块缓存 → 前台 ≤5 分钟可见（声明：本区块读缓存
+  TTL 300s，取 MVP"发布 ≤1min"的放宽口径，因非内容主链路）。
+
+### R3 热门景点榜（hotAttractions）
+
+- **S3.1 口径**：`SUM(pv) WHERE targetType='attraction' AND date ∈ [UTC今日−6, 今日]`，
+  join **published** attractions，`ORDER BY pv7 DESC, title ASC`（title 决胜保稳定），LIMIT 10；
+  投影仅 `{attractionId, slug, nameEn, cityCode}`——**不含 pv 原值**（防刷榜窥探，同 guides S2.3）。
+- **S3.2 小时级缓存**：TTL 3600s；到期 single-flight 异步刷新，期间**继续供 stale**（serve-stale，
+  刷新失败保留旧值并告警）；验收以查询计数器断言聚合 SQL ≤1 次/小时/实例（MVP F2"不每次实时查"）。
+- **S3.3 冷启动诚实**：窗口内无任何 PV 行 → `items:[]`（区块隐藏）。不造假数据、不按创建时间兜底。
+- **S3.4 时间基准**："近 7 天"按 UTC 日历日闭区间（与 PV 日去重的 UTCday 口径一致）。
+
+### R4 热帖流（hotPosts）
+
+- **S4.1 排序**：`status != 'offline'` 按 `replyCount DESC, publishedAt DESC` LIMIT 10；
+  投影 `{postId, title, excerpt, replyCount, publishedAt}`（excerpt=正文前 160 码点+省略号，
+  服务端截断按码点，A1）。缓存 TTL 3600s（种子内容为主，随榜同策略）。
+- **S4.2 replyCount 口径（声明）**：本期为种子导入静态值；评论体系（社区 P1）上线后改由
+  comments 实时计数，字段名不变。
+- **S4.3 点击路由**：前端跳 `/posts/{id}` 静态详情页（数据走 R5）。
+
+### R5 帖子只读详情 `GET /api/v1/posts/{id}`
+
+- **S5.1 正常**：`status ∈ {open, resolved}` 的种子帖 → 200
+  `{id, title, bodyMd, cardSlug?, publishedAt, replyCount, authorType}`（Markdown 渲染在前端，
+  转义规则同 guides 详情页）。
+- **S5.2 防探测**：`offline`、不存在、非法 id 形状 → 404 `POST_NOT_FOUND` 三者字节一致
+  （不泄露"存在但下线"）。
+- **S5.3 定位声明**：本端点是"社区 P1 前静态详情页"的临时数据源（MVP F3 括号条款）；
+  社区 P1 change 接管后由其帖子接口替代，本端点届时开 change 下线。
+
+### R6 场景卡入口与 CTA（sceneEntries）
+
+- **S6.1 固定 6 位**：`scenarioTag` 固定展示序 `[payment, transit, booking, medical, refund, dining]`
+  （guides 枚举去掉 `other`）；每 tag 取该 tag 下 **published** 卡（多张取 `publishedAt` 最新；
+  无卡 → 跳过该 tile，**不占空位不造假**）。投影 `{scenarioTag, slug, title}`。TTL 300s。
+- **S6.2 路由契约**：hero CTA → `/ask`（未登录点击先拉起登录浮层，成功后携带进入——qa/account
+  衔接在前端，服务端无状态）；tile → `/cards/{slug}`（guides 已实现页）。
+- **S6.3 埋点**（A5 白名单追加）：`home_section_view`（区块首次入视口，每页每区块 1 次，
+  props `{section}`）；`home_cta_click`（props `{ctaType: hero|scene, scenarioTag?, targetSlug?}`）。
+  MVP F4"CTA 曝光与点击"由这两事件闭合。
+
+### R7 全局约束
+
+- **S7.1** 错误封套/traceId/camelCase/未知字段拒绝（S1.3、S2.3）全部沿用全局公约。
+- **S7.2** admin 写限流 30/min/operator（guides 同款）；PATCH body ≤8KB（超限 413 `PAYLOAD_TOO_LARGE`）。
+- **S7.3** 本模块全部公开读端点响应头 `Cache-Control: public, max-age=0, s-maxage=60`
+  （与 Next ISR 60s 双层对齐；BFF 透传）。
+
+## 3. 数据结构
+
+### 3.1 表（Flyway `V4__home.sql`；utf8mb4_0900_ai_ci）
+
+```sql
+-- recommend_slots: id CHAR(36) PK; targetType ENUM('guide','card') NOT NULL;
+--   targetId CHAR(36) NOT NULL; sortOrder TINYINT UNSIGNED NOT NULL;
+--   active TINYINT(1) NOT NULL DEFAULT 1; createdAt/updatedAt DATETIME(3);
+--   UNIQUE KEY uq_target (targetType, targetId);        -- 一 target 一槽位
+--   KEY idx_active (active, sortOrder)
+--   -- 应用层不变量：active=1 行数 ≤6 且 sortOrder 无重复（PATCH 整组替换天然满足）
+-- posts: id CHAR(36) PK; title VARCHAR(200) NOT NULL; bodyMd MEDIUMTEXT NOT NULL;
+--   cityCode VARCHAR(16) NULL → cities.code; cardId CHAR(36) NULL → scene_cards.id;
+--   userId CHAR(36) NULL → users.id;                    -- editor 种子可空
+--   authorType ENUM('user','editor') NOT NULL DEFAULT 'editor';
+--   status ENUM('open','resolved','offline') NOT NULL DEFAULT 'open';
+--   replyCount INT UNSIGNED NOT NULL DEFAULT 0;         -- 种子静态值（S4.2）
+--   publishedAt DATETIME(3) NOT NULL; createdAt/updatedAt DATETIME(3);
+--   KEY idx_hot (status, replyCount, publishedAt)
+```
+
+`page_view_stats` 归 guides、`doc_embeddings` 归 ai-assistant——本 change 对二者零 DDL。
+guides spec 已裁决 `targetType` 枚举为 `('attraction','card','post')`，榜单只消费 `'attraction'`。
+
+### 3.2 榜单聚合 SQL（唯一被频率断言的查询）
+
+```sql
+SELECT s.targetId, a.slug, a.nameEn, a.cityCode, SUM(s.pv) AS pv7
+FROM page_view_stats s JOIN attractions a ON a.id = s.targetId AND a.status='published'
+WHERE s.targetType='attraction' AND s.date >= UTC_DATE() - INTERVAL 6 DAY
+GROUP BY s.targetId, a.slug, a.nameEn, a.cityCode
+ORDER BY pv7 DESC, a.nameEn ASC LIMIT 10;   -- 走 uk_target_day 前缀 + date 范围（guides A8：EXPLAIN 无全表扫）
+```
+
+### 3.3 错误码
+
+| code | HTTP | 场景 |
+|---|---|---|
+| `RATE_LIMITED` | 429 | S1.4（Retry-After 必带） |
+| `UNKNOWN_FIELD` / `VALIDATION_FAILED` | 400 | S1.3 / S2.3 |
+| `FORBIDDEN` | 403 | S2.4（唯一 403 模块） |
+| `POST_NOT_FOUND` | 404 | S5.2（三态字节一致） |
+| `PAYLOAD_TOO_LARGE` | 413 | S7.2 |
+
+### 3.4 响应 schema 示例（节选）
+
+```json
+{"editorPicks":{"generatedAt":"…","items":[{"targetType":"guide","attractionId":"0193…","slug":"forbidden-city","nameEn":"Forbidden City","cityCode":"CN-BJ"}]},
+ "hotAttractions":{"generatedAt":"…","items":[{"attractionId":"0193…","slug":"…","nameEn":"…","cityCode":"…"}]},
+ "hotPosts":{"generatedAt":"…","items":[{"postId":"0193…","title":"…","excerpt":"…","replyCount":12,"publishedAt":"…"}]},
+ "sceneEntries":{"generatedAt":"…","items":[{"scenarioTag":"payment","slug":"fix-alipay-card-binding","title":"…"}]}}
+```
+
+故障区块示意：`"hotPosts": null`（键保留、值为 null，前端隐藏区块）。
+
+## 4. 验收标准（全绿才算完成）
+
+- [ ] **A-场景**：§2 R1–R7 每个 S ≥1 条自动化用例，`sh scripts/check.sh` 全绿。
+- [ ] **A-性能**：Lighthouse（mobile 4G 预设）首页 LCP ≤2.5s 报告留档；`/home/sections`
+  预热后 100 采样 P95 ≤300ms（MVP 全局行口径）。
+- [ ] **A-缓存**：并发 100 请求窗口内榜单聚合 SQL 执行 ≤1 次（查询计数器）；serve-stale 用例
+  （刷新失败仍 200 供旧值）。
+- [ ] **A-故障隔离**：注入榜单子查询异常 → 200 且 `hotAttractions:null`、其余区块完整；
+  前端对 `null`/`[]` 均零像素渲染。
+- [ ] **A-冷启动**：清空 `page_view_stats` → 榜单 `items:[]` 区块隐藏，无 500、无假数据。
+- [ ] **A-推荐位**：PATCH 整组替换幂等（同 body 双发结果字节一致）；第 7 项 → 400；
+  非 published 目标 → 400+fieldErrors；PATCH 后 ≤5min 前台可见；非 operator 双端点 403。
+- [ ] **A-防探测**：`POST_NOT_FOUND` 三态（offline/不存在/坏 id）响应字节一致。
+- [ ] **A-入口**：6 tile 固定序渲染；删 1 张卡 → 5 tile 无空位；hero 未登录点击 → 登录浮层
+  → 成功后抵达 `/ask`（E2E）；两埋点事件 props 精确断言。
+- [ ] **A-内容**：种子热帖 ≥10 条且排序与 `replyCount DESC, publishedAt DESC` 一致；
+  zh 键集==en 键集（copy 测试）。
+- [ ] **A-对照**：check.sh 绿 + spec↔TS↔DTO 三方对照无缺漏键。
+
