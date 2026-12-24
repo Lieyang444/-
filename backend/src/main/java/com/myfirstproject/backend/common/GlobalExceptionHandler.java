@@ -11,8 +11,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 统一错误封套：{code, message, fieldErrors?, traceId?（仅 5xx）}（architecture.md §3.3）。
@@ -58,6 +60,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(envelope("MALFORMED_REQUEST", "Request body is missing or not readable."));
+    }
+
+    /** 方法不支持（如本期禁的 PUT，S6.2）——不吞成 500，同封套 405。 */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMethod(HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(envelope("METHOD_NOT_ALLOWED", "This method is not supported for the resource."));
+    }
+
+    /** 未知路径兜底 404（否则被 catch-all 吞成 500 INTERNAL，谎报服务端故障）。 */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFound(NoResourceFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(envelope("NOT_FOUND", "Resource not found."));
     }
 
     @ExceptionHandler(Exception.class)

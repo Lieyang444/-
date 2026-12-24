@@ -13,8 +13,8 @@
 
 ## 2. 后端（profile）
 
-- [ ] 2.1 迁移：`trip_profiles`（1:1） — 验证：二级 FK 到 users
-- [ ] 2.2 测试+实现：GET/PATCH upsert 与四字段校验矩阵（spec R6 全场景） — 验证：矩阵逐条绿；cityCode 过渡期应用层白名单，guides 迁移后切外键
+- [x] 2.1 迁移：`trip_profiles`（1:1） — 验证：V2__trip_profiles.sql + SchemaMigrationTest 4/4 绿（fk_tp_user→users 二级 FK、四业务列可空除 paymentSetupStatus NOT NULL DEFAULT 'none'——该缺省即 V2/spec 裁决，未建档起笔 INSERT 缺省回落 'none'，见 Service 注释）
+- [x] 2.2 测试+实现：GET/PATCH upsert 与四字段校验矩阵（spec R6 全场景） — 验证：TripProfileTest 7/7 绿（S6.1 未建档全 null 非 404；S6.2 首次 PATCH upsert + PUT 405；S6.3 缺 key/显式 null 均不触碰；S6.4 CN-NJ/cn-bj/BJ → fieldErrors.code=CITY_UNKNOWN；S6.5 窗口 [今天-90,+365] 闭区间边界放行、越界/坏形状 400；S6.6 枚举白名单各归其字段；S6.7 body userId → UNKNOWN_FIELD）。cityCode 过渡期应用层白名单，guides 迁移后切外键（V3 起）。踩坑登记：Connector/J 9 getObject 返回 LocalDate/LocalDateTime 而非 java.sql.*（instanceof 双兼容）；merge 必须读原始行而非 HTTP 格式化出口
 
 ## 3. 前端（Next/BFF）
 
