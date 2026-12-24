@@ -1,0 +1,30 @@
+# Tasks: add-attraction-guides
+
+> TDD；接口测试与 spec §2 场景 1:1 命名。种子内容（8 城、30+ 攻略、20–30 场景卡）是验收前置。
+
+## 1. 后端 — 数据与公开读
+
+- [ ] 1.1 迁移：`cities/tags/attractions/attraction_guides/scene_cards/attraction_tags/guide_revision_log/page_view_stats`（Flyway V2__content.sql） — 验证：空库可重放；slug UNIQUE；1:1 FK
+- [ ] 1.2 接口测试全套（S1–S8 全场景，含防探测字节一致、分页游标复用） — 验证：红→实现→绿
+- [ ] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证：S1–S3 绿
+- [ ] 1.4 实现：场景卡 GET + 卡片 stale — 验证：S4 绿
+- [ ] 1.5 PV 去重：visitorHash（登录=userId；匿名=SHA256(ip+day+salt)） — 验证：同 visitor 同日重复访问 pv 不变
+
+## 2. 后端 — 运营写与索引
+
+- [ ] 2.1 operator 门：`ADMIN_USER_IDS` 白名单拦截器 + 403 FORBIDDEN 用例 — 验证：非白名单全部 admin 端点 403
+- [ ] 2.2 admin CRUD + 状态机 + 发布闸门 + slug 唯一 + 校验矩阵（S6 全表） — 验证：逐条绿；发布快照写 revision_log
+- [ ] 2.3 outbox + 索引消费者：切块/嵌入/按文档原子换版、下线删向量、失败退避重试 5 次→死信 — 验证：发布→可检索 ≤60s；embedding 宕机用例（攻略仍可读、重试计数正确）
+- [ ] 2.4 限流/体积：admin 写 30/min、JSON ≤64KB → 413 — 验证：断言 429/413
+
+## 3. 前端（Next）
+
+- [ ] 3.1 `/attractions/[slug]`（SSR+ISR 60s，四区块，Markdown 渲染转义，stale 提示条，外链复制） — 验证：build + 快照测试；draft slug 命中 Next 404 页
+- [ ] 3.2 `/attractions` 城市/标签筛选 + 游标加载更多 + 空态引导去 AI 提问 — 验证：typecheck + vitest
+- [ ] 3.3 `/cards/[slug]` + `/admin` 最小表单（列表/编辑/发布/下线，闸门前端预检+服务端兜底） — 验证：E2E 发布一条含图攻略
+- [ ] 3.4 字典 key 全量 + 埋点 3 事件 — 验证：copy 测试绿（zh 键集==en 键集）
+
+## 4. 内容与收口
+
+- [ ] 4.1 种子数据：8 城 + ≥30 篇攻略 + ≥20 张场景卡（AI 初稿+人工核验+lastVerifiedAt+sourceLinks） — 验证：admin 列表全 published
+- [ ] 4.2 check.sh 全绿；spec↔TS↔DTO 三方对照；RAG 一致性冒烟（发布→问答引用可达） — 验证：证据附 PR
