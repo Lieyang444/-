@@ -25,8 +25,18 @@
   > 10 条窗口（DESC LIMIT 10 + 现问必入窗）、标题=首消息剥 \r\n 取 60 码点、1.4 验收
   > sameSessionFollowUpPromptCarriesPreviousTurn（第二轮 prompt 含前轮问答+当前问）。
   > 全量 142/142（含修 guides 时代 GuideCursorTest.tampered 1/16 空篡改 flake）。
-- [ ] 1.5 RAG：消费者侧检索（topK5/0.5）、引用去重合并、citations 落库与事件 — 验证：S3 组绿（含下线语料引用 404 前端契约）
-- [ ] 1.6 兜底双轨：0.3 阈值卡片池回落 + "not sure" 模板 + 越界拒答话术 + offTopic/fallback 落日志 — 验证：S4 组绿
+- [x] 1.5 RAG：消费者侧检索（topK5/0.5）、引用去重合并、citations 落库与事件 — 验证：S3 组绿（含下线语料引用 404 前端契约）
+  > RagSearchService（应用层暴力余弦，MAX(indexVersion) 快照=单一版本 S3.4，装载仅换版发生）+
+  > CitationComposer（≥0.5 去重 top5 / 卡片池 ≥0.3 取 card ≤3，降序首见即最高分）。AskRagTest：
+  > answered 引用五字段+去重+降序+chat_messages.citations 快照落库+log hit/topScore；版本一致性
+  > （旧版更高分不混入）。标题/slug 现库解析，文档已物理清理→本轮跳过（幻影不进引用；历史快照
+  > 不回改+前端 404 灰卡为 S3.3 另一半，前端挂接在 3.x）。embed 未配置/失败=无命中轨一降级（不开 5xx）。
+- [x] 1.6 兜底双轨：0.3 阈值卡片池回落 + "not sure" 模板 + 越界拒答话术 + offTopic/fallback 落日志 — 验证：S4 组绿
+  > 判定序 off_topic(S4.2)→无命中(S4.1)→生成：越界零 RAG 零生成（embedCalls=0 断言）；模板话术
+  > 服务端英文定稿（前端 i18n key 20-7 登记）。TopicGate 本地启发式裁决①：越界特征∧无旅行信号
+  > 才拒，旅行信号一票放行（误判偏向轨一）；验收兜底=20-8 越界 50 题编造率 0。
+  > AskRagTest S4 双轨 3 用例 + TopicGateTest 3 组；log finishReason=fallback/off_topic、topScore
+  > 口径（无检索 NULL）。全量 150/150。
 
 ## 2. 后端 — 审核/图片/反馈
 

@@ -4,6 +4,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.net.httpserver.HttpServer;
@@ -27,6 +29,10 @@ final class AiStubServer implements AutoCloseable {
     private final HttpServer server;
     final AtomicReference<Mode> mode = new AtomicReference<>(Mode.NORMAL);
     final AtomicReference<JsonNode> lastBody = new AtomicReference<>();
+    /** RAG 桩（S3.1）：/embeddings 恒回单位向量 [1,0]，分数完全由测试播种的 chunk 向量决定。 */
+    final AtomicReference<JsonNode> lastEmbedBody = new AtomicReference<>();
+    final AtomicInteger embedCalls = new AtomicInteger();
+    final AtomicBoolean failEmbeds = new AtomicBoolean(false);
 
     AiStubServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -64,6 +70,26 @@ final class AiStubServer implements AutoCloseable {
             } else {
                 ex.getResponseBody().write(out);
             }
+            ex.close();
+        });
+        server.createContext("/embeddings", ex -> {
+            String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastEmbedBody.set(OM.readTree(req));
+            embedCalls.incrementAndGet();
+            if (failEmbeds.get()) { // 降级用例：embed 不可用（S3 检索失败=无命中轨一，不开 5xx）
+                ex.sendResponseHeaders(503, -1);
+                ex.close();
+                return;
+            }
+            int n = lastEmbedBody.get().path("input").size();
+            StringBuilder data = new StringBuilder();
+            for (int i = 0; i < Math.max(n, 1); i++) {
+                data.append(i == 0 ? "{\"data\":[" : ",").append("{\"embedding\":[1,0]}");
+            }
+            byte[] out = (data + "]}").getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("content-type", "application/json");
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
             ex.close();
         });
         server.start();

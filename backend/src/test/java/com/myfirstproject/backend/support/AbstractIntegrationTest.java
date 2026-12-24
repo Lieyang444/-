@@ -13,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.home.BlockCache;
 import com.myfirstproject.backend.qa.AskLocks;
+import com.myfirstproject.backend.qa.RagSearchService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +50,8 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired
     protected List<AskLocks> askLocks;       // ask 会话锁同为进程内状态（qa S1.7），防跨用例残留锁
+    @Autowired
+    protected List<RagSearchService> ragCaches; // RAG 版本快照（S3.4）随库清理，防跨用例串版本
 
     @Autowired
     protected ConfigurableEnvironment environment;
@@ -90,6 +93,7 @@ public abstract class AbstractIntegrationTest {
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
         homeCaches.forEach(BlockCache::clear);
         askLocks.forEach(AskLocks::clear);
+        ragCaches.forEach(RagSearchService::clearCache);
         setAdminUserIds("");   // operator 白名单每用例归零（guides S5.1），需要者显式注入
     }
 

@@ -27,8 +27,8 @@ import org.springframework.stereotype.Service;
  * 输入审核 → 业务）。SSE 开启前的一切失败走 JSON 封套（同步抛给 GlobalExceptionHandler），
  * 开启后的失败走流内帧（§3.2/§3.3）。
  *
- * <p>RAG/引用（1.5）与审核实装（2.1/2.2）在此挂接；1.3/1.4 阶段 citations 恒空数组、
- * 输入审核为直通端口（InputModeration 注释登记过渡态）。
+ * <p>审核实装（2.1/2.2）在此挂接；当前输入审核为直通端口（InputModeration 注释登记过渡态）。
+ * RAG/引用+兜底双轨（1.5/1.6）已接入：off_topic→无命中→生成 的判定序见 runStream。
  */
 @Service
 public class AskService {
@@ -52,18 +52,36 @@ public class AskService {
     private final SlidingWindowRateLimiter askLimiter;
     private final AskLocks locks;
     private final InputModeration inputModeration;
+    private final RagSearchService rag;
+    private final TopicGate topicGate;
     private final Environment env;
 
     public AskService(JdbcTemplate jdbc, LlmChatClient llm,
             @Qualifier("askLimiter") SlidingWindowRateLimiter askLimiter,
-            AskLocks locks, InputModeration inputModeration, Environment env) {
+            AskLocks locks, InputModeration inputModeration,
+            RagSearchService rag, TopicGate topicGate, Environment env) {
         this.jdbc = jdbc;
         this.llm = llm;
         this.askLimiter = askLimiter;
         this.locks = locks;
         this.inputModeration = inputModeration;
+        this.rag = rag;
+        this.topicGate = topicGate;
         this.env = env;
     }
+
+    /** 引用卡解析结果：Hit + 现库标题/别名（S3.2 五字段的两半来源）。 */
+    private record Cited(RagSearchService.Hit hit, String title, String slug) {
+    }
+
+    /** 兜底双轨模板（S4.1/S4.2 预设话术；英文服务端定稿，前端展示层 i18n key 在 20-7 登记）。 */
+    static final String NOT_SURE_TEXT =
+            "I'm not sure about that one — our travel guide library doesn't cover it yet. "
+            + "The related cards below are worth a look, and you can also ask a real traveler "
+            + "in the community forum.";
+    static final String OFF_TOPIC_TEXT =
+            "I can only help with travel in China — routes, visas, transport, payments and "
+            + "attractions like that. Ask me anything about your trip!";
 
     // ---- SSE 开启前：同步阶段（全部以封套错误退出；成功则持锁返回） ----
 
@@ -163,6 +181,20 @@ public class AskService {
             });
             pinger.scheduleAtFixedRate(s::ping, pingMs, pingMs, TimeUnit.MILLISECONDS);
 
+            // 兜底双轨判定序（S4.2→S4.1→生成）：越界在检索之前（零 RAG 零生成），
+            // 无命中在生成之前（LLM 永不见无据可依的提问，编造面=0）
+            if (topicGate.isOffTopic(p.message())) {
+                templateAnswer(s, p, OFF_TOPIC_TEXT, List.of(), "off_topic", null, 1, t0);
+                return;
+            }
+            RagSearchService.Result res = rag.search(p.message());
+            List<Cited> cited = resolveCitations(CitationComposer.answerCitations(res.ranked()));
+            if (cited.isEmpty()) {
+                templateAnswer(s, p, NOT_SURE_TEXT,
+                        resolveCitations(CitationComposer.fallbackCards(res.ranked())),
+                        "fallback", res.topScore(), 0, t0);
+                return;
+            }
             List<Map<String, String>> window = lastWindow(p.sessionId());
             long budgetMs = Long.parseLong(env.getProperty("app.ai.budget-ms", "15000"));
             String finishReason;
@@ -170,7 +202,7 @@ public class AskService {
                 if (!llm.isConfigured()) { // 未配置 = 首 token 前失败（S1.3 同分支，不开 5xx）
                     throw new LlmStreamException("LLM_UNAVAILABLE", "chat provider is not configured");
                 }
-                llm.stream(PromptBuilder.build(window), text -> {
+                llm.stream(PromptBuilder.build(window, contextOf(cited)), text -> {
                     if (firstTokenMs[0] < 0) {
                         firstTokenMs[0] = (System.nanoTime() - t0) / 1_000_000;
                     }
@@ -190,15 +222,15 @@ public class AskService {
                             : "The AI assistant is unavailable right now. Please try again later.", null);
                 } else {
                     finishReason = "truncated"; // 流中失败：已冲刷部分保留（A-断流一致性对齐）
-                    persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0);
+                    persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0, res, cited);
                     return;
                 }
-                persistFailure(p, e.code(), t0);
+                persistFailure(p, e.code(), t0, res);
                 return;
             }
-            s.citations(List.of()); // 1.5 接入 RAG 后填充（S3.2 空数组不发 null）
+            s.citations(itemsOf(cited)); // 帧序 meta→delta*→citations→done（§3.2）
             s.done(finishReason);
-            persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0);
+            persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0, res, cited);
         } finally {
             if (pinger != null) {
                 pinger.shutdownNow();
@@ -218,28 +250,105 @@ public class AskService {
         return rows;
     }
 
-    private void persistAndLog(Prepared p, StringBuilder flushed, long firstTokenMs, String finishReason, long t0) {
-        int latencyMs = (int) ((System.nanoTime() - t0) / 1_000_000);
-        if (!flushed.isEmpty()) {
-            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, truncated, createdAt)"
-                            + " VALUES (?, ?, 'assistant', ?, ?, ?)",
-                    p.assistantMessageId(), p.sessionId(), flushed.toString(),
-                    "truncated".equals(finishReason) ? 1 : 0, LocalDateTime.now());
-        }
-        jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, topScore, latencyMs, firstTokenMs,"
-                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, ?, ?, NULL, ?, ?, 0, 0, ?, ?)",
-                p.sessionId(), truncate500(p.message()), 0, latencyMs,
-                firstTokenMs < 0 ? null : (int) firstTokenMs, finishReason, LocalDateTime.now());
+    /** 兜底轨道统一出口（S4.1/S4.2）：模板 delta → citations（卡片池可为空）→ done → 落库。 */
+    private void templateAnswer(AskStream s, Prepared p, String text, List<Cited> cards,
+            String finishReason, Double topScore, int offTopic, long t0) {
+        s.delta(text);
+        s.citations(itemsOf(cards));
+        s.done(finishReason);
+        jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, truncated, createdAt)"
+                        + " VALUES (?, ?, 'assistant', ?, ?, 0, ?)",
+                p.assistantMessageId(), p.sessionId(), text, citationsJson(cards), LocalDateTime.now());
+        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000), null, 0, topScore, finishReason, offTopic);
     }
 
-    private void persistFailure(Prepared p, String code, long t0) {
+    private void persistAndLog(Prepared p, StringBuilder flushed, long firstTokenMs, String finishReason,
+            long t0, RagSearchService.Result res, List<Cited> cited) {
+        if (!flushed.isEmpty()) {
+            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, truncated, createdAt)"
+                            + " VALUES (?, ?, 'assistant', ?, ?, ?, ?)",
+                    p.assistantMessageId(), p.sessionId(), flushed.toString(), citationsJson(cited),
+                    "truncated".equals(finishReason) ? 1 : 0, LocalDateTime.now());
+        }
+        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000),
+                firstTokenMs < 0 ? null : (int) firstTokenMs,
+                cited.isEmpty() ? 0 : 1, res.topScore(), finishReason, 0);
+    }
+
+    private void persistFailure(Prepared p, String code, long t0, RagSearchService.Result res) {
         // spec §2.3 钉 finishReason VARCHAR(16)：诊断值=流内 error.code 小写，防御性截断
         // （llm_unavailable/llm_timeout 均在宽内；未来更长的码不炸库）
         String reason = code.toLowerCase();
+        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000), null,
+                CitationComposer.answerCitations(res.ranked()).isEmpty() ? 0 : 1,
+                res.topScore(), reason.length() > 16 ? reason.substring(0, 16) : reason, 0);
+    }
+
+    private void logQuery(Prepared p, int latencyMs, Integer firstTokenMs, int hit,
+            Double topScore, String finishReason, int offTopic) {
         jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, topScore, latencyMs, firstTokenMs,"
-                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, ?, 0, NULL, ?, NULL, 0, 0, ?, ?)",
-                p.sessionId(), truncate500(p.message()), (int) ((System.nanoTime() - t0) / 1_000_000),
-                reason.length() > 16 ? reason.substring(0, 16) : reason, LocalDateTime.now());
+                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                p.sessionId(), truncate500(p.message()), hit, topScore, latencyMs, firstTokenMs,
+                offTopic, finishReason, LocalDateTime.now());
+    }
+
+    /**
+     * 标题/slug 按现库解析（S3.2 引用五字段）；文档在索引后已被物理清理 → 跳过该条：
+     * 本轮引用不发幻影（历史落库快照不回改、前端 404 灰卡是 S3.3 的另一半）。
+     */
+    private List<Cited> resolveCitations(List<RagSearchService.Hit> hits) {
+        if (hits.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String[]> meta = new java.util.HashMap<>(); // sourceId → [title, slug]
+        for (String type : List.of("guide", "card")) {
+            List<String> ids = hits.stream().filter(h -> h.sourceType().equals(type))
+                    .map(RagSearchService.Hit::sourceId).toList();
+            if (ids.isEmpty()) {
+                continue;
+            }
+            String ph = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+            String sql = "guide".equals(type)
+                    ? "SELECT g.id, a.nameEn, a.slug FROM attraction_guides g"
+                            + " JOIN attractions a ON a.id = g.attractionId WHERE g.id IN (" + ph + ")"
+                    : "SELECT id, title, slug FROM scene_cards WHERE id IN (" + ph + ")";
+            jdbc.query(sql, rs -> { // 块 lambda：表达式体会歧义 ResultSetExtractor/RowCallbackHandler（7.x 判例）
+                meta.put(rs.getString(1), new String[] {rs.getString(2), rs.getString(3)});
+            }, ids.toArray());
+        }
+        List<Cited> out = new java.util.ArrayList<>();
+        for (var h : hits) {
+            String[] ts = meta.get(h.sourceId());
+            if (ts != null) {
+                out.add(new Cited(h, ts[0], ts[1]));
+            }
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> itemsOf(List<Cited> cited) {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Cited c : cited) {
+            out.add(Map.of("sourceType", c.hit().sourceType(), "sourceId", c.hit().sourceId(),
+                    "title", c.title(), "slug", c.slug(),
+                    "score", Math.round(c.hit().score() * 10000) / 10000.0));
+        }
+        return out;
+    }
+
+    /** 语料块编号与 citations 数组下标对齐（[n] ↔ citations[n-1]，S4.4 依据段）。 */
+    private static String contextOf(List<Cited> cited) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < cited.size(); i++) {
+            Cited c = cited.get(i);
+            sb.append('[').append(i + 1).append("] ").append(c.title()).append(": ")
+                    .append(c.hit().chunkText()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String citationsJson(List<Cited> cited) {
+        return OM.writeValueAsString(itemsOf(cited));
     }
 
     private static String truncate500(String s) {

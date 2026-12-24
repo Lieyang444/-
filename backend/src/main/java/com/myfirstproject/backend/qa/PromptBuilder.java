@@ -26,10 +26,18 @@ final class PromptBuilder {
     private PromptBuilder() {
     }
 
-    /** window = 该会话最近 ≤10 条消息（时间升序，含本轮提问）。 */
+    /** window = 该会话最近 ≤10 条消息（时间升序，含本轮提问）；无检索上下文时兼容旧入口。 */
     static List<Map<String, String>> build(List<Map<String, String>> window) {
+        return build(window, null);
+    }
+
+    /** context = RAG 语料块（"[n] 标题: 片段" 每行一条，S3/S4.4 依据编号素材），置于窗口之前。 */
+    static List<Map<String, String>> build(List<Map<String, String>> window, String context) {
         List<Map<String, String>> out = new ArrayList<>();
         out.add(Map.of("role", "system", "content", SYSTEM));
+        if (context != null && !context.isBlank()) {
+            out.add(Map.of("role", "system", "content", "Context snippets:\n" + context));
+        }
         out.addAll(window);
         return out;
     }

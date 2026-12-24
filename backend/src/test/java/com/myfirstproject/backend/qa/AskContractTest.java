@@ -1,5 +1,6 @@
 package com.myfirstproject.backend.qa;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,11 +35,29 @@ class AskContractTest extends AbstractIntegrationTest {
     void setAiProps() {
         stub.mode.set(AiStubServer.Mode.NORMAL);
         setAiChatProps(stub.baseUrl());
+        seedAnswerableChunk(); // 1.5 后 answered 帧序以检索命中为前提
+    }
+
+    /** 可命中语料一条（guide 0.8；embed 桩恒回 [1,0] → 分数=向量横坐标）。 */
+    void seedAnswerableChunk() {
+        String attrId = UUID.randomUUID().toString();
+        String guideId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                        + " VALUES (?, 'Stub Corpus', ?, 'CN-BJ', 'published', ?, ?)",
+                attrId, "stub-" + attrId, now, now);
+        jdbc.update("INSERT INTO attraction_guides (id, attractionId, bodyMd, requiresBooking, sourceLinks,"
+                        + " lastVerifiedAt, status, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, ?, '# b', 0, '[]', ?, 'published', ?, ?, ?)",
+                guideId, attrId, now.toLocalDate(), now, now, now);
+        jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
+                + " indexVersion) VALUES ('guide', ?, 0, 'Stub corpus chunk.', '[0.8,0.6]', 1)", guideId);
     }
 
     @AfterEach
     void clearAiProps() {
         environment.getPropertySources().remove("aiTestProps");
+        environment.getPropertySources().remove("llmUnconfigured");
     }
 
     void setAiChatProps(String baseUrl) {
@@ -47,7 +66,10 @@ class AskContractTest extends AbstractIntegrationTest {
         sources.addFirst(new MapPropertySource("aiTestProps", Map.of(
                 "app.ai.chat.model", "stub-chat",
                 "app.ai.chat.base-url", baseUrl,
-                "app.ai.chat.api-key", "k")));
+                "app.ai.chat.api-key", "k",
+                "app.embed.model", "stub-embed",
+                "app.embed.base-url", baseUrl,
+                "app.embed.api-key", "k")));
     }
 
     final AtomicReference<String> access = new AtomicReference<>();
@@ -80,8 +102,11 @@ class AskContractTest extends AbstractIntegrationTest {
         sse.frames().stream().filter(f -> f.event().equals("delta"))
                 .forEach(f -> answer.append(f.json().path("text").asText()));
         assertThat(answer.toString()).isEqualTo("Yes — the museum is open. Open daily at 9.");
-        assertThat(sse.event("citations").json().path("items").isArray()).isTrue(); // 无命中=空数组不发 null
-        assertThat(sse.event("citations").json().path("items")).isEmpty();
+        var cits = sse.event("citations").json().path("items"); // 命中语料 → 引用卡（S3.2 五字段）
+        assertThat(cits.isArray()).isTrue();
+        assertThat(cits).hasSize(1);
+        assertThat(cits.get(0).path("title").asText()).isEqualTo("Stub Corpus");
+        assertThat(cits.get(0).path("score").asDouble()).isCloseTo(0.8, org.assertj.core.api.Assertions.within(0.01));
         assertThat(sse.event("done").json().path("finishReason").asText()).isEqualTo("answered");
         // meta 帧内零未知字段（§3.2 字段固定）
         assertThat(streamFieldNames(meta)).containsExactlyInAnyOrder("event", "sessionId", "messageId");
@@ -171,7 +196,9 @@ class AskContractTest extends AbstractIntegrationTest {
     @Test
     void unconfiguredLlmIsLlmUnavailableNotHttp500() throws Exception {
         register();
-        environment.getPropertySources().remove("aiTestProps"); // 模拟 AI_CHAT_* 缺省
+        // 只摘 chat 三键（embed 保留）：检索命中后进生成才轮到 LLM 未配置分支（S1.3）
+        environment.getPropertySources().addFirst(new MapPropertySource("llmUnconfigured",
+                Map.of("app.ai.chat.model", "", "app.ai.chat.base-url", "", "app.ai.chat.api-key", "")));
         var sse = AskClient.ask(port, access.get(), "{\"message\":\"Is the museum open?\"}");
         assertThat(sse.status()).isEqualTo(200);
         assertThat(sse.events()).containsExactly("meta", "error");

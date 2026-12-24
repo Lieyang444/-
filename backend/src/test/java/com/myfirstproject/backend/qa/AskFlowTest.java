@@ -34,6 +34,23 @@ class AskFlowTest extends AbstractIntegrationTest {
     void setUp() {
         stub.mode.set(AiStubServer.Mode.NORMAL);
         setAiProps(stub.baseUrl());
+        seedAnswerableChunk(); // 1.5 后 answered 路径以检索命中为前提，各用例统一备料
+    }
+
+    /** 可命中语料一条（guide 0.8，embed 桩恒回 [1,0] → 分数=横坐标）。 */
+    void seedAnswerableChunk() {
+        String attrId = UUID.randomUUID().toString();
+        String guideId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                        + " VALUES (?, 'Stub Corpus', ?, 'CN-BJ', 'published', ?, ?)",
+                attrId, "stub-" + attrId, now, now);
+        jdbc.update("INSERT INTO attraction_guides (id, attractionId, bodyMd, requiresBooking, sourceLinks,"
+                        + " lastVerifiedAt, status, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, ?, '# b', 0, '[]', ?, 'published', ?, ?, ?)",
+                guideId, attrId, now.toLocalDate(), now, now, now);
+        jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
+                + " indexVersion) VALUES ('guide', ?, 0, 'Stub corpus chunk.', '[0.8,0.6]', 1)", guideId);
     }
 
     @AfterEach
@@ -49,7 +66,10 @@ class AskFlowTest extends AbstractIntegrationTest {
         s.addFirst(new MapPropertySource("aiTestProps", Map.of(
                 "app.ai.chat.model", "stub-chat",
                 "app.ai.chat.base-url", baseUrl,
-                "app.ai.chat.api-key", "k")));
+                "app.ai.chat.api-key", "k",
+                "app.embed.model", "stub-embed",
+                "app.embed.base-url", baseUrl,
+                "app.embed.api-key", "k")));
     }
 
     /** ping 间隔压到 60ms（生产默认 15000）：慢桩下必然落进流窗口。 */
@@ -146,11 +166,12 @@ class AskFlowTest extends AbstractIntegrationTest {
         var sse = AskClient.ask(port, access.get(), "{\"sessionId\":\"" + sessionId + "\",\"message\":\"latest question here\"}");
         assertThat(sse.event("done").json().path("finishReason").asText()).isEqualTo("answered");
         var prompt = stub.lastBody.get().path("messages");
-        // system + 10 条窗口；窗口含本次提问（先落库后取窗，S2.2 全量落库不受窗口限制）
+        // system + 语料块 + 10 条窗口；窗口含本次提问（先落库后取窗，S2.2 全量落库不受窗口限制）
         assertThat(prompt.get(0).path("role").asText()).isEqualTo("system");
-        assertThat(prompt).hasSize(11);
-        assertThat(prompt.get(1).path("content").asText()).isEqualTo("hist-16"); // 26 条取后 10 → 从 idx16 起
-        assertThat(prompt.get(10).path("content").asText()).isEqualTo("latest question here");
+        assertThat(prompt).hasSize(12);
+        assertThat(prompt.get(1).path("content").asText()).startsWith("Context snippets:"); // S3 语料段
+        assertThat(prompt.get(2).path("content").asText()).isEqualTo("hist-16"); // 26 条取后 10 → 从 idx16 起
+        assertThat(prompt.get(11).path("content").asText()).isEqualTo("latest question here");
         // 全量落库不受窗口限制
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE sessionId = ?", Integer.class, sessionId))
                 .isEqualTo(27); // 25 历史 + 本次 user + assistant
