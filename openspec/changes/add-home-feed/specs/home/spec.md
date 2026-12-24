@@ -3,6 +3,8 @@
 > 继承：A1–A6、architecture v2（SSR+ISR、BFF 同源）、guides spec（`page_view_stats`/
 > `scene_cards`/`attractions` 只读）、account spec（CTA 登录浮层）。长度按 Unicode 码点计。
 > 本模块纯读为主 + 一个 admin 写端点；判定顺序：限流(429) → MALFORMED → UNKNOWN_FIELD → 业务。
+> 生成输入：产品草案「模块一：首页/发现（P0）」（2026-12-24）。草案与落地事实的差异逐条
+> 登记为"草案口径裁决"条款（S2.6 / S3.5 / S4.4 / §3.1），不设独立对照表。
 
 ## 1. 模块边界
 
@@ -43,16 +45,32 @@
   （guides 同款的唯一 403 场景）。
 - **S2.5 生效时限**：PATCH 成功后主动 evict 本区块缓存 → 前台 ≤5 分钟可见（声明：本区块读缓存
   TTL 300s，取 MVP"发布 ≤1min"的放宽口径，因非内容主链路）。
+- **S2.6 草案口径裁决**：草案 F1"admin 接口设置 `recommended=1`"落地为本表 `active=1 + sortOrder`
+  （S2.3 整组替换语义天然覆盖"勾选置顶+指定顺序"，无单独布尔开关列）；"3–6 个"为运营指引，
+  服务端仅硬约束 ≤6、不设下限（0 条 → S2.2 整块隐藏，恰与 F1 后半句"无推荐位数据时区块整体
+  隐藏"闭合）；槽位仅 `guide|card`——**posts 不进推荐位**（草案 §1.4 关系行"→ attractions/posts"
+  与同节表定义 `target_type(guide|card)` 自相矛盾，采表定义；guide 目标投影景点公开视图，同 S2.1）。
 
 ### R3 热门景点榜（hotAttractions）
 
 - **S3.1 口径**：`SUM(pv) WHERE targetType='attraction' AND date ∈ [UTC今日−6, 今日]`，
-  join **published** attractions，`ORDER BY pv7 DESC, title ASC`（title 决胜保稳定），LIMIT 10；
+  join **published** attractions，`ORDER BY pv7 DESC, nameEn ASC`（决胜键=投影字段 `nameEn`，
+  与 §3.2 SQL 逐字一致，保稳定），LIMIT 10；
   投影仅 `{attractionId, slug, nameEn, cityCode}`——**不含 pv 原值**（防刷榜窥探，同 guides S2.3）。
 - **S3.2 小时级缓存**：TTL 3600s；到期 single-flight 异步刷新，期间**继续供 stale**（serve-stale，
   刷新失败保留旧值并告警）；验收以查询计数器断言聚合 SQL ≤1 次/小时/实例（MVP F2"不每次实时查"）。
 - **S3.3 冷启动诚实**：窗口内无任何 PV 行 → `items:[]`（区块隐藏）。不造假数据、不按创建时间兜底。
 - **S3.4 时间基准**："近 7 天"按 UTC 日历日闭区间（与 PV 日去重的 UTCday 口径一致）。
+- **S3.5 草案口径裁决（四条）**：①草案 `page_view_stats.target_type(attraction|guide|post)`
+  落地为已建表的 `ENUM('attraction','card','post')`（V3 guides 建表，本 change 零 DDL）——
+  草案 F2"攻略浏览量"即含攻略正文的景点公开详情页 PV，guides S2.3 已裁决记 `attraction`
+  （**guide 归并 attraction，无独立 `'guide'` 枚举值**；`'card'` 为场景卡、`'post'` 为社区 P1
+  预留），本榜只消费 `'attraction'`。②PV 写侧归 guides 详情/卡页端点异步 upsert + 访客日
+  去重（`page_view_visitors`），首页零写入——草案 §1.5"各模块写 `page_view_stats`"在本仓库
+  的唯一写者就是 guides。③草案"首页定时聚合读取"**无定时器落地**：以 S3.2 按需加载 +
+  3600s single-flight serve-stale 等效（聚合 SQL ≤1 次/小时，见验收 A-缓存）。④草案
+  "Redis/本地缓存"取**本地缓存**（architecture v2 单实例裁决；Redis 共享缓存属已登记
+  多实例灰带，扩实例时另开 change，不影响本契约）。
 
 ### R4 热帖流（hotPosts）
 
@@ -62,6 +80,9 @@
 - **S4.2 replyCount 口径（声明）**：本期为种子导入静态值；评论体系（社区 P1）上线后改由
   comments 实时计数，字段名不变。
 - **S4.3 点击路由**：前端跳 `/posts/{id}` 静态详情页（数据走 R5）。
+- **S4.4 种子登记（草案 F3"运营预置"）**：≥10 条 Q&A 走 `db/seed/V6__seed_posts.sql`
+  （main profile dev 库专属通道，与 guides `V4__seed_content.sql` 同法）；test profile
+  钉回仅 migration，接口测试自种插行，排序/下线过滤断言不依赖 dev 库内容。
 
 ### R5 帖子只读详情 `GET /api/v1/posts/{id}`
 
@@ -79,7 +100,9 @@
   （guides 枚举去掉 `other`）；每 tag 取该 tag 下 **published** 卡（多张取 `publishedAt` 最新；
   无卡 → 跳过该 tile，**不占空位不造假**）。投影 `{scenarioTag, slug, title}`。TTL 300s。
 - **S6.2 路由契约**：hero CTA → `/ask`（未登录点击先拉起登录浮层，成功后携带进入——qa/account
-  衔接在前端，服务端无状态）；tile → `/cards/{slug}`（guides 已实现页）。
+  衔接在前端，服务端无状态）；tile → `/cards/{slug}`（guides 已实现页）。hero 文案取自 copy
+  字典（en 值即草案 F4 原文 "Stuck in China? Ask now"；zh/en 同键，键名实施时定，A-内容
+  键集测试覆盖）。
 - **S6.3 埋点**（A5 白名单追加）：`home_section_view`（区块首次入视口，每页每区块 1 次，
   props `{section}`）；`home_cta_click`（props `{ctaType: hero|scene, scenarioTag?, targetSlug?}`）。
   MVP F4"CTA 曝光与点击"由这两事件闭合。
@@ -93,7 +116,11 @@
 
 ## 3. 数据结构
 
-### 3.1 表（Flyway `V4__home.sql`；utf8mb4_0900_ai_ci）
+### 3.1 表（Flyway `V5__home.sql`；utf8mb4_0900_ai_ci）
+
+> 号位顺延裁决：原拟 `V4__home.sql` 已被 `db/seed/V4__seed_content.sql` 占用（main profile
+> `locations: classpath:db/migration,classpath:db/seed` 共享 Flyway 版本空间），与 guides
+> V2→V3 顺延同判例；种子热帖取下一号 `db/seed/V6__seed_posts.sql`（S4.4）。
 
 ```sql
 -- recommend_slots: id CHAR(36) PK; targetType ENUM('guide','card') NOT NULL;
@@ -112,8 +139,9 @@
 --   KEY idx_hot (status, replyCount, publishedAt)
 ```
 
-`page_view_stats` 归 guides、`doc_embeddings` 归 ai-assistant——本 change 对二者零 DDL。
-guides spec 已裁决 `targetType` 枚举为 `('attraction','card','post')`，榜单只消费 `'attraction'`。
+`page_view_stats`/`page_view_visitors`/`doc_embeddings` 均已由 guides `V3__content.sql` 建表
+（"首个写入者建表"判例；草案 §1.4 所列"新增统计表"`page_view_stats` 实为已在库）——本 change
+对三者零 DDL，只读 `page_view_stats`，且只消费 `targetType='attraction'`（裁决见 S3.5）。
 
 ### 3.2 榜单聚合 SQL（唯一被频率断言的查询）
 
@@ -160,7 +188,8 @@ ORDER BY pv7 DESC, a.nameEn ASC LIMIT 10;   -- 走 uk_target_day 前缀 + date �
   非 published 目标 → 400+fieldErrors；PATCH 后 ≤5min 前台可见；非 operator 双端点 403。
 - [ ] **A-防探测**：`POST_NOT_FOUND` 三态（offline/不存在/坏 id）响应字节一致。
 - [ ] **A-入口**：6 tile 固定序渲染；删 1 张卡 → 5 tile 无空位；hero 未登录点击 → 登录浮层
-  → 成功后抵达 `/ask`（E2E）；两埋点事件 props 精确断言。
+  → 成功后抵达 `/ask`（浏览器 E2E——按已登记验证纪律仅用户明示时执行；常规以路由/组件
+  单测 + curl 断言覆盖）；两埋点事件 props 精确断言。
 - [ ] **A-内容**：种子热帖 ≥10 条且排序与 `replyCount DESC, publishedAt DESC` 一致；
   zh 键集==en 键集（copy 测试）。
 - [ ] **A-对照**：check.sh 绿 + spec↔TS↔DTO 三方对照无缺漏键。

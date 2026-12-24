@@ -5,7 +5,7 @@
 
 ## 1. 后端 — 数据与聚合读
 
-- [ ] 1.1 迁移 `V4__home.sql`：`recommend_slots/posts` — 验证：空库可重放；`UNIQUE(targetType,targetId)`；`idx_hot` 存在
+- [ ] 1.1 迁移 `V5__home.sql`：`recommend_slots/posts` — 验证：空库可重放；`UNIQUE(targetType,targetId)`；`idx_hot` 存在
 - [ ] 1.2 接口测试全套（S1.1–S7 全场景，含 404 字节一致、单区块故障隔离） — 验证：红→实现→绿
 - [ ] 1.3 实现 `/home/sections`：四区块装配 + 故障隔离（区块级 try/降级 null）+ 匿名 IP 限流 — 验证：S1 绿
 - [ ] 1.4 榜单聚合 + 缓存层：TTL 3600s single-flight serve-stale、查询计数器 — 验证：并发 100 请求 SQL ≤1 次/窗口；S3 绿
@@ -25,5 +25,5 @@
 
 ## 4. 内容与收口
 
-- [ ] 4.1 种子热帖 ≥10 条 Q&A（editor 署名、replyCount 静态、关联 cardId 可选） — 验证：热帖流 Top10 排序正确
+- [ ] 4.1 种子热帖 `db/seed/V6__seed_posts.sql` ≥10 条 Q&A（editor 署名、replyCount 静态、关联 cardId 可选；dev 库专属，test profile 钉回仅 migration，接口测试自种） — 验证：热帖流 Top10 排序正确
 - [ ] 4.2 check.sh 全绿；spec↔TS↔DTO 三方对照；零 PV 冷启动演练（清 stats 表 → 榜单空块隐藏） — 验证：证据附 PR

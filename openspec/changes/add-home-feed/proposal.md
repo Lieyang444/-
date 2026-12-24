@@ -27,8 +27,11 @@
   （P0 F3）没有它不成立——与 `page_view_stats`（guides 先例）同法提前到本 change，
   只建读路径最小列集；社区 P1 change 接管扩展（评论/UGC 写路径/authorType=user 启用）。
   `replyCount` 本期为种子导入静态值（评论数是 P1 的事），口径在此声明。
-- `recommend_slots`、`posts` 迁移 `V4__home.sql`；`page_view_stats`/`scene_cards`/`attractions`
-  只读不建。
+- `recommend_slots`、`posts` 迁移 `V5__home.sql`（号位顺延裁决：V4 已被
+  `db/seed/V4__seed_content.sql` 占用——main profile `locations: db/migration,db/seed` 共享
+  Flyway 版本空间；与 guides V2→V3 同判例）；种子热帖另置 `db/seed/V6__seed_posts.sql`
+  （dev 库专属通道，test profile 钉回仅 migration，接口测试自种）；
+  `page_view_stats`/`scene_cards`/`attractions` 只读不建。
 - 错误码新增：`POST_NOT_FOUND`（防探测同形状 404）；复用 `RATE_LIMITED/VALIDATION_FAILED/
   UNKNOWN_FIELD/FORBIDDEN`。
 - A5 埋点新增：`home_section_view`（区块曝光，每页每区块一次）、`home_cta_click`
