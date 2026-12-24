@@ -10,7 +10,7 @@ import org.springframework.dao.DuplicateKeyException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** tasks 1.1/2.1 验证：V1/V2 空库可重放（基座已 clean→migrate）+ email 唯一且 collation 大小写不敏感 + 三级 FK 生效。 */
+/** tasks 1.1/2.1 验证：V1–V3 空库可重放（基座已 clean→migrate）+ email 唯一且 collation 大小写不敏感 + 各级 FK/UNIQUE 生效。 */
 class SchemaMigrationTest extends AbstractIntegrationTest {
 
     private void insertUser(String id, String email) {
@@ -21,7 +21,7 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2");
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -63,5 +63,34 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT paymentSetupStatus FROM trip_profiles WHERE userId = ?", String.class, userId))
                 .isEqualTo("none");
+    }
+
+    @Test
+    void contentSchemaConstraintsAndCitySeedInPlace() {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cities", Integer.class)).isEqualTo(8); // 八城种子（白名单闭环）
+        LocalDateTime now = LocalDateTime.now();
+        String a1 = UUID.randomUUID().toString(), a2 = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+                a1, "A one", "a-one", "CN-BJ", now, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+                a2, "A two", "a-one", "CN-SH", now, now))
+                .isInstanceOf(DuplicateKeyException.class); // slug UNIQUE
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+                a2, "A two", "a-two", "CN-XX", now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // FK→cities（含 trip_profiles 同表闭环）
+        String g1 = UUID.randomUUID().toString(), g2 = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attraction_guides (id, attractionId, bodyMd, sourceLinks, lastVerifiedAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                g1, a1, "body", "[]", now.toLocalDate(), now, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attraction_guides (id, attractionId, bodyMd, sourceLinks, lastVerifiedAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                g2, a1, "body", "[]", now.toLocalDate(), now, now))
+                .isInstanceOf(DuplicateKeyException.class); // uk_guide_attraction = 1:1（S5.3）
+        String day = now.toLocalDate().minusDays(1).toString();
+        jdbc.update("INSERT INTO page_view_stats (targetType, targetId, date, pv) VALUES ('attraction', ?, ?, 1)", a1, day);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO page_view_stats (targetType, targetId, date, pv) VALUES ('attraction', ?, ?, 1)", a1, day))
+                .isInstanceOf(DuplicateKeyException.class); // uk_target_day 日去重键（S4.1）
     }
 }

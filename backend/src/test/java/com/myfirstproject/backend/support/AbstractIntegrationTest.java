@@ -57,6 +57,15 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM refresh_tokens");
         jdbc.update("DELETE FROM trip_profiles");
         jdbc.update("DELETE FROM users");
+        jdbc.update("DELETE FROM attraction_tags");
+        jdbc.update("DELETE FROM attraction_guides");
+        jdbc.update("DELETE FROM attractions");
+        jdbc.update("DELETE FROM scene_cards");
+        jdbc.update("DELETE FROM tags");
+        jdbc.update("DELETE FROM guide_revision_log");
+        jdbc.update("DELETE FROM page_view_stats");
+        jdbc.update("DELETE FROM index_outbox");
+        jdbc.update("DELETE FROM doc_embeddings");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
     }

@@ -8,6 +8,9 @@ spring:
   flyway:
     enabled: true
     clean-disabled: false
+    # 迁移在开发期会被修订（checksum 漂移）；test 库每 JVM 首跑 clean→migrate 即整体重建，
+    # 启动期校验只会把上下文挡死在重建之前，故关闭；dev/prod 保持默认 validate=true。
+    validate-on-migrate: false
 
 app:
   jwt-secret: test-secret-only-for-interface-tests

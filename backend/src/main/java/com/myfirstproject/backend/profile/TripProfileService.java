@@ -28,12 +28,8 @@ public class TripProfileService {
     public static final Set<String> PATCH_FIELDS =
             Set.of("cityCode", "entryDate", "docType", "paymentSetupStatus");
 
-    /**
-     * 过渡白名单（spec §3.2）：cities 表由 add-attraction-guides 建，落地后本常量退役、
-     * V3 起补 FK + 改查库（tasks 2.2 登记的切换点）。
-     */
-    static final Set<String> CITY_WHITELIST =
-            Set.of("CN-BJ", "CN-SH", "CN-XA", "CN-CD", "CN-CQ", "CN-HZ", "CN-GZ", "CN-SZ");
+    // 过渡白名单已于 V3__content.sql 落地后退役：cities 表建齐八城 + fk_tp_city 生效，
+    // 校验改查库（tasks 2.2 登记的切换点，add-attraction-guides 闭环）。
 
     private static final DateTimeFormatter ISO_MILLIS =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
@@ -114,8 +110,10 @@ public class TripProfileService {
     /** 字段级校验（400 VALIDATION_FAILED；cityCode 附 fieldErrors.code=CITY_UNKNOWN，S6.4）。 */
     private void validate(FieldUpdates u) {
         if (u.cityCode() != null) {
-            // 格式先行（^[A-Z]{2}-[A-Z]{2}$）——格式不对不谈白名单，错误语义不混
-            if (!u.cityCode().matches("^[A-Z]{2}-[A-Z]{2}$") || !CITY_WHITELIST.contains(u.cityCode())) {
+            // 格式先行（^[A-Z]{2}-[A-Z]{2}$）——格式不对不谈存在性，错误语义不混
+            Integer known = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM cities WHERE code = ? AND active = 1", Integer.class, u.cityCode());
+            if (!u.cityCode().matches("^[A-Z]{2}-[A-Z]{2}$") || known == null || known == 0) {
                 throw invalid("cityCode", "Unknown city.", CITY_UNKNOWN);
             }
         }

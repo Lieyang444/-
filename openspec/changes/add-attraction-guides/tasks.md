@@ -4,7 +4,7 @@
 
 ## 1. 后端 — 数据与公开读
 
-- [ ] 1.1 迁移：`cities/tags/attractions/attraction_guides/scene_cards/attraction_tags/guide_revision_log/page_view_stats`（Flyway V2__content.sql） — 验证：空库可重放；slug UNIQUE；1:1 FK
+- [x] 1.1 迁移：`cities/tags/attractions/attraction_guides/scene_cards/attraction_tags/guide_revision_log/page_view_stats`（Flyway V2__content.sql） — 验证 2026-12-24：SchemaMigrationTest 5/5 绿（空库重放；attractions.slug UNIQUE、guide 1:1 uk、uk_target_day、FK→cities 均断言）。命名登记：V2 已被 trip_profiles 占用→顺延 **V3__content.sql**；同文件完成 **cityCode FK 闭环**（trip_profiles 加 fk_tp_city+脏值洗除，account V2 注释预告的切换点兑现；TripProfileService 白名单常量退役改查库，7/7 仍绿）。裁决登记：`doc_embeddings` ai-assistant spec 说"归本 change 建"，但本变更消费者是首写方——按 page_view_stats 首写建表判例提前到 V3（形状逐字取 ai-assistant spec §3.1，embedding JSON）；test profile 关 validate-on-migrate（每 JVM clean→migrate 即重建，dev/prod 校验不受影响）
 - [ ] 1.2 接口测试全套（S1–S8 全场景，含防探测字节一致、分页游标复用） — 验证：红→实现→绿
 - [ ] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证：S1–S3 绿
 - [ ] 1.4 实现：场景卡 GET + 卡片 stale — 验证：S4 绿
