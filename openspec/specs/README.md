@@ -8,7 +8,7 @@
 
 | Capability | 文件 | 最近更新 |
 |---|---|---|
-| auth | `auth/spec.md` | 2026-12-24（合流自 add-account-profile） |
+| auth | `auth/spec.md` | 2026-12-24（合流自 add-account-profile、add-auth-security-and-status） |
 | bff-credentials | `bff-credentials/spec.md` | 2026-12-24（合流自 revise-stack-nextjs） |
 | guides | `guides/spec.md` | 2026-12-24（合流自 add-attraction-guides） |
 | home | `home/spec.md` | 2026-12-24（合流自 add-home-feed） |

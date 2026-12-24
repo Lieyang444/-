@@ -152,6 +152,9 @@ export const en = {
   "auth.err.LLM_TIMEOUT": "The answer took too long. Please try again.",
   "auth.err.LLM_UNAVAILABLE": "The assistant is temporarily unavailable. Please try again later.",
   "auth.err.MODERATION_UNAVAILABLE": "Answer stopped: content checks are temporarily unavailable.",
+  // add-auth-security-and-status（R9 状态机）
+  "auth.err.ACCOUNT_LOCKED": "This account is temporarily locked. Please try again later.",
+  "auth.err.EMAIL_UNVERIFIED": "Please verify your email before continuing.",
   "ask.title": "Ask the AI assistant",
   "ask.subtitle": "Practical answers for your trip in China, with sources.",
   "ask.needAuth": "Sign in to ask the assistant.",

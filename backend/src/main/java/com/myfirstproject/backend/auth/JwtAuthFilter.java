@@ -26,12 +26,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
     private final SlidingWindowRateLimiter authWriteLimiter;
     private final SlidingWindowRateLimiter authReadLimiter;
+    private final AuthStatusGate statusGate;
 
     public JwtAuthFilter(JwtService jwt, SlidingWindowRateLimiter authWriteLimiter,
-                         SlidingWindowRateLimiter authReadLimiter) {
+                         SlidingWindowRateLimiter authReadLimiter, AuthStatusGate statusGate) {
         this.jwt = jwt;
         this.authWriteLimiter = authWriteLimiter;
         this.authReadLimiter = authReadLimiter;
+        this.statusGate = statusGate;
     }
 
     @Override
@@ -53,6 +55,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         rejectRateLimited(response, limited.getAsLong());
                         return;
                     }
+                    // R9 S9.6：429 桶之后按最新 status 裁决所有 access 保护端点。
+                    // logout 恒 204（S4.2 幂等）故豁免；login/refresh 自带各自的凭据与状态裁决。
+                    if (!"/api/v1/auth/logout".equals(request.getRequestURI())) {
+                        AuthStatusGate.Rejection rejected = AuthStatusGate.rejectionFor(
+                                statusGate.statusOf(claims.sub()),
+                                "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
+                        if (rejected != null) {
+                            rejectStatus(response, rejected);
+                            return;
+                        }
+                    }
                 } catch (JwtException ignored) {
                     // 无效/过期/typ 不符的 access：视同匿名——permitAll 端点自己裁决，受保护路径由入口点统一 401
                 }
@@ -72,5 +85,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests. Please slow down.\"}");
+    }
+
+    /** 过滤器内不经 DispatcherServlet，直接写与 GlobalExceptionHandler 同形的错误封套。 */
+    private void rejectStatus(HttpServletResponse response, AuthStatusGate.Rejection r) throws IOException {
+        response.setStatus(r.status().value());
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"code\":\"" + r.code() + "\",\"message\":\"" + r.message() + "\"}");
     }
 }

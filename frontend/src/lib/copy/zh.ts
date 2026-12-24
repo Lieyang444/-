@@ -151,6 +151,9 @@ export const zh: Record<CopyKey, string> = {
   "auth.err.LLM_TIMEOUT": "回答耗时过长，请重试。",
   "auth.err.LLM_UNAVAILABLE": "助手暂时不可用，请稍后再试。",
   "auth.err.MODERATION_UNAVAILABLE": "回答已停止：内容安全检查暂时不可用。",
+  // add-auth-security-and-status（R9 状态机）
+  "auth.err.ACCOUNT_LOCKED": "该账户已被暂时锁定，请稍后再试。",
+  "auth.err.EMAIL_UNVERIFIED": "请先完成邮箱验证再继续。",
   "ask.title": "咨询 AI 助手",
   "ask.subtitle": "面向中国之行的实用回答，附来源。",
   "ask.needAuth": "登录后可向助手提问。",

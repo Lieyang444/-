@@ -87,7 +87,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
         String traceId = UUID.randomUUID().toString().replace("-", "");
-        log.error("unhandled exception traceId={}", traceId, ex);
+        // R8/S8.4：不把原始 Throwable 交给日志（异常栈可能带 JDBC SQL/参数中的禁用字段），
+        // 仅记录类型 + 脱敏消息 + traceId，既能定位又保证 password_hash/salt/verification_code 零外泄。
+        log.error("unhandled exception traceId={} type={} message={}", traceId,
+                ex.getClass().getName(), LogRedactor.redact(String.valueOf(ex.getMessage())));
         Map<String, Object> body = envelope("INTERNAL", "Something went wrong on our side. Please try again later.");
         body.put("traceId", traceId);
         return ResponseEntity.status(500).body(body);

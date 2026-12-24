@@ -275,3 +275,55 @@ describe("S1.6 BFF 客户端 IP 透传（16C 登记灰带，tasks 3.1）", () =>
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("add-auth-security-and-status R9：423/403 透传、不触发静默刷新循环", () => {
+  it("locked 423：原样透传 ACCOUNT_LOCKED，不调用 refresh、不清 Cookie", async () => {
+    const spy = stubFetch(async () =>
+      jsonRes({ code: "ACCOUNT_LOCKED", message: "This account is temporarily locked." }, 423),
+    );
+    const res = await forward(makeReq("/api/bff/me", { cookie: "at=OLD; rt=RT" }), {
+      path: "/api/v1/auth/me",
+      auth: true,
+    });
+    expect(res.status).toBe(423);
+    expect(await res.json()).toEqual({
+      code: "ACCOUNT_LOCKED",
+      message: "This account is temporarily locked.",
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  it("email_unverified 403：显式 refresh 路由透传 EMAIL_UNVERIFIED 及其原消息", async () => {
+    stubFetch(async () =>
+      jsonRes({ code: "EMAIL_UNVERIFIED", message: "Please verify your email before continuing." }, 403),
+    );
+    const res = await forward(
+      makeReq("/api/bff/auth/refresh", { method: "POST", headers: { "x-bff-client": "1" }, cookie: "rt=RT" }),
+      { path: "/api/v1/auth/refresh", write: true, refreshRotate: true },
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      code: "EMAIL_UNVERIFIED",
+      message: "Please verify your email before continuing.",
+    });
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  it("deleted 401：刷新被拒后保持 401 并清双 Cookie（不以 403/423 泄露注销事实）", async () => {
+    stubFetch(async (url) =>
+      url === `${BASE}/api/v1/auth/refresh`
+        ? jsonRes({ code: "TOKEN_INVALID", message: "Session is no longer valid." }, 401)
+        : jsonRes({ code: "AUTH_REQUIRED", message: "Authentication is required." }, 401),
+    );
+    const res = await forward(makeReq("/api/bff/me", { cookie: "at=OLD; rt=RT" }), {
+      path: "/api/v1/auth/me",
+      auth: true,
+    });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { code: string }).code).toBe("TOKEN_INVALID");
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c) => c.startsWith("at=;") && c.includes("Max-Age=0"))).toBe(true);
+    expect(cookies.some((c) => c.startsWith("rt=;") && c.includes("Max-Age=0"))).toBe(true);
+  });
+});

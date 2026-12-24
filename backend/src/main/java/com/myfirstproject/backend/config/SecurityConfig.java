@@ -2,6 +2,7 @@ package com.myfirstproject.backend.config;
 
 import java.util.List;
 
+import com.myfirstproject.backend.auth.AuthStatusGate;
 import com.myfirstproject.backend.auth.JwtAuthFilter;
 import com.myfirstproject.backend.auth.JwtService;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
@@ -42,7 +43,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
             @Qualifier("authWriteLimiter") SlidingWindowRateLimiter authWriteLimiter,
-            @Qualifier("authReadLimiter") SlidingWindowRateLimiter authReadLimiter) throws Exception {
+            @Qualifier("authReadLimiter") SlidingWindowRateLimiter authReadLimiter,
+            AuthStatusGate authStatusGate) throws Exception {
         String origin = corsAllowedOrigin == null ? "" : corsAllowedOrigin.trim();
         http
             .csrf(csrf -> csrf.disable())
@@ -53,7 +55,7 @@ public class SecurityConfig {
                 }
             })
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .addFilterBefore(new JwtAuthFilter(jwtService, authWriteLimiter, authReadLimiter),
+            .addFilterBefore(new JwtAuthFilter(jwtService, authWriteLimiter, authReadLimiter, authStatusGate),
                     UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 // SSE/StreamingResponseBody 收尾的 ASYNC 再分发放行：JwtAuthFilter(OncePerRequestFilter)

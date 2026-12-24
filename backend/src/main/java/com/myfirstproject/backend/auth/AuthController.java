@@ -47,12 +47,15 @@ public class AuthController {
     private final AuthService authService;
     private final JwtService jwtService;
     private final SlidingWindowRateLimiter registerIpLimiter;
+    private final AuthStatusGate statusGate;
 
     public AuthController(AuthService authService, JwtService jwtService,
-                          @Qualifier("registerIpLimiter") SlidingWindowRateLimiter registerIpLimiter) {
+                          @Qualifier("registerIpLimiter") SlidingWindowRateLimiter registerIpLimiter,
+                          AuthStatusGate statusGate) {
         this.authService = authService;
         this.jwtService = jwtService;
         this.registerIpLimiter = registerIpLimiter;
+        this.statusGate = statusGate;
     }
 
     @PostMapping("/register")
@@ -92,6 +95,8 @@ public class AuthController {
         } catch (JwtException e) {
             throw tokenInvalid();
         }
+        // R9 S9.6：轮换前按最新 status 裁决；deleted 复用 TOKEN_INVALID 保持既有 401 同形
+        statusGate.assertActive(claims.sub(), "TOKEN_INVALID", AuthStatusGate.TOKEN_INVALID_MSG);
         AuthService.Tokens tokens = authService.rotateRefresh(claims.sub(), claims.jti(), claims.fid());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("accessToken", tokens.accessToken());

@@ -31,7 +31,7 @@ public class AuthService {
     /** refresh 轮换响应：只有双 token（S3.1——不重复回 user，BFF 只换 Cookie）。 */
     public record Tokens(String accessToken, String refreshToken) {}
 
-    private record UserRow(String id, String email, String passwordHash, Instant createdAt) {}
+    private record UserRow(String id, String email, String passwordHash, Instant createdAt, UserStatus status) {}
 
     private static final String PASSWORD_FIELD = "password";
 
@@ -65,7 +65,7 @@ public class AuthService {
         } catch (DuplicateKeyException e) {
             throw emailTaken(); // 并发双注册：唯一索引裁决，S1.2 同封套
         }
-        return issueSession(new UserRow(id, email, null, now));
+        return issueSession(new UserRow(id, email, null, now, UserStatus.ACTIVE));
     }
 
     /**
@@ -79,9 +79,10 @@ public class AuthService {
             throw new RateLimitedException(limited.getAsLong());
         }
         validatePassword(rawPassword);
-        List<UserRow> rows = jdbc.query("SELECT id, email, passwordHash, createdAt FROM users WHERE email = ?",
+        List<UserRow> rows = jdbc.query("SELECT id, email, passwordHash, createdAt, status FROM users WHERE email = ?",
                 (rs, i) -> new UserRow(rs.getString("id"), rs.getString("email"),
-                        rs.getString("passwordHash"), rs.getTimestamp("createdAt").toInstant()),
+                        rs.getString("passwordHash"), rs.getTimestamp("createdAt").toInstant(),
+                        UserStatus.fromDb(rs.getString("status"))),
                 email);
         if (rows.isEmpty()) {
             hasher.dummyVerify(rawPassword); // S2.2：未知 email 也烧一次 Argon2，抹平枚举时间差
@@ -92,6 +93,12 @@ public class AuthService {
         if (!hasher.verify(rawPassword, user.passwordHash())) {
             loginFailLimiter.record(email);
             throw invalidCredentials();
+        }
+        // R9 S9.5：凭据校验通过后才裁决状态，错密码恒 401 INVALID_CREDENTIALS（防账户状态枚举）
+        AuthStatusGate.Rejection rejected = AuthStatusGate.rejectionFor(user.status(),
+                "INVALID_CREDENTIALS", AuthStatusGate.INVALID_CREDENTIALS_MSG);
+        if (rejected != null) {
+            throw new ApiException(rejected.status(), rejected.code(), rejected.message());
         }
         loginFailLimiter.reset(email); // S2.4：一次成功登录清零失败计数
         return issueSession(user);
@@ -133,14 +140,21 @@ public class AuthService {
     public record PublicUser(String id, String email, Instant createdAt) {}
 
     public PublicUser me(String userId) {
-        List<PublicUser> rows = jdbc.query("SELECT id, email, createdAt FROM users WHERE id = ?",
-                (rs, i) -> new PublicUser(rs.getString("id"), rs.getString("email"),
-                        rs.getTimestamp("createdAt").toInstant()),
+        record MeRow(String id, String email, Instant createdAt, UserStatus status) {}
+        List<MeRow> rows = jdbc.query("SELECT id, email, createdAt, status FROM users WHERE id = ?",
+                (rs, i) -> new MeRow(rs.getString("id"), rs.getString("email"),
+                        rs.getTimestamp("createdAt").toInstant(), UserStatus.fromDb(rs.getString("status"))),
                 userId);
         if (rows.isEmpty()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "Authentication is required.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
         }
-        return rows.get(0);
+        MeRow row = rows.get(0);
+        AuthStatusGate.Rejection rejected = AuthStatusGate.rejectionFor(row.status(),
+                "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
+        if (rejected != null) {
+            throw new ApiException(rejected.status(), rejected.code(), rejected.message());
+        }
+        return new PublicUser(row.id(), row.email(), row.createdAt());
     }
 
     /** 一次登录 = 一个新 refresh 族（S2.6 多设备并行；族吊销在 R3/R4 语义里）。 */

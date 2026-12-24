@@ -1,13 +1,13 @@
 # Capability: auth — 账户与档案（已生效行为）
 
-> 合流自 archive/2026-12-24-add-account-profile。
-> 测试锚点：backend AuthRegisterTest / AuthLoginTest / AuthRefreshTest / AuthLogoutMeTest / TripProfileTest / R7AuthRateLimitTest（另 CredentialPolicy*Test 9 例属 bff-credentials 能力）+ frontend tests/bff.test.ts、tests/account.test.ts。
+> 合流自 archive/2026-12-24-add-account-profile、archive/2026-12-24-add-auth-security-and-status。
+> 测试锚点：backend AuthRegisterTest / AuthLoginTest / AuthRefreshTest / AuthLogoutMeTest / TripProfileTest / R7AuthRateLimitTest / AuthStatusStateMachineTest / AuthResponseBoundaryTest / SchemaMigrationTest（另 CredentialPolicy*Test 9 例属 bff-credentials 能力）+ frontend tests/bff.test.ts、tests/account.test.ts。
 > 契约背景：docs/architecture.md v2 §3（封套/驼峰/ISO8601 毫秒/未知字段拒绝）与 §4.2（后端只认 Header 凭据；Cookie/BFF 属前端侧）。模块内部字段命名驼峰，DB 列同步驼峰。
 
 ## 模块边界
 
 **覆盖：** ①register ②login ③refresh（一次性轮换） ④logout（全端下线） ⑤me ⑥trip-profile GET ⑦trip-profile PATCH（upsert） ⑧认证类限流。
-**明确不做（本期）：** 邮箱验证、找回密码/改密（人工）、手机号/第三方 OAuth、多设备会话管理页、删除账号、2FA、admin 角色体系、JWT_SECRET 轮换（双密钥验证）。
+**明确不做（本期）：** 邮箱验证流程、找回密码/改密（人工）、手机号/第三方 OAuth、多设备会话管理页、用户自助删除账号的触发入口、2FA、admin 角色体系、JWT_SECRET 轮换（双密钥验证）。`users.status` 四态列与响应裁决已落地（R9），触发状态迁移的管理/验证入口属后续 change；注册仍默认 `active`。
 **依赖现状：** `cities` 表已落地（guides V3）；`trip_profiles.cityCode` FK 闭环已兑现（V3 `fk_tp_city`+存量脏值洗除，add-attraction-guides tasks 1.1）；应用层预检查询 cities 表给 `CITY_UNKNOWN` 400（白名单常量退役），FK 兜底。
 **被依赖：** add-ai-assistant（提问鉴权 + 会话归属）、社区（下期）。
 
@@ -143,7 +143,7 @@
 - **THEN** 400 `UNKNOWN_FIELD`（跨用户在本模块由设计不可达，无 403/404 归属场景）
 
 ### Requirement: R7 全局防线
-已认证写操作 SHALL 限 30 次/min/用户、读 120 次/min/用户（与 S1.6/S2.4 叠加，取先命中者）；任何响应/日志 SHALL NOT 含 passwordHash、jti、familyId；5xx 仅 `{code:"INTERNAL",固定英文文案,traceId}`。
+已认证写操作 SHALL 限 30 次/min/用户、读 120 次/min/用户（与 S1.6/S2.4 叠加，取先命中者）；任何响应与日志 SHALL NOT 含 `passwordHash`、`password_hash`、`salt`、`verificationCode`、`verification_code`、jti、familyId；5xx 仅 `{code:"INTERNAL",固定英文文案,traceId}`。响应安全边界的完整判定（含嵌套、大小写变体、值回显与错误/5xx）由 R8 约束。
 
 #### Scenario: R7 读写桶
 - **WHEN** 超桶
@@ -153,6 +153,66 @@
 - **WHEN** 请求携带 Cookie 凭据而无 Authorization Header
 - **THEN** 401（架构 v2 §4.2 后端侧落地；细则见 capability bff-credentials）
 
+### Requirement: R8 响应安全边界（禁止凭据与验证字段外泄）
+系统 SHALL 保证 auth 模块（及所有复用认证体系的端点）的任何 HTTP 响应体——含 2xx 成功体、4xx 业务/认证错误体、5xx `INTERNAL` 兜底体、嵌套 `user` 对象与 `fieldErrors` 数组——均不包含字段名 `password_hash`、`salt`、`verification_code` 及其驼峰等价名 `passwordHash`、`verificationCode`（含任意大小写变体与任意嵌套层）；亦 SHALL NOT 以字段值形式回显 Argon2id 编码串、独立盐值或验证码明文。服务端日志、异常栈与 `traceId` 关联的诊断输出 SHALL NOT 出现上述字段或值。
+
+#### Scenario: S8.1 成功响应白名单
+- **WHEN** `POST /api/v1/auth/register` 返回 201 或 `POST /api/v1/auth/login`、`POST /api/v1/auth/refresh` 返回 200
+- **THEN** 响应体仅含已登记键（`user:{id,email,createdAt}` / `accessToken` / `refreshToken`），递归扫描全部键与字符串值，零命中 R8 禁用集合
+
+#### Scenario: S8.2 错误与 5xx 同样零命中
+- **WHEN** auth 端点返回 400/401/403/409/423/429 或未捕获异常触发 5xx `INTERNAL`
+- **THEN** 错误封套（含 `fieldErrors`、`traceId`）递归扫描零命中 R8 禁用集合；5xx 仍仅 `{code:"INTERNAL",固定英文文案,traceId}`（不因异常消息带出内部字段）
+
+#### Scenario: S8.3 嵌套与命名变体
+- **WHEN** 内部持久化对象或调试结构经任意序列化路径（含未来新增嵌套字段）进入响应
+- **THEN** 序列化白名单先于 Jackson 默认反射序列化生效，禁用名大小写/驼峰变体与 Argon2id 串（`$argon2id$` 前缀）均不得出现
+
+#### Scenario: S8.4 日志与诊断链
+- **WHEN** 认证失败、数据库异常或限流触发日志输出
+- **THEN** 日志/异常栈中不出现 `password_hash`/`salt`/`verification_code` 字段及明文密码、编码哈希、盐值、验证码；与既有 S1.4「明文永不入日志」叠加生效（`LogRedactor` + 原始 Throwable 不进日志）
+
+### Requirement: R9 用户状态机与 HTTP 响应码映射
+系统 SHALL 在 `users` 表维护 `status` 列，取值为且仅为 `active`、`locked`、`deleted`、`email_unverified` 四态（MySQL `ENUM` + 后端 `UserStatus` 枚举双保险，新增行默认 `active`，存量行回填 `active`）；认证与受保护访问 SHALL 按账户当前状态映射 HTTP 响应码：
+
+| status | HTTP | 语义 | 响应 `code` |
+|---|---|---|---|
+| `active` | 200（各端点既有成功码含 201/204） | 正常放行，按既有 R1–R6 契约执行 | — |
+| `locked` | 423 | 账户被锁定，认证与受保护访问暂不可用 | `ACCOUNT_LOCKED` |
+| `deleted` | 401 | 账户已注销，按「未认证/凭据失效」处理，不向调用方泄露注销事实 | 沿用所在端点既有 401 码（`INVALID_CREDENTIALS` / `AUTH_REQUIRED` / `TOKEN_INVALID`） |
+| `email_unverified` | 403 | 邮箱未完成验证，禁止认证与受保护访问 | `EMAIL_UNVERIFIED` |
+
+状态判定适用于 `POST /api/v1/auth/login`、`POST /api/v1/auth/refresh`、`GET /api/v1/auth/me` 及全部依赖 access token 的受保护端点；`POST /api/v1/auth/logout` 保持 S4.2 幂等 204，不因状态非 `active` 报错。状态为**服务端内部属性**，不新增到 S1.1/S2.1/S5.1 既有的 `user` 响应字段中。
+
+#### Scenario: S9.1 active 正常放行
+- **WHEN** `active` 用户以正确凭据调用 login / 以有效 access 调用 me
+- **THEN** 按既有契约返回 200 `{user,accessToken,refreshToken}` / `{id,email,createdAt}`，不因状态检查引入额外字段或延迟语义变更
+
+#### Scenario: S9.2 locked → 423
+- **WHEN** 凭据校验通过后用户状态为 `locked`，或持有效 token 的账户状态为 `locked`
+- **THEN** 返回 423 `ACCOUNT_LOCKED`（错误封套仅 `{code,message,traceId?}`，不含状态枚举之外的内部信息），且不签发任何新 token
+
+#### Scenario: S9.3 deleted → 401 且不泄露注销事实
+- **WHEN** login 凭据属于 `deleted` 用户且密码正确，或 `deleted` 用户的 token 到达 refresh/me/受保护端点
+- **THEN** 一律返回 401；login 响应体与既有 S2.2 `INVALID_CREDENTIALS` 字节一致（含 dummy Argon2 校验路径的时间抹平语义），refresh/me 分别沿用 `TOKEN_INVALID`/`AUTH_REQUIRED` 同形，不返回 403/404 或任何可区分"已注销"的信号
+
+#### Scenario: S9.4 email_unverified → 403
+- **WHEN** 凭据校验通过后用户状态为 `email_unverified`，或持有效 token 的账户状态为 `email_unverified`
+- **THEN** 返回 403 `EMAIL_UNVERIFIED`，不签发新 token；BFF 不对 403 触发静默刷新/重放循环
+
+#### Scenario: S9.5 判定顺序与防状态探测
+- **WHEN** 对非 `active` 账户提交错误密码，或请求已触发 429/400 前置闸门
+- **THEN** 限流 429 先于状态判定；auth 入口的 MALFORMED_REQUEST/UNKNOWN_FIELD 400 与 login 凭据校验亦先于状态判定；密码错误一律 401 `INVALID_CREDENTIALS`，不得因账户处于 `locked`/`deleted`/`email_unverified` 而返回 423/403 或造成响应差异（防账户状态枚举）
+- **裁决落点登记：** 受保护端点的状态闸门挂在 `JwtAuthFilter`（429 桶之后），故这类端点的 400 字段校验发生在状态裁决之后；auth 入口（login/register）的 400 与 login 凭据校验均先于状态裁决。
+
+#### Scenario: S9.6 既有 token 按最新状态裁决
+- **WHEN** 用户签发 token 时状态为 `active`，其后状态迁移为 `locked`/`deleted`/`email_unverified`
+- **THEN** 该 token 到期前的 refresh/me/受保护请求仍按数据库最新状态返回 423/401/403，不因签发时快照放行
+
+#### Scenario: S9.7 四态完备与迁移边界
+- **WHEN** 写入或迁移 `users.status`
+- **THEN** 仅允许四态枚举值，非法/空值被 DB CHECK 约束与应用层双重拒绝；合法迁移为 `→active`（注册/验证完成）、`active|locked→locked|deleted`、`email_unverified→active|deleted`，`deleted` 为终态不得迁出；本 change 仅落地状态列与响应裁决，注册仍默认 `active`（不回退已生效 S1.1），邮箱验证与锁定/注销的触发入口属后续 change
+
 ## 数据结构与契约（现状）
 
 ### 表（MySQL 8.4，utf8mb4_0900_ai_ci；`email` UNIQUE 在该 collation 下天然大小写不敏感，应用层规范化双保险）
@@ -160,7 +220,9 @@
 ```sql
 users:          id CHAR(36) PK,            -- UUIDv7（时间有序，索引友好）
                 email VARCHAR(254) NOT NULL UNIQUE,
-                passwordHash VARCHAR(255) NOT NULL,   -- Argon2id 编码串（含参数）
+                passwordHash VARCHAR(255) NOT NULL,   -- Argon2id 编码串（含参数；永不进响应/日志，R8）
+                status ENUM('active','locked','deleted','email_unverified')
+                        NOT NULL DEFAULT 'active',    -- V8__auth_status.sql；R9 四态映射 200/423/401/403
                 createdAt DATETIME(3), updatedAt DATETIME(3)
 refresh_tokens: id CHAR(36) PK, userId CHAR(36) NOT NULL FK→users,
                 jti CHAR(36) NOT NULL UNIQUE, familyId CHAR(36) NOT NULL,

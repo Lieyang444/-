@@ -56,7 +56,8 @@
 
 #### Scenario: S9.5 判定顺序与防状态探测
 - **WHEN** 对非 `active` 账户提交错误密码，或请求已触发 429/400 前置闸门
-- **THEN** 限流 429 与 MALFORMED/UNKNOWN_FIELD 400 仍先于状态判定；login 的凭据校验先于状态判定，密码错误一律 401 `INVALID_CREDENTIALS`，不得因账户处于 `locked`/`deleted`/`email_unverified` 而返回 423/403 或造成响应差异（防账户状态枚举）
+- **THEN** 限流 429 先于状态判定；auth 入口的 MALFORMED_REQUEST/UNKNOWN_FIELD 400 与 login 凭据校验亦先于状态判定；密码错误一律 401 `INVALID_CREDENTIALS`，不得因账户处于 `locked`/`deleted`/`email_unverified` 而返回 423/403 或造成响应差异（防账户状态枚举）
+- **裁决落点登记：** 受保护端点的状态闸门挂在 `JwtAuthFilter`（429 桶之后），故这类端点的 400 字段校验发生在状态裁决之后；auth 入口（login/register）的 400 与 login 凭据校验均先于状态裁决。
 
 #### Scenario: S9.6 既有 token 按最新状态裁决
 - **WHEN** 用户签发 token 时状态为 `active`，其后状态迁移为 `locked`/`deleted`/`email_unverified`

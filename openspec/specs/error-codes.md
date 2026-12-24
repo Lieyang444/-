@@ -8,7 +8,9 @@
 | `BFF_CLIENT_REQUIRED` | 403 | BFF 写门；后端写门开关（REQUIRE_BFF_CLIENT=true 时） | 写请求缺 `x-bff-client: 1`（疑似非客户端发起） | revise-stack-nextjs |
 | `UPSTREAM_UNREACHABLE` | 502 | BFF | 后端进程不可达（网络/宕机） | revise-stack-nextjs |
 | `EMAIL_TAKEN` | 409 | 后端 register | 规范化后 email 已存在（S1.2；fieldErrors.field=email） | add-account-profile |
-| `INVALID_CREDENTIALS` | 401 | 后端 login | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2） | add-account-profile |
+| `INVALID_CREDENTIALS` | 401 | 后端 login | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2）；`deleted` 亦复用此同形（S9.3） | add-account-profile / add-auth-security-and-status |
+| `ACCOUNT_LOCKED` | 423 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `locked`，认证与受保护访问暂不可用（S9.2） | add-auth-security-and-status |
+| `EMAIL_UNVERIFIED` | 403 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `email_unverified`，需完成邮箱验证（S9.4） | add-auth-security-and-status |
 | `TOKEN_INVALID` | 401 | 后端 refresh | token 类型错配或 rt 过期（S3.3/S3.4） | add-account-profile |
 | `REFRESH_REUSED` | 401 | 后端 refresh；BFF（透传） | rt 重放/已吊销，触发族吊销（S3.2/S3.5） | add-account-profile |
 | `VALIDATION_FAILED` | 400 | 后端各写入口 | 字段业务校验失败，fieldErrors 指明字段（S1.3/S1.4/S6.4/S6.5/S6.6） | add-account-profile |

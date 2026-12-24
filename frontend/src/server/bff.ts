@@ -41,7 +41,17 @@ function envelope(status: number, code: string, message: string): Response {
   return new Response(JSON.stringify({ code, message }), { status, headers: h });
 }
 
-type RefreshResult = { ok: true; at: string; rt: string } | { ok: false; status: number; code: string };
+type RefreshResult =
+  | { ok: true; at: string; rt: string }
+  | { ok: false; status: number; code: string; message?: string };
+
+/** 401 沿用既有统一文案；423/403 等状态闸门拒绝原样透传后端消息（不触发静默刷新循环）。 */
+const refreshDenied = (r: { status: number; code: string; message?: string }) =>
+  envelope(
+    r.status,
+    r.code,
+    r.status === 401 ? "Session expired. Please sign in again." : (r.message ?? "Session expired. Please sign in again."),
+  );
 
 // 单飞锁：同一 rt 并发刷新恰一成功（另一路直接拿同一结果或被后端判重放）。
 const flights = new Map<string, Promise<RefreshResult>>();
@@ -55,8 +65,8 @@ function refreshOnce(rt: string): Promise<RefreshResult> {
         cache: "no-store",
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { code?: string };
-        return { ok: false, status: res.status, code: body.code ?? "TOKEN_INVALID" };
+        const body = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
+        return { ok: false, status: res.status, code: body.code ?? "TOKEN_INVALID", message: body.message };
       }
       const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
       if (!body.accessToken || !body.refreshToken) return { ok: false, status: 401, code: "TOKEN_INVALID" };
@@ -96,7 +106,7 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
   if (opts.refreshRotate) {
     if (!rt) return envelope(401, "AUTH_REQUIRED", "Authentication is required.");
     const r = await refreshOnce(rt);
-    if (!r.ok) return envelope(r.status, r.code, "Session expired. Please sign in again.");
+    if (!r.ok) return refreshDenied(r);
     const h = new Headers();
     h.append("set-cookie", atCookie(r.at));
     h.append("set-cookie", rtCookie(r.rt));
@@ -106,7 +116,7 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
   // —— 需登录且缺 at：有 rt 先静默刷新（非 auth 路由不预转，防公开请求空转 refresh）——
   if (opts.auth && !at && rt) {
     const r = await refreshOnce(rt);
-    if (!r.ok) return envelope(r.status, r.code, "Session expired. Please sign in again.");
+    if (!r.ok) return refreshDenied(r);
     at = r.at;
     rt = r.rt;
     rotated.push(atCookie(r.at), rtCookie(r.rt));
@@ -166,7 +176,7 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
       upstream = await call(rt);
     } else {
       const r = await refreshOnce(rt);
-      if (!r.ok) return envelope(r.status, r.code, "Session expired. Please sign in again.");
+      if (!r.ok) return refreshDenied(r);
       rt = r.rt;
       rotated.length = 0;
       rotated.push(atCookie(r.at), rtCookie(r.rt));

@@ -21,9 +21,25 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7");
+        // 号位 1/2/3/5/7/8：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
+    }
+
+    /** add-auth-security-and-status tasks 1.1：users.status 默认 active 且四态 ENUM 生效。 */
+    @Test
+    void usersStatusDefaultsActiveAndEnumEnforced() {
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "status@x.com");
+        assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id = ?", String.class, userId))
+                .isEqualTo("active");
+        for (String s : new String[] {"active", "locked", "deleted", "email_unverified"}) {
+            jdbc.update("UPDATE users SET status = ? WHERE id = ?", s, userId);
+            assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id = ?", String.class, userId))
+                    .isEqualTo(s);
+        }
+        assertThatThrownBy(() -> jdbc.update("UPDATE users SET status = 'bogus' WHERE id = ?", userId))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
