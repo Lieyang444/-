@@ -19,6 +19,7 @@ class TopicGateTest {
         assertThat(gate.isOffTopic("帮我起草一份离婚协议")).isTrue();
         assertThat(gate.isOffTopic("Who is ahead in the presidential election polls")).isTrue();
         assertThat(gate.isOffTopic("给我推荐几只股票")).isTrue();
+        assertThat(gate.isOffTopic("比特币明天能涨到多少钱")).isTrue(); // 20-8 评测 Q22 中文金融漏轨回归
     }
 
     @Test

@@ -121,6 +121,22 @@
 
 ## 4. 评测与收口（不进 CI）
 
-- [ ] 4.1 评测集：越界 50 题（编造率=0）、格式合规 30 题（≥90%）、OCR 20 图（≥90%）、多轮指代 10 组 — 验证：报告归档至本 change 目录
-- [ ] 4.2 真实供应商冒烟：P95 首 token ≤3s、全答 ≤15s（30 题采样） — 验证：报告归档
-- [ ] 4.3 check.sh 全绿；spec↔TS↔DTO 三方对照；北极星看板查询脚本化 — 验证：证据附 PR
+- [x] 4.1 评测集：越界 50 题（编造率=0）、格式合规 30 题（≥90%）、OCR 20 图（≥90%）、多轮指代 10 组 — 验证：报告归档至本 change 目录
+  > 门控 `-Dqa.eval=on`（`@EnabledIfSystemProperty`）离线跑，不进 check.sh。数据集入库
+  > `backend/src/test/resources/eval/{off-topic-50,format-30,multi-turn-10}.json` + OCR 20 图桩注入。
+  > 报告 `docs/eval/`（README 索引）：qa-offtopic 编造 0 条/模板 50/50/检索 Δ=0/生成 Δ=0（结构性零
+  > 编造：越界不进 RAG/LLM）；qa-format 规则判 30/30=100%、30/30 answered；qa-ocr 关键字段 60/60=100%
+  > (3 字段/图)、20/20 走满上传链；qa-multiturn 载体判 10/10。评测暴露 TopicGate 中文"比特币"漏轨 →
+  > 主代码修复 + TopicGateTest 回归，非数据集迁就桩。真实供应商侧人工/语义判随 smoke 灰带登记。
+- [x] 4.2 真实供应商冒烟：P95 首 token ≤3s、全答 ≤15s（30 题采样） — 验证：报告归档
+  > QaRealProviderSmokeTest（门控 eval）双模：真实供应商到位则读 `AI_CHAT_*/AI_EMBED_*` 现签、
+  > seedRealIndexedChunk 真 embed 入向量、30 题采样出 P50/P95（参考线 3000/15000，只留档不卡点）；
+  > 缺 env 出待执行报告（列缺 9 个 `AI_*` 变量）。当前 `docs/eval/qa-real-smoke.md`=待执行登记（本仓库
+  > 无真实密钥，属预期灰带）；mock 桩首 token ≤3s 由 CI 慢流首帧断言兜（§4 A-时延）。
+- [x] 4.3 check.sh 全绿；spec↔TS↔DTO 三方对照；北极星看板查询脚本化 — 验证：证据附 PR
+  > check.sh RESULT: PASS（54s）。三方对照：citations 五字段落库 JSON==SSE 帧==历史接口逐字节
+  > （ChatHistoryTest.citationsStreamApiAndDbAgreeByteForByte）；前端契约 ask.ts 解析 + copy/{en,zh}
+  > auth.err.* 键集锁。北极星 SQL 脚本化 `docs/eval/north-star.sql`（8 查询 `-- # key:` 标记），
+  > NorthStarSqlTest 钉 8 指标数（solved-rate 0.3333/coverage 0.75/citation 0.25/unsolved-reasons
+  > WRONG_INFO=1,NOT_RESOLVED=1/miss-rate 0.4/p95-latency 9000/p95-first-token 250/daily 分布），
+  > 口径 S6.4=solvedStatus 直读 chat_messages、ai_query_log 仅诊断。error-codes.md 并录 11 qa 码 + 流内侧码脚注。

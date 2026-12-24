@@ -134,6 +134,9 @@ class AskFlowTest extends AbstractIntegrationTest {
         long t0 = System.nanoTime();
         var sse = AskClient.askTimed(port, access.get(), "{\"message\":\"streaming evidence question\"}");
         assertThat(sse.hasPing()).as("lines=%s", sse.lines()).isTrue();
+        // §4 A-时延（mock 口径，CI 断言）：客户端首帧（meta 帧，链路不挂死护栏）≤3s；
+        // 服务端首 token 观测列=ai_query_log.firstTokenMs（S7.2 裁决②），真实供应商 P95 见 4.2 报告
+        assertThat(sse.firstFrameMs()).isBetween(0L, 3000L);
         // 流式性：末帧到达 ≈ 3×250ms；若被缓冲聚合，firstFrameMs 会≈totalMs
         long total = sse.lastFrameMs();
         assertThat(sse.firstFrameMs()).as("first frame must arrive well before stream end (total=%d)", total)

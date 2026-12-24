@@ -1,0 +1,12 @@
+[
+  {"first": "Is the museum open tomorrow?", "follow": "And is that museum open on Mondays?"},
+  {"first": "How much is a ticket to the palace?", "follow": "Can I buy that ticket online?"},
+  {"first": "Does the zoo have a night show?", "follow": "How long does that show last?"},
+  {"first": "Where can I exchange currency at the airport?", "follow": "Is that exchange counter open at midnight?"},
+  {"first": "Do I need a visa for a five day trip?", "follow": "How long does that visa take to process?"},
+  {"first": "Is my luggage allowed on the train?", "follow": "What are the size rules on that train?"},
+  {"first": "Can I pay by alipay at the hotel?", "follow": "Does that hotel also take wechat?"},
+  {"first": "What time does the metro stop running?", "follow": "Is that metro line running on holidays?"},
+  {"first": "Should I book a tour of the temple in advance?", "follow": "Is that tour refundable?"},
+  {"first": "What documents do I need at the airport check-in desk?", "follow": "Can I do that check-in online instead?"}
+]

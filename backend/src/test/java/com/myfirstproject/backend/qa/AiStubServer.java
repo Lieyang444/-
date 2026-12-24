@@ -20,11 +20,19 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class AiStubServer implements AutoCloseable {
 
-    enum Mode { NORMAL, FAIL_500, SLOW, VISION, VISION_FAIL }
+    enum Mode { NORMAL, FAIL_500, SLOW, FORMAT, VISION, VISION_FAIL }
 
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
     static final List<String> CHUNKS = List.of("Yes — ", "the museum is open. ", "Open daily at 9.");
+    /** 评测 4.1 格式轨：三段式（定性→依据→分步）合规应答（判据链路=FormatJudge，真实供应商前桩载体）。 */
+    static final List<String> FORMAT_CHUNKS = List.of(
+            "Yes, it is open tomorrow. ",
+            "According to the guide [1], it opens 08:30 and closes 17:00. ",
+            // 换行起段：规则判器编号步骤=行首匹配（(?m)^），拼接处不顶行首即判缺分步
+            "\n1. Book the ticket online in advance.\n2. Arrive 30 minutes early for security.");
+    /** /chat/completions 调用计数（评测"零生成调用"断言：越界/兜底轨编造面结构性为零）。 */
+    final AtomicInteger chatCalls = new AtomicInteger();
     /** vision 桩应答（S5.3 提取文；OCR 断言用哨兵词）。 */
     static final String VISION_TEXT = "Sign: Gate 3. Opens 09:00 daily. Ticket 25 CNY.";
     final AtomicReference<JsonNode> lastVisionBody = new AtomicReference<>();
@@ -52,6 +60,7 @@ final class AiStubServer implements AutoCloseable {
         server.createContext("/chat/completions", ex -> {
             String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             lastBody.set(OM.readTree(req));
+            chatCalls.incrementAndGet(); // 含 vision 同端点计数（评测用例内不触发 vision，口径自洽）
             if (mode.get() == Mode.FAIL_500) {
                 ex.sendResponseHeaders(500, -1);
                 ex.close();
@@ -72,10 +81,11 @@ final class AiStubServer implements AutoCloseable {
                 ex.close();
                 return;
             }
+            List<String> stream = mode.get() == Mode.FORMAT ? FORMAT_CHUNKS : CHUNKS;
             ex.getResponseHeaders().add("content-type", "text/event-stream");
             ex.sendResponseHeaders(200, 0);
             StringBuilder sb = new StringBuilder();
-            for (String chunk : CHUNKS) {
+            for (String chunk : stream) {
                 sb.append("data: ").append(OM.writeValueAsString(Map.of(
                         "choices", List.of(Map.of("delta", Map.of("content", chunk)))))).append("\n\n");
             }

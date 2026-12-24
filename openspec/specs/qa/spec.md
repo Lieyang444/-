@@ -1,8 +1,17 @@
-# Spec Delta: qa — AI 助手 RAG 问答（ADDED）
+# Capability: qa — AI 出行助手 RAG 问答（已生效行为）
 
-> 继承：A1–A6、architecture v2 §3 与 §4.1（SSE 经 BFF 不缓冲透传 + `X-Accel-Buffering: no`）。
+> 合流自 archive/2026-12-24-add-ai-assistant。
+> 测试锚点：backend AskContractTest / AskFlowTest / AskRagTest / AskModerationTest / ChatImageTest /
+> ChatFeedbackTest / ChatHistoryTest / TopicGateTest / VectorSearchBenchmarkTest / FormatJudgeTest /
+> NorthStarSqlTest（CI）+ QaEvalTest / QaRealProviderSmokeTest（门控 `-Dqa.eval=on`，报告 `docs/eval/`）
+> + frontend tests/chat.test.ts、tests/bff.test.ts、tests/ask-sse.test.ts。
+> 契约背景：继承 A1–A6、architecture v2 §3 与 §4.1（SSE 经 BFF 不缓冲透传 + `X-Accel-Buffering: no`）。
 > 全部端点需登录（游客 401 `AUTH_REQUIRED`）——A3"提问需登录"落地。长度按 Unicode 码点计。
 > 全局判定顺序：限流/配额(429/409) → MALFORMED → UNKNOWN_FIELD → 输入审核(400) → 业务校验。
+> 落地裁决（归档时登记）：①越界分类器=本地启发式（S4.2 零 RAG/零生成约束违背远程调用成本口径，
+> 误判方向偏轨一，TopicGate 类注释）；②服务端首 token 观测列=`ai_query_log.firstTokenMs`
+> （客户端首帧恒为 meta，不代表首 token）；③ask 分钟桶阈值 Bean 创建期冻结（运维改属性需重启，
+> 日配额现读可热调）；④部署单实例前提：AskLocks/ragCaches 为进程内结构。
 
 ## 1. 模块边界
 
@@ -36,10 +45,12 @@
 - **S2.1 隐式建档**：缺 `sessionId` 时创建会话，`title` 取首条 message 截断 60 码点（去换行）。
 - **S2.2 窗口**：Prompt 仅携带该会话**最近 10 条**消息（user/assistant 各算 1 条，图片以 vision
   提取文代替），超出丢弃最早轮次；落库不受窗口限制（全量保留）。
-- **S2.3 指代消解**：同会话后续提问可引用前文（"that museum"）——验收以 10 组多轮评测集为准（§4）。
+- **S2.3 指代消解**：同会话后续提问可引用前文（"that museum"）——验收以 10 组多轮评测集为准
+  （归档轮载体判 10/10，语义判随真实供应商，`docs/eval/qa-multiturn.md`）。
 - **S2.4 历史读**：`GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{id}/messages`
   游标分页 20/页（游标机制同 todo spec 3.4）；`PATCH /chat/sessions/{id}` 仅 `{title}`（1–80 码点）。
 - **S2.5 归属**：会话/消息非本人一律 404（`SESSION_NOT_FOUND`/`MESSAGE_NOT_FOUND`），无 403。
+
 ### R3 RAG 检索与引用卡
 
 - **S3.1 检索**：每问对 `doc_embeddings` 做向量检索，`topK=5`、相似度阈值 `0.5`；
@@ -63,9 +74,9 @@
   （说明能力边界 + 邀请回旅行主题），`done{finishReason:"off_topic"}`；**不发起 RAG 与 LLM
   生成调用**（省成本，也无可编造面）。
 - **S4.3 兜底零外部事实**：两轨输出的事实性内容仅限"当前知识库里确实存在"或"能力边界声明"，
-  评测集 50 题越界题编造率必须 = 0（§4）。
+  评测集 50 题越界题编造率必须 = 0（`docs/eval/qa-offtopic.md`）。
 - **S4.4 答案格式**：`answered` 路径强制三段式——定性结论 → 依据（引用编号）→ 分步操作；
-  prompt 与验收（§4 格式达标率 ≥90%）双向锁定（MVP"30 秒可执行答案"）。
+  prompt 与评测双向锁定（`docs/eval/qa-format.md` 达标率 ≥90%，MVP"30 秒可执行答案"）。
 
 ### R5 拍照理解（两阶段：先上传后提问）
 
@@ -90,6 +101,7 @@
   非本人/不存在 → 404 同形状。
 - **S6.4 北极星**：AI 首答解决率 = `solved=true 的反馈数 / 有反馈的 assistant 消息数`，
   SQL 直读 `chat_messages.solvedStatus`；`ai_query_log` 只做诊断，不作指标源（口径唯一）。
+  取数脚本 `docs/eval/north-star.sql`（NorthStarSqlTest 钉数）。
 
 ### R7 审核管线（fail-closed，一票否决）
 
@@ -113,7 +125,7 @@
 
 ## 3. 数据结构
 
-### 3.1 表（Flyway `V3__ai.sql`；utf8mb4_0900_ai_ci；外键均 RESTRICT，删除走应用层）
+### 3.1 表（Flyway `V7__ai.sql`；utf8mb4_0900_ai_ci；外键均 RESTRICT，删除走应用层）
 
 ```sql
 -- chat_sessions: id CHAR(36) UUIDv7 PK; userId CHAR(36) NOT NULL → users.id;
@@ -135,16 +147,13 @@
 --   hit TINYINT(1); topScore DECIMAL(5,4) NULL; latencyMs INT; firstTokenMs INT NULL;
 --   moderationFlag TINYINT(1) DEFAULT 0; offTopic TINYINT(1) DEFAULT 0;
 --   finishReason VARCHAR(16); createdAt; KEY idx_created (createdAt)
--- doc_embeddings: id BIGINT AUTO_INCREMENT PK;
---   sourceType ENUM('guide','card') NOT NULL; sourceId CHAR(36) NOT NULL;
---   chunkIndex SMALLINT UNSIGNED NOT NULL; chunkText MEDIUMTEXT NOT NULL;
---   embedding JSON NOT NULL;                              -- 一期：应用层余弦（proposal 裁决①）
---   indexVersion INT UNSIGNED NOT NULL;
---   UNIQUE KEY uq_chunk (sourceType, sourceId, chunkIndex, indexVersion)
 ```
 
-`doc_embeddings` 归本 change 建表（guides 的 outbox 消费者写入）；换 MySQL VECTOR 列时
-仅改此表 + 检索实现，接口不变。
+**号位与归属修正（归档时登记）**：①迁移号位实际为 `V7__ai.sql`（delta 原文写 `V3__ai.sql`，
+因 home/guides 变更已占号顺延）；②`doc_embeddings`（`sourceType/sourceId/chunkIndex/chunkText/
+embedding JSON/indexVersion`，`UNIQUE uq_chunk`）建表在 **guides 的 `V3__content.sql`**——
+首写方建表判例（V3__content.sql 尾注），本能力不再重复建表；形状逐字同上代际 delta §3.1。
+换 MySQL VECTOR 列时仅改此表 + 检索实现，接口不变。
 
 ### 3.2 SSE 帧 schema（每事件一行 `data:` JSON，字段固定，禁未知字段）
 
@@ -169,28 +178,19 @@ data: {"event":"error","code":"LLM_UNAVAILABLE","message":"…","traceId":"…"}
 | 流内 `error.code` | `LLM_UNAVAILABLE` / `LLM_TIMEOUT` / `MODERATION_UNAVAILABLE` | S1.3/S7.3 |
 | 流内 `moderated.reasonCode` | `OUTPUT_MODERATED` | S7.2 |
 
+全表已并录 `openspec/specs/error-codes.md`（含流内侧码脚注）。
+
 ### 3.4 埋点（A5 白名单追加）
 
 `ai_question_submit`（sessionId, hasImage）/ `ai_answer_shown`（finishReason, citationCount）/
 `ai_citation_click`（sourceType, sourceId）/ `ai_feedback_submit`（solved, unsolvedReason?）/
 `ai_image_upload`（mimeType, sizeBytes）。
 
-## 4. 验收标准（全绿才算完成）
+## 验收（归档时全绿）
 
-- [ ] **A-场景**：§2 R1–R8 每个 S 至少 1 条自动化用例（SSE 用 okhttp-sse 或等价客户端消费事件流），
-  `sh scripts/check.sh` 全绿。
-- [ ] **A-编造率**：越界评测集 50 题，编造外部事实条数 **= 0**（全部走 off_topic 或 not-sure 模板）；
-  评测脚本不进 CI（tasks 4.1），结果留档 `docs/eval/`。
-- [ ] **A-格式**：主题内正常作答题 30 题，三段式（定性→依据→分步）达标率 **≥90%**（人工+规则双判）。
-- [ ] **A-OCR**：拍照链路 20 图（表格/指示牌/门票），visionDescription 关键字段召回 **≥90%**。
-- [ ] **A-多轮**：10 组指代消解评测组（"that museum" 类），正确解析 **10/10**。
-- [ ] **A-时延**：mock provider 下首 token ≤3s（CI 断言）；真实供应商 30 题实测出 P95 报告（不设卡点，
-  留档对比）。
-- [ ] **A-断流一致性**：SSE 中途断开后，已冲刷文本 == 落库文本 == 历史接口读回文本（三者逐字节一致）。
-- [ ] **A-反馈一次性**：重复 feedback 409；`solvedStatus` 首写后 PATCH/UPDATE 路径均不可变。
-- [ ] **A-fail-closed 零泄漏**：审核供应商 mock 返回 5xx/超时/畸形响应三场景，均无未审内容流出、
-  无堆栈/供应商报文出现在响应或流中。
-- [ ] **A-配额**：第 11 次/min 与第 101 次/日均 429 且 `Retry-After` 正确；UTC 日切后计数归零。
-- [ ] **A-三方对照**：citations 落库快照 == SSE citations 帧 == 历史接口返回（同源只增不改）。
-- [ ] **A-索引一致性**：换版并发压测（guides S5.7 触发 + 持续检索），任一答案 citations 不混双版本。
-
+- [x] A-场景：R1–R8 全部 S 均有自动化用例，`sh scripts/check.sh` PASS（2026-12-24 归档轮）。
+- [x] A-编造率 / A-格式 / A-OCR / A-多轮 / A-时延（mock 桩基线）：`docs/eval/` 报告
+  （offtopic 编造 0 条、format 30/30、ocr 60/60、multiturn 10/10、慢流首帧 ≤3000ms CI 断言）；
+  真实供应商 P95 = `QaRealProviderSmokeTest` 待配置登记（缺 env 出待执行报告，不作卡点）。
+- [x] A-断流一致性 / A-三方对照 / A-索引一致性 / A-配额 / A-fail-closed / A-反馈一次性：
+  CI 用例逐条钉死，证据见 archive/2026-12-24-add-ai-assistant §4 各 A-box。

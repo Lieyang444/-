@@ -26,5 +26,22 @@
 | `PUBLISH_GATE_FAILED` | 400 | 后端发布闸门 | 缺 bodyMd/外链<1 或非 https/核验日期未来（S5.5+fieldErrors） | add-attraction-guides |
 | `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸 | admin JSON body >64KB（依赖 Content-Length，chunked 缺口登记 MVP 接受）；recommend-slots PATCH 取 8KB UTF-8 字节闸（S7.2） | add-attraction-guides / add-home-feed |
 | `POST_NOT_FOUND` | 404 | 后端公开读 | 帖子不存在/offline/非法 id 三态响应字节一致（S5.2 防探测） | add-home-feed |
+| `MODERATION_REJECTED` | 400 | 后端 ask 输入审；上传提取文送审 | 审核一票否决零生成（R7；上传路径文案归旅行口径） | add-ai-assistant |
+| `INVALID_IMAGE` | 400 | 后端上传 | 文件缺失/空、magic 非 PNG/JPEG 或流不可解码（服务端只认 magic，声明 mime 无效，R5.1） | add-ai-assistant |
+| `SESSION_NOT_FOUND` | 404 | 后端 ask 会话归属；sessions/messages 读 | 非本人/不存在同形防探测（S1.5） | add-ai-assistant |
+| `MESSAGE_NOT_FOUND` | 404 | 后端 feedback | 非 assistant/非本人/不存在三路径同形（S6.3；DB CHECK `ck_cm_feedback_only_assistant` 的 API 面） | add-ai-assistant |
+| `IMAGE_NOT_FOUND` | 404 | 后端 ask 挂图校验 | 非本人或 `expiresAt` 过期同形（S5.2，TTL 30d） | add-ai-assistant |
+| `ASK_IN_PROGRESS` | 409 | 后端 AskLocks | 同会话并发提问，不排队不打断（R1.4） | add-ai-assistant |
+| `FEEDBACK_LOCKED` | 409 | 后端 feedback | 重复提交（S6.2 一次性；`UPDATE…WHERE solvedStatus IS NULL` 0 行守卫） | add-ai-assistant |
+| `IMAGE_TOO_LARGE` | 413 | 后端上传体积闸；全局 multipart 兜底 | 图片 >10MB（R5.1；与 admin 64KB `PAYLOAD_TOO_LARGE` 分码分口径） | add-ai-assistant |
+| `ASK_RATE_LIMITED` | 429 | 后端 ask 桶（10/min/用户） | 超限附 `Retry-After`（R8.1；阈值 Bean 创建期冻结，见 change 登记） | add-ai-assistant |
+| `ASK_QUOTA_EXCEEDED` | 429 | 后端日配额（100/day，UTC 日切） | 超限附 `Retry-After`=距日切秒数（R8.2；判于分钟限流之后） | add-ai-assistant |
+| `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注） | add-ai-assistant |
 
+> **SSE 流内侧码（add-ai-assistant，非 HTTP 封套）**：`/api/v1/ask` 响应恒 200 SSE，流内以
+> `error{code}`/`moderated{reasonCode}` 帧表达——`LLM_UNAVAILABLE`（供应商不可达/未配置）、
+> `LLM_TIMEOUT`（超预算截断前先发 `truncated` 归因）、`MODERATION_UNAVAILABLE`（审核 fail-closed，
+> R7.3）；`done.finishReason` 集合=`answered|fallback|off_topic|moderated|truncated`；
+> `moderated.reasonCode`=`OUTPUT_MODERATED`。帧解析=`frontend/src/lib/ask.ts`，码→文案=`frontend/src/lib/copy/{en,zh}.ts` 的 `auth.err.*` 键。
+>
 > `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在）、`INVALID_GEO`（lat/lng 越界）——均在 400 `VALIDATION_FAILED` 内；`TARGET_NOT_FOUND`/`TARGET_NOT_PUBLISHED`（recommend-slots PATCH 目标校验，field=`items[i].targetId`，add-home-feed S2.3）。

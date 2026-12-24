@@ -22,7 +22,8 @@ public class TopicGate {
             "prove that", "calculus", "stock price", "crypto", "bitcoin", "president", "election",
             "senator", "parliament", "geopolitical", "lawsuit", "写代码", "编程", "程序", "算法",
             "论文", "作文", "小说", "诗歌", "股票", "基金", "彩票", "赌博", "电路", "离婚协议",
-            "起诉状", "选总统", "选举");
+            "起诉状", "选总统", "选举", "比特币", "加密货币"); // 20-8 评测 Q22"比特币"中文漏轨（en 侧早有
+    // bitcoin/crypto，zh 对齐补齐；"加密货币"不含任何旅行信号子串，无轨一误伤面）
 
     /** 旅行信号：出现即不判越界（宁走轨一，见类注释裁决）。 */
     private static final List<String> TRAVEL_SIGNALS = List.of(
