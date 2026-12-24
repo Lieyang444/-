@@ -33,3 +33,7 @@ app:
   # 列表游标 HMAC（guides S1.5 条件绑定+15min 过期）与 PV 匿名 hash 盐（S4.2）——生产必须 env 注入
   cursor-secret: ${CURSOR_SECRET:dev-only-insecure-cursor-secret}
   pv-salt: ${PV_SALT:dev-only-insecure-pv-salt}
+  # operator 白名单（guides S5.1）：逗号分隔的 JWT sub（用户 id）。Gate 每请求现读 Environment，
+  # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
+  admin:
+    user-ids: ${ADMIN_USER_IDS:}

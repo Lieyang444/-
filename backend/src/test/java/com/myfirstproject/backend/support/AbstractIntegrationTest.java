@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -39,6 +41,9 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired
     protected List<SlidingWindowRateLimiter> rateLimiters;
+
+    @Autowired
+    protected ConfigurableEnvironment environment;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -69,6 +74,19 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM doc_embeddings");
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
+        setAdminUserIds("");   // operator 白名单每用例归零（guides S5.1），需要者显式注入
+    }
+
+    /**
+     * guides S5.1：operator 白名单开关。AdminGate 每请求现读 Environment，
+     * 这里以同名 MapPropertySource 置顶覆盖（Spring 7 无 MutablePropertySource，先删后加），无需重启上下文。
+     */
+    protected void setAdminUserIds(String csv) {
+        var sources = environment.getPropertySources();
+        if (sources.contains("adminTestIds")) {
+            sources.remove("adminTestIds");
+        }
+        sources.addFirst(new MapPropertySource("adminTestIds", Map.of("app.admin.user-ids", csv)));
     }
 
     /** 响应：状态 + 体 + 头（Retry-After 等契约头必须可断言）。头名一律小写查询。 */

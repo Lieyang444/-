@@ -5,17 +5,17 @@
 ## 1. 后端 — 数据与公开读
 
 - [x] 1.1 迁移：`cities/tags/attractions/attraction_guides/scene_cards/attraction_tags/guide_revision_log/page_view_stats`（Flyway V2__content.sql） — 验证 2026-12-24：SchemaMigrationTest 5/5 绿（空库重放；attractions.slug UNIQUE、guide 1:1 uk、uk_target_day、FK→cities 均断言）。命名登记：V2 已被 trip_profiles 占用→顺延 **V3__content.sql**；同文件完成 **cityCode FK 闭环**（trip_profiles 加 fk_tp_city+脏值洗除，account V2 注释预告的切换点兑现；TripProfileService 白名单常量退役改查库，7/7 仍绿）。裁决登记：`doc_embeddings` ai-assistant spec 说"归本 change 建"，但本变更消费者是首写方——按 page_view_stats 首写建表判例提前到 V3（形状逐字取 ai-assistant spec §3.1，embedding JSON）；test profile 关 validate-on-migrate（每 JVM clean→migrate 即重建，dev/prod 校验不受影响）
-- [ ] 1.2 接口测试全套（S1–S8 全场景，含防探测字节一致、分页游标复用） — 验证：红→实现→绿
-- [ ] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证 2026-12-24：S1.1–S1.6、S2.1–S2.5 绿（GuidesQueryTest 9/9，含游标翻页/条件绑定/防探测字节一致/stale 90 整边界）；游标过期分支在 GuideCursorTest 单测 4/4。踩坑登记：keyset 参数勿用 setTimestamp（JVM 默认时区↔connectionTimeZone 换算与 LocalDateTime 写路径不对称，第二页清空即此症），绑 LocalDateTime 原样墙钟
+- [ ] 1.2 接口测试全套（S1–S8 全场景，含防探测字节一致、分页游标复用） — 验证：红→实现→绿。进度登记 2026-12-24：S1–S6 全绿（GuidesQuery 9 + GuideCursor 4 + GuidesPv 3 + AdminGuides 12，含 R6 三矩阵全绿）；S7 消费者用例随 2.3、限流 429 断言随 2.4 落地后本项收口。全量回归 88/88（15 类，surefire XML 逐类核对）
+- [x] 1.3 实现：详情 GET（四区块+stale 判定+异步 PV 去重写）与列表 GET（city/tag/游标 20/页） — 验证 2026-12-24：S1.1–S1.6、S2.1–S2.5 绿（GuidesQueryTest 9/9，含游标翻页/条件绑定/防探测字节一致/stale 90 整边界）；游标过期分支在 GuideCursorTest 单测 4/4。踩坑登记：keyset 参数勿用 setTimestamp（JVM 默认时区↔connectionTimeZone 换算与 LocalDateTime 写路径不对称，第二页清空即此症），绑 LocalDateTime 原样墙钟
 - [x] 1.4 实现：场景卡 GET + 卡片 stale — 验证 2026-12-24：s3_1 绿（200 全字段、draft/不存在 404 CARD_NOT_FOUND 字节一致）
 - [x] 1.5 PV 去重：visitorHash（登录=userId；匿名=SHA256(ip+day+salt)） — 验证 2026-12-24：GuidesPvTest 3/3（匿名刷 10 次 pv=1、登录/匿名双 visitor 各 +1、跨 UTC 日独立行、visitorHash 64hex 无原始 IP）。结构登记：spec 未列但推导必需——`page_view_visitors` (target,date,visitor) 存在性键落 V3（uk_target_day 只能管"每 target 每天一行"，管不了"每 visitor 只 +1"）
 
 ## 2. 后端 — 运营写与索引
 
-- [ ] 2.1 operator 门：`ADMIN_USER_IDS` 白名单拦截器 + 403 FORBIDDEN 用例 — 验证：非白名单全部 admin 端点 403
-- [ ] 2.2 admin CRUD + 状态机 + 发布闸门 + slug 唯一 + 校验矩阵（S6 全表） — 验证：逐条绿；发布快照写 revision_log
+- [x] 2.1 operator 门：`ADMIN_USER_IDS` 白名单拦截器 + 403 FORBIDDEN 用例 — 验证 2026-12-24：s5_1 绿（7 条 admin 路径 × 无 token→401 AUTH_REQUIRED、合法 JWT 空白名单→403 FORBIDDEN、CSV 多运营白名单→200）。实现：AdminGateInterceptor 每请求读 Environment（白名单轮换免重启）；结构登记：拦截器只对已映射路由生效，故 s5_1 断言的全部路径均有真实 handler
+- [x] 2.2 admin CRUD + 状态机 + 发布闸门 + slug 唯一 + 校验矩阵（S6 全表） — 验证 2026-12-24：AdminGuidesTest 12/12 绿（s5_2–s5_8 + R6 三矩阵；9 组合状态机含非法迁移零写入断言、发布快照 s5_6 bodyMd/publishedBy/publishedAt、热修 outbox version 1→2）。裁决登记：① 409 GUIDE_STATE_CONFLICT 三资源共用；② sourceLinks ≥1 仅发布闸门判，写侧允许空数组存草稿；③ lastVerifiedAt 缺省=当天入库（列 NOT NULL，兑现 MVP F5 自动置当日）；④ "strip 控制字符"豁免 `\n`/`\t`（否则"Markdown 原样存储"不可满足），`\r` 剥除归一 LF
 - [ ] 2.3 outbox + 索引消费者：切块/嵌入/按文档原子换版、下线删向量、失败退避重试 5 次→死信 — 验证：发布→可检索 ≤60s；embedding 宕机用例（攻略仍可读、重试计数正确）
-- [ ] 2.4 限流/体积：admin 写 30/min、JSON ≤64KB → 413 — 验证：断言 429/413
+- [ ] 2.4 限流/体积：admin 写 30/min、JSON ≤64KB → 413 — 验证：断言 429/413。进度登记：413 已由 r6_taxonomyAndPayloadCap 断言（70KB→413 PAYLOAD_TOO_LARGE）；admin 31 次写→429+Retry-After 用例随本项落地。灰带登记：adminWriteLimiter 与 JwtAuthFilter authWriteLimiter 同为 30/min，第 31 次写 429 信封两者不可分辨；413 依赖 Content-Length（chunked 可绕，MVP 接受）
 
 ## 3. 前端（Next）
 
