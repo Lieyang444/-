@@ -4,9 +4,25 @@ server:
 spring:
   application:
     name: my-first-project-backend
+  datasource:
+    # 本地 MySQL 8.4（harness/env.md 登记）；createDatabaseIfNotExist 让空机首启可跑通。
+    # 时间为 UTC 口径（DATETIME(3) 存 UTC，API 序列化补 Z 后缀，架构 §3.1 ISO8601 毫秒）。
+    url: ${DB_URL:jdbc:mysql://localhost:3306/myfirstproject?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:123456}
+  flyway:
+    enabled: true
 
 app:
   # CORS 默认关闭（architecture.md §4.1 全零 CORS）：仅本地直连 :8090 自测时设 CORS_ALLOWED_ORIGIN 按需开；生产永不设置
   cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:}
   # 写接口 x-bff-client 校验开关（revise-stack 3.6）：dev 默认关；开启后非安全方法必须带 x-bff-client: 1（BFF 转发时自带）
   require-bff-client: ${REQUIRE_BFF_CLIENT:false}
+  # JWT HS256（account spec §3.2）：生产必须经环境变量注入；默认值仅限本地开发
+  jwt-secret: ${JWT_SECRET:dev-only-insecure-secret-do-not-use-in-prod}
+  # 登录爆破限流参数（account spec R1/R2/R7；单测/压测经属性覆盖）
+  rate-limit:
+    register-per-hour: 10        # S1.6 每 IP 注册次数/小时
+    login-fail-per-15min: 5      # S2.4 每 email 失败次数/15min
+    auth-write-per-min: 30       # R7 已认证写/用户/分
+    read-per-min: 120            # R7 读/用户/分

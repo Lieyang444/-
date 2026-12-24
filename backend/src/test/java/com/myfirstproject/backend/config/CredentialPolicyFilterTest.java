@@ -1,13 +1,7 @@
 package com.myfirstproject.backend.config;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-
+import com.myfirstproject.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,25 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * revise-stack-nextjs tasks 3.6 验证（写门开关默认关）：
  * 凭据策略走真实 HTTP（RANDOM_PORT 完整 servlet 链，含 FilterRegistrationBean 注册顺序）。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CredentialPolicyFilterTest {
-
-    @LocalServerPort
-    int port;
-
-    private final HttpClient client = HttpClient.newHttpClient();
-
-    record Resp(int status, String body) {}
-
-    Resp send(String method, String path, String... headers) throws Exception {
-        HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create("http://localhost:" + port + path));
-        for (int i = 0; i + 1 < headers.length; i += 2) {
-            builder.header(headers[i], headers[i + 1]);
-        }
-        builder.method(method, HttpRequest.BodyPublishers.noBody());
-        HttpResponse<String> res = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new Resp(res.statusCode(), res.body());
-    }
+class CredentialPolicyFilterTest extends AbstractIntegrationTest {
 
     @Test
     void s6_1_healthWithoutCookieIs200() throws Exception {

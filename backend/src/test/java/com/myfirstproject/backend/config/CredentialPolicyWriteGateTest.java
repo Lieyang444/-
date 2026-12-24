@@ -1,38 +1,14 @@
 package com.myfirstproject.backend.config;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-
+import com.myfirstproject.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 写门开关开启（REQUIRE_BFF_CLIENT=true，生产口径）：非安全方法必须带 x-bff-client: 1。 */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = "app.require-bff-client=true")
-class CredentialPolicyWriteGateTest {
-
-    @LocalServerPort
-    int port;
-
-    private final HttpClient client = HttpClient.newHttpClient();
-
-    record Resp(int status, String body) {}
-
-    Resp send(String method, String path, String... headers) throws Exception {
-        HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create("http://localhost:" + port + path));
-        for (int i = 0; i + 1 < headers.length; i += 2) {
-            builder.header(headers[i], headers[i + 1]);
-        }
-        builder.method(method, HttpRequest.BodyPublishers.noBody());
-        HttpResponse<String> res = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new Resp(res.statusCode(), res.body());
-    }
+class CredentialPolicyWriteGateTest extends AbstractIntegrationTest {
 
     @Test
     void s6_6_writeWithoutBffClientHeaderIs403() throws Exception {
