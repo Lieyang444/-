@@ -14,7 +14,7 @@
 
 - [x] 2.1 operator 门：`ADMIN_USER_IDS` 白名单拦截器 + 403 FORBIDDEN 用例 — 验证 2026-12-24：s5_1 绿（7 条 admin 路径 × 无 token→401 AUTH_REQUIRED、合法 JWT 空白名单→403 FORBIDDEN、CSV 多运营白名单→200）。实现：AdminGateInterceptor 每请求读 Environment（白名单轮换免重启）；结构登记：拦截器只对已映射路由生效，故 s5_1 断言的全部路径均有真实 handler
 - [x] 2.2 admin CRUD + 状态机 + 发布闸门 + slug 唯一 + 校验矩阵（S6 全表） — 验证 2026-12-24：AdminGuidesTest 12/12 绿（s5_2–s5_8 + R6 三矩阵；9 组合状态机含非法迁移零写入断言、发布快照 s5_6 bodyMd/publishedBy/publishedAt、热修 outbox version 1→2）。裁决登记：① 409 GUIDE_STATE_CONFLICT 三资源共用；② sourceLinks ≥1 仅发布闸门判，写侧允许空数组存草稿；③ lastVerifiedAt 缺省=当天入库（列 NOT NULL，兑现 MVP F5 自动置当日）；④ "strip 控制字符"豁免 `\n`/`\t`（否则"Markdown 原样存储"不可满足），`\r` 剥除归一 LF
-- [ ] 2.3 outbox + 索引消费者：切块/嵌入/按文档原子换版、下线删向量、失败退避重试 5 次→死信 — 验证：发布→可检索 ≤60s；embedding 宕机用例（攻略仍可读、重试计数正确）
+- [x] 2.3 outbox + 索引消费者：切块/嵌入/按文档原子换版、下线删向量、失败退避重试 5 次→死信 — 验证 2026-12-24：IndexPipelineTest 5/5（S7.1 发布入队→块数一致批量嵌入→DONE+向量；热修换版后**只见单一 indexVersion**；S7.2 下线删向量不误伤他文档；S7.3 桩 5xx 连败 5 次 PENDING/attempts 递增→第 6 次 FAILED 死信，**全程公开读 200 无恙**；S7.4 未配置 drainBatch=0 行不动不计数，补配一 tick 排空且终态=最新版）+ RealtimeTest 真调度 ≤60s 达标（实测秒级）+ ChunkerTest 5/5（800cp 目标/100 重叠/标题边界/emoji 码点无劈叉）。嵌入端=测试内嵌 HttpServer 桩（真 HTTP，零 mock 框架）。裁决登记：① 退避等待以 attempts 档对照 updatedAt 推导（spec 表无 nextAttemptAt 列，免迁移）；② "重试 5 次"=初始 1+退避重试 5，attempts>5→FAILED；③ 重叠只作用于超长节内部滑窗，标题对齐边界不叠；④ AI_EMBED_BASE_URL/API_KEY 为"能调通"推导必需登记项；⑤ 死信告警日志含 MDC traceId（A6），测试断言状态/lastError，日志形状以代码走查留证
 - [ ] 2.4 限流/体积：admin 写 30/min、JSON ≤64KB → 413 — 验证：断言 429/413。进度登记：413 已由 r6_taxonomyAndPayloadCap 断言（70KB→413 PAYLOAD_TOO_LARGE）；admin 31 次写→429+Retry-After 用例随本项落地。灰带登记：adminWriteLimiter 与 JwtAuthFilter authWriteLimiter 同为 30/min，第 31 次写 429 信封两者不可分辨；413 依赖 Content-Length（chunked 可绕，MVP 接受）
 
 ## 3. 前端（Next）

@@ -37,3 +37,15 @@ app:
   # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
   admin:
     user-ids: ${ADMIN_USER_IDS:}
+  # RAG 索引管道（guides R7）：消费者轮询间隔；退避五档=第 1~5 次嵌入失败后的等待（S7.3，
+  # 1m/5m/15m/1h/6h），初始 1 次 + 重试 5 次后进死信 FAILED。S7.5 口径 ≤60s ← 5s 轮询裕量充足。
+  index:
+    poll-ms: ${INDEX_POLL_MS:5000}
+    initial-delay-ms: ${INDEX_INITIAL_DELAY_MS:10000}
+    retry-backoff-seconds: 60,300,900,3600,21600
+  # 嵌入端点（guides S7.4 判据=model+base-url 齐备）：任一为空即"未配置"，
+  # outbox 积压不报错；运行中补配自动排空（消费者每调用现读，免重启）。
+  embed:
+    model: ${AI_EMBED_MODEL:}
+    base-url: ${AI_EMBED_BASE_URL:}
+    api-key: ${AI_EMBED_API_KEY:}
