@@ -128,13 +128,18 @@
 - **WHEN** 出现未捕获异常
 - **THEN** 500 `INTERNAL` + `traceId`，响应与日志均无禁用凭据字段/值
 
-## 3. 与已生效实现核对及待讨论问题
+## 3. 与已生效实现核对及设计裁决
 
 **已生效、无需重做**：A1–A4 全部已由 `openspec/specs/auth/spec.md` R1–R9 覆盖并落地（后端 `AuthController`/`AuthService`/`AuthStatusGate`/`JwtAuthFilter`/`GlobalExceptionHandler` + BFF `bff.ts` + `AuthModal`），后端接口测试与前端 vitest 全绿。
 
-**待讨论（本草案的开放问题，不预设结论）**：
-1. **邮箱验证触发入口**：`email_unverified` 状态与 403 已落地，但注册仍默认 `active`；是否新增验证邮件/验证码签发与核验端点，以及注册后是否改为 `email_unverified`？若引入 `verification_code`，需同时落 R8 禁止回显约束。
-2. **注册暴露 email 存在性**：当前 register 返回 409 `EMAIL_TAKEN`（产品已接受）；若未来要防枚举，需评估与登录同形策略的一致性。
-3. **账户状态是否对端上可见**：当前 `status` 仅服务端内部使用，不进 `user` 响应；前端是否需要展示"已锁定/待验证"的差异化引导？
-4. **文档同步（已闭合）**：`docs/architecture.md` §3.2/§3.4 已同步登记 `423 ACCOUNT_LOCKED`、`403 EMAIL_UNVERIFIED`、`deleted` 复用既有 401 同形，以及 403/423 不触发 BFF 静默刷新重放。
-5. **字段扩展**：`AuthModal` 目前只有 email/password；若后续需要昵称、邀请码、图形验证码，须走 body 白名单扩展（400 `UNKNOWN_FIELD` 会拒绝未登记字段）并同步 en/zh 词典与 BFF 透传。
+**设计裁决（2026-12-24 全部闭合；维持现行契约，不新增端点/字段）**：
+
+| # | 议题 | 裁决 | 理由 |
+|---|---|---|---|
+| 1 | 邮箱验证触发入口 | **不做**（保留 `email_unverified` 预留态，注册仍默认 `active`） | 验证邮件依赖外部 SMTP/SaaS，违背 `project.md`「离线/弱网友好：不引入必须由外部 SaaS 才能跑通的核心链路」与 `specs/auth`「明确不做邮箱验证（本期）」；状态列与 403 裁决已具备，待有可靠发信通道时另立 change |
+| 2 | 注册暴露 email 存在性 | **维持 409 `EMAIL_TAKEN`** | 行业惯例且产品已接受（R1 S1.2 灰带登记）；登录侧已严格执行凭据同形与 dummy Argon2 抹平时间差（S2.2），防探测重点在登录侧，改注册语义会破坏既有前端与契约测试 |
+| 3 | 账户状态对端上可见性 | **不暴露 `status` 字段** | 保持最小账户信息暴露面与 S1.1/S2.1/S5.1 响应形状；403 `EMAIL_UNVERIFIED` / 423 `ACCOUNT_LOCKED` 已能经 `errCopyKey` 给出明确本地化引导，无需把内部枚举外泄 |
+| 4 | 架构文档同步 | **已闭合** | `docs/architecture.md` §3.2/§3.4 已同步登记 `423 ACCOUNT_LOCKED`、`403 EMAIL_UNVERIFIED`、`deleted` 复用既有 401 同形，以及 403/423 不触发 BFF 静默刷新重放 |
+| 5 | 字段扩展（昵称/邀请码/验证码等） | **不做**（继续严格 `{email,password}` 白名单） | 现有 `AuthModal` 只有 email/password，白名单拒绝未知字段（400 `UNKNOWN_FIELD`）是越权注入防线；任何新字段须经独立 change 同步后端白名单、DB 列、BFF、en/zh 词典与测试 |
+
+> 后续若推翻任一裁决（例如引入邮箱验证或扩展注册字段），须按 `openspec/AGENTS.md` 立新 change（proposal → spec delta → tasks → review → apply → archive），不得直接改本稿或 `specs/auth/spec.md` 的事实源。
