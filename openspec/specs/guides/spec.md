@@ -1,0 +1,97 @@
+# Capability: guides — 景点攻略 + 场景卡 + RAG 索引（已生效行为）
+
+> 合流自 archive/2026-12-24-add-attraction-guides。
+> 测试锚点：backend GuidesQueryTest / GuideCursorTest / GuidesPvTest / AdminGuidesTest / IndexPipelineTest / IndexRealtimeTest / ChunkerTest / R8ContentRateLimitTest / SchemaMigrationTest + frontend tests/guides-bff.test.ts、tests/markdown.test.ts、tests/copy.test.ts。
+> 契约背景：docs/architecture.md v2 §3（封套/驼峰/ISO8601 毫秒/未知字段拒绝）与 §4.2（公开 GET permitAll，RSC 匿名直连）。正文 Markdown **原样存储、前端渲染时转义**（与 todo 备注同约）；输入仅 strip 控制字符（豁免 `\n`/`\t`，`\r` 剥除归一 LF）；长度上限一律按 Unicode 码点计。
+
+## 模块边界
+
+**覆盖：** ①攻略列表（city+tag 筛选） ②攻略详情四区块 ③场景卡详情 ④stale 判定
+⑤admin CRUD（cities/tags/attractions/guides/scene_cards） ⑥状态机+发布闸门+修订日志
+⑦RAG 索引管道（outbox→切块→嵌入→原子换版） ⑧PV 异步记录（visitor 日去重）。
+**明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、POI 爬虫、
+卡片多语言、过期自动下架、富文本编辑器。
+**依赖现状：** operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布（S7.4）。**被依赖：** add-ai-assistant（语料）、add-home-feed（榜单/推荐读 `page_view_stats`）。
+
+## Requirements
+
+> 判定顺序全局固定：限流 429 → MALFORMED_REQUEST → UNKNOWN_FIELD → 404 存在性 → 业务校验。
+
+### Requirement: R1 攻略列表 `GET /api/v1/attractions?city=&tag=&cursor=`
+
+- **S1.1 正常**：200 `{items:[{slug,nameEn,cityCode,coverUrl,ticketPriceNote,publishedAt,stale}],nextCursor}`，≤20/页，仅 `status=published`，按 `publishedAt DESC, id DESC` 稳定排序。
+- **S1.2 无筛选**：city/tag 均缺省 → 全站 published 最新列表（首页"更多攻略"用）。
+- **S1.3 空结果**：合法 city 无匹配 → 200 `{items:[],nextCursor:null}`（前端渲染"去问 AI"空态）；**不报 404**。
+- **S1.4 未知筛选值**：`city=XX-YY` 或 tag slug 不存在 → 400 `VALIDATION_FAILED` + `fieldErrors.code ∈ {CITY_UNKNOWN, TAG_UNKNOWN}`（输入错误与合法空结果分流——裁决记录）。
+- **S1.5 游标**：cursor 篡改/跨筛选条件复用/过期（15min）→ 400 `INVALID_CURSOR`（游标机制同 todo spec 3.4：HMAC+条件绑定）。
+- **S1.6 draft/offline 不可见**：任何筛选都不返回非 published 项。
+- **S1.7 公开标签字典**：`GET /api/v1/tags` 匿名 200 `{items:[{id,name,slug}]}`；静态查询未挂公开读限流桶（登记为接受项）。
+
+### Requirement: R2 攻略详情 `GET /api/v1/attractions/{slug}`
+
+- **S2.1 正常**：200 四区块聚合：`{attraction:{nameEn,nameZh,cityCode,addressEn,lat,lng,openHours,ticketPriceNote,coverUrl}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt}`。
+- **S2.2 防探测字节一致**：slug 不存在 与 存在但 draft/offline → 404 `ATTRACTION_NOT_FOUND` **字节一致**（运营私有态对外零泄露）。
+- **S2.3 PV 异步**：200 响应后异步 upsert `page_view_stats(targetType=attraction)`；PV 写失败只记日志，**不影响响应**；响应中不含 pv 字段（防刷榜窥探）。
+- **S2.4 stale 服务端判定**：`stale = (today − lastVerifiedAt) > 90 天`（90 整不算）；UI 文案由前端按 A1 取词典，服务端只给布尔。
+- **S2.5 slug 非法**：不匹配 `^[a-z0-9]+(-[a-z0-9]+)*$` → 404（与不存在同形状，不报 400 泄露规则）。
+- **S2.6 JSON 数组列 NULL 归一**：`docsRequired`/`checklist` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），公开读归一为 `[]`（前端 `.length` 直读，"字符串数组"契约）。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours 维持 null 原样（前端可选链兜底）。admin 视图不归一（null=未配置的编辑语义，前端 `?? []`）。
+
+### Requirement: R3 场景卡 `GET /api/v1/scene-cards/{slug}`
+
+- **S3.1 正常**：200 `{slug,title,scenarioTag,bodyMd,sourceLinks,lastVerifiedAt,stale}`；仅 published；未发布/不存在 → 404 `CARD_NOT_FOUND` 字节一致。
+- **S3.2 PV**：`targetType=card`，规则同 S2.3。
+
+### Requirement: R4 PV 统计（写侧契约；聚合读归 home）
+
+- **S4.1 日去重**：同一 visitor（登录=userId；匿名=SHA256(ip+UTCday+服务端 salt)）对同一 target 同日重复浏览，`page_view_stats.pv` 只 +1 一次（存在性键 `page_view_visitors(targetType,targetId,date,visitorHash)`）。
+- **S4.2 匿名不落原始 IP**：只存 hash，salt 走 env；原始 IP 不落库（隐私声明）。
+
+### Requirement: R5 admin CRUD `/api/v1/admin/*`（operator 门先行）
+
+- **S5.1 非 operator**：任何 admin 端点，JWT 有效但 `sub ∉ ADMIN_USER_IDS` → 403 `FORBIDDEN`；无 token → 401 `AUTH_REQUIRED`。
+- **S5.2 创建景点**：合法 body → 201 含 `id`+`slug`（实现多回 `status:"draft"`，登记）；slug 重复 → 409 `SLUG_TAKEN`（admin 看真话，与公开侧防探测不冲突）。
+- **S5.3 攻略 1:1**：每个 attraction 仅一份生效 guide；对已有 guide 的景点再创建 → 409 `GUIDE_STATE_CONFLICT`；编辑走 PATCH。
+- **S5.4 状态机**：`draft→published`（过闸门）、`published→offline`、`offline→published`（重上架，重过闸门+重新索引）；其余迁移 → 409 `GUIDE_STATE_CONFLICT`（三资源共用）。
+- **S5.5 发布闸门**：转 published 时强制：`bodyMd` 非空、`sourceLinks` ≥1 条且全部 https URL、`lastVerifiedAt ≤ today`、缺省自动置当天（MVP F5）。不过 → 400 `PUBLISH_GATE_FAILED` + fieldErrors。写侧允许 `sourceLinks:[]` 存草稿（≥1 仅发布判——裁决记录）。
+- **S5.6 发布快照**：成功转 published 追加 `guide_revision_log`（append-only，无回滚 UI）。
+- **S5.7 已发布内容再 PATCH**：允许（热修），成功后同事务触发重索引（S7.1，outbox version+1），状态保持 published。
+- **S5.8 未知 id**：admin GET/PATCH → 404（统一 NOT_FOUND 码）。
+- **列表端点（3.3 控制台结构推导）**：`GET /api/v1/admin/attractions`、`GET /api/v1/admin/scene-cards` 单页 ≤50、updatedAt 倒序、无游标、全状态可见、不携正文。
+
+### Requirement: R6 字段校验矩阵（admin 写；违者 400 VALIDATION_FAILED + fieldErrors）
+
+| 字段 | 约束 |
+|---|---|
+| slug | `^[a-z0-9]+(-[a-z0-9]+)*$`，≤96，全局 UNIQUE（attractions 与 scene_cards 各自表内） |
+| nameEn/nameZh | 1–120 码点；card title 1–120 |
+| bodyMd | 发布必填；≤20,000 码点；strip 控制字符后原样存储 |
+| cityCode | `^[A-Z]{2}-[A-Z]{2}$` 且存在于 cities.active |
+| lat / lng | `-90..90` / `-180..180`，DECIMAL(9,6)，缺省允许（NULL）；越界 `fieldErrors.code=INVALID_GEO` |
+| openHours | JSON 数组 `[{day:"Mon",open:"08:30",close:"17:00"}]` ≤7 项，时间 `HH:mm` |
+| docsRequired / checklist | 字符串数组 ≤10 / ≤15 项，每项 ≤200 码点 |
+| sourceLinks | `[{title≤80,url}]` 写侧 0–5 条、发布闸门 ≥1，`https://` 前缀 |
+| passportChannelNote / paymentNote / ticketPriceNote | ≤500 / ≤500 / ≤200 码点 |
+| lastVerifiedAt | `YYYY-MM-DD`，≤ today（未来拒绝） |
+| scenarioTag | 枚举：payment/transit/booking/medical/refund/dining/other |
+| admin JSON body 总体积 | ≤64KB → 413 `PAYLOAD_TOO_LARGE`（依赖 Content-Length；chunked 可绕，MVP 接受） |
+
+### Requirement: R7 RAG 索引管道
+
+- **S7.1 发布/更新触发**：转 published 或 published 内容 PATCH 的**同事务**写 `index_outbox`（sourceType∈{guide,card}，op=UPSERT，version++；景点本身不入索引）；消费者异步：Markdown 切块（目标 800 码点、重叠 100、标题边界优先，emoji 码点不劈叉）→ 嵌入 → 按 `(sourceType,sourceId,newVersion)` 整批写入 → 提交点后删旧 version 行（**按文档原子换版**，检索只见单一版本）。
+- **S7.2 下线触发**：同事务 op=DELETE；消费者删除该文档全部向量行。
+- **S7.3 嵌入失败**：单文档退避重试（1m/5m/15m/1h/6h）5 次后进死信（outbox=FAILED+error 日志含 MDC traceId）；**攻略公开读全程不受影响**（内容可用性优先于索引新鲜度——裁决记录）。
+- **S7.4 无 embedding 配置**：outbox 积压不报错、不阻塞发布；配置就绪后自动排空（drainBatch）。
+- **S7.5 一致性口径**：本地环境发布→消费侧可检索 ≤60s（实测秒级）；问答侧引用可达闭环归 add-ai-assistant。
+
+### Requirement: R8 全局防线
+
+- admin 写 30 次/min/operator（桶仅挂 `/admin/**`）；公开读 120 次/min/IP；超限 429 `RATE_LIMITED`+`Retry-After`。
+- 5xx 统一封套脱敏；PV/embedding 异常永不升级为 5xx。
+
+## 数据结构（MySQL 8.4，utf8mb4_0900_ai_ci；列驼峰）
+
+迁移：`V3__content.sql`（cities/tags/attractions/attraction_guides/attraction_tags/scene_cards/guide_revision_log/page_view_stats/page_view_visitors/index_outbox/doc_embeddings）+ `V4__seed_content.sql`（仅 main profile `db/seed` 通道；test profile 钉回仅 migration）。表形状见归档 change §3（逐字一致，另 `page_view_visitors` 为 PV 去重存在性键、`doc_embeddings` 形状取 ai-assistant spec §3.1 首写提前建）。
+
+## 验收（归档时全绿）
+
+- [x] A1–A9 全部达成 — 证据与实测数字（含 A8 性能 P95、三方对照修复记录）见 archive/2026-12-24-add-attraction-guides/{specs/guides/spec.md, tasks.md}

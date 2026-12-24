@@ -8,7 +8,7 @@
 
 **覆盖：** ①register ②login ③refresh（一次性轮换） ④logout（全端下线） ⑤me ⑥trip-profile GET ⑦trip-profile PATCH（upsert） ⑧认证类限流。
 **明确不做（本期）：** 邮箱验证、找回密码/改密（人工）、手机号/第三方 OAuth、多设备会话管理页、删除账号、2FA、admin 角色体系、JWT_SECRET 轮换（双密钥验证）。
-**依赖现状：** `cities` 表由 add-attraction-guides 建；cityCode 现阶段走应用层过渡白名单（§契约），guides 迁移落地后切 FK（Service 注释登记 V3+ 切换点）。
+**依赖现状：** `cities` 表已落地（guides V3）；`trip_profiles.cityCode` FK 闭环已兑现（V3 `fk_tp_city`+存量脏值洗除，add-attraction-guides tasks 1.1）；应用层预检查询 cities 表给 `CITY_UNKNOWN` 400（白名单常量退役），FK 兜底。
 **被依赖：** add-ai-assistant（提问鉴权 + 会话归属）、社区（下期）。
 
 ## Requirements
@@ -127,7 +127,7 @@
 - **THEN** 其余保留原值（缺 key/显式 null 均不触碰）
 
 #### Scenario: S6.4 cityCode 未知
-- **WHEN** 不在 cities（或过渡白名单）
+- **WHEN** 不在 cities 表（DB 查询预检；FK `fk_tp_city` 兜底）
 - **THEN** 400 `VALIDATION_FAILED` + `fieldErrors[{field:"cityCode", code:"CITY_UNKNOWN"}]`
 
 #### Scenario: S6.5 entryDate 越界
@@ -167,7 +167,7 @@ refresh_tokens: id CHAR(36) PK, userId CHAR(36) NOT NULL FK→users,
                 expiresAt DATETIME(3) NOT NULL, revokedAt DATETIME(3) NULL, createdAt DATETIME(3),
                 KEY idx_user(userId, expiresAt), KEY idx_family(familyId)
 trip_profiles:  userId CHAR(36) PK FK→users,          -- 1:1
-                cityCode CHAR(6) NULL FK→cities.code, -- 过渡期应用层白名单
+                cityCode CHAR(6) NULL FK→cities.code, -- FK 已生效（V3 fk_tp_city）
                 entryDate DATE NULL,
                 docType ENUM('passport','travelDocument','other') NULL,
                 paymentSetupStatus ENUM('none','alipay','wechat','both') NOT NULL DEFAULT 'none',
@@ -179,5 +179,5 @@ trip_profiles:  userId CHAR(36) PK FK→users,          -- 1:1
 - `PATCH` body 仅允许四字段（全可选）；`cityCode` 格式 `^[A-Z]{2}-[A-Z]{2}$`。
 - JWT（HS256，`JWT_SECRET`）：access `{sub,typ:"access",iat,exp:+900s,iss:"my-first-project"}`；refresh `{sub,typ:"refresh",jti,fid,exp:+2592000s,iss:同上}`。
 - BFF Cookie（前端侧契约，登记供三方对照）：`at`（15min，HttpOnly;SameSite=Lax;Path=/api/bff）；`rt`（30d，HttpOnly;SameSite=Lax;Path=/api/bff/auth;Secure@prod）。
-- 过渡白名单（cities 就绪前）：`CN-BJ CN-SH CN-XA CN-CD CN-CQ CN-HZ CN-GZ CN-SZ`。
+- cityCode 合法集=cities 表内容（guides V3+V4 种子 8 城：CN-BJ/CN-SH/CN-XA/CN-CD/CN-CQ/CN-HZ/CN-GZ/CN-SZ）；应用层 DB 预检+FK 双保险。
 - 前端埋点（A5 事件）：`auth_register` / `auth_login_success` / `auth_login_fail` / `auth_logout` / `profile_save`。

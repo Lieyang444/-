@@ -17,5 +17,13 @@
 | `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶） | 超限，附 `Retry-After`（S1.6/S2.4/R7） | add-account-profile |
 | `METHOD_NOT_ALLOWED` | 405 | 后端路由 | 方法不提供（如 trip-profile 禁 PUT） | add-account-profile |
 | `NOT_FOUND` | 404 | 后端路由 | 路由不存在 | add-account-profile |
+| `FORBIDDEN` | 403 | 后端 AdminGateInterceptor | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1） | add-attraction-guides |
+| `ATTRACTION_NOT_FOUND` | 404 | 后端公开读 | slug 不存在与 draft/offline 字节一致（S2.2/S2.5 防探测） | add-attraction-guides |
+| `CARD_NOT_FOUND` | 404 | 后端公开读 | 场景卡未发布/不存在/非法 slug 字节一致（S3.1） | add-attraction-guides |
+| `INVALID_CURSOR` | 400 | 后端列表游标 | cursor 篡改/跨条件复用/过期（S1.5；复用 todo spec 3.4 定义） | add-attraction-guides |
+| `SLUG_TAKEN` | 409 | 后端 admin 创建 | slug 表内 UNIQUE 冲突（S5.2，admin 看真话） | add-attraction-guides |
+| `GUIDE_STATE_CONFLICT` | 409 | 后端 admin 状态机 | 非法迁移（9 组合矩阵）或 guide 1:1 冲突（S5.3/S5.4，三资源共用） | add-attraction-guides |
+| `PUBLISH_GATE_FAILED` | 400 | 后端发布闸门 | 缺 bodyMd/外链<1 或非 https/核验日期未来（S5.5+fieldErrors） | add-attraction-guides |
+| `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸 | admin JSON body >64KB（依赖 Content-Length，chunked 缺口登记 MVP 接受） | add-attraction-guides |
 
-> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（400 `VALIDATION_FAILED` 内，trip-profile cityCode 不在白名单/cities，S6.4）。
+> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在）、`INVALID_GEO`（lat/lng 越界）——均在 400 `VALIDATION_FAILED` 内。

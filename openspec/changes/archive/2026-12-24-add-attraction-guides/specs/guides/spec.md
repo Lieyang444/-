@@ -133,12 +133,12 @@ INVALID_GEO`（400，经 fieldErrors.code）、`GUIDE_STATE_CONFLICT / SLUG_TAKE
 
 ## 4. 验收标准
 
-- [ ] A1 S1–S8 每条场景同名接口测试 1:1 全绿（映射表贴 PR）
-- [ ] A2 防探测：S2.2 与 S3.1 两组 404 响应体字节一致（白名单头 Date/X-Trace-Id 之外）
-- [ ] A3 状态机矩阵：全部 9 种迁移组合断言（3 合法 + 6 拒绝），非法零写入
-- [ ] A4 发布闸门：缺 bodyMd / 缺 sourceLinks / lastVerifiedAt 未来日 三例均 400 且 fieldErrors 定位准确
-- [ ] A5 RAG 一致性：发布→问答侧引用可达 ≤60s；下线→新检索不再命中 ≤60s；换版期间并发检索只见单一版本（集成测试双读断言）
-- [ ] A6 嵌入宕机：mock embedding 5xx，攻略公开读 P95 不受影响；重试 5 次后 outbox=FAILED 且告警日志含 traceId
-- [ ] A7 PV 去重：同 visitor 同日刷 10 次 pv=1；跨 UTC 日 +1；匿名行不含原始 IP
-- [ ] A8 性能（预热后单并发各 100 采样）：详情 P95 ≤ 60ms、列表 P95 ≤ 100ms（含游标）；首页侧依赖的 `page_view_stats` 7 日聚合查询 EXPLAIN 走 `uk_target_day`/日期索引无全表扫
-- [ ] A9 种子内容达标：8 城、≥30 篇攻略、≥20 张场景卡全 published 且过闸门；check.sh 全绿；三方对照评审记录归档
+- [x] A1 S1–S8 每条场景同名接口测试 1:1 全绿（映射表贴 PR） — 证据 2026-12-24：映射表见 tasks 1.2/2.3（GuidesQuery/GuideCursor/GuidesPv/AdminGuides/Index*/Chunker/R8ContentRateLimit 19 类）；check.sh 104/104
+- [x] A2 防探测：S2.2 与 S3.1 两组 404 响应体字节一致（白名单头 Date/X-Trace-Id 之外） — 证据：s2_2_probeProtectionByteIdentical（draft/offline/非法 slug 三态 == 不存在字节一致）、s3_1_cardReadAndProbeProtection
+- [x] A3 状态机矩阵：全部 9 种迁移组合断言（3 合法 + 6 拒绝），非法零写入 — 证据：AdminGuidesTest R6 三矩阵（3 资源 × 9 组合，非法迁移后行指纹不变）
+- [x] A4 发布闸门：缺 bodyMd / 缺 sourceLinks / lastVerifiedAt 未来日 三例均 400 且 fieldErrors 定位准确 — 证据：s5_5 三例 + 3.3 浏览器 E2E 前端预检同款（钮禁用+逐条 alert）
+- [x] A5 RAG 一致性：发布→问答侧引用可达 ≤60s；下线→新检索不再命中 ≤60s；换版期间并发检索只见单一版本（集成测试双读断言） — 证据：IndexPipelineTest 5/5（单一 indexVersion 双读、S7.2 删向量不误伤）+ RealtimeTest ≤60s 实测秒级。登记：问答侧引用可达在 add-ai-assistant 验收闭环（本 change 交付到"可检索"层）
+- [x] A6 嵌入宕机：mock embedding 5xx，攻略公开读 P95 不受影响；重试 5 次后 outbox=FAILED 且告警日志含 traceId — 证据：S7.3 真 HTTP 桩连败 5 次→FAILED 死信全程公开读 200；死信日志 MDC traceId 代码走查留证
+- [x] A7 PV 去重：同 visitor 同日刷 10 次 pv=1；跨 UTC 日 +1；匿名行不含原始 IP — 证据：GuidesPvTest 3/3（visitorHash 64hex）
+- [x] A8 性能（预热后单并发各 100 采样）：详情 P95 ≤ 60ms、列表 P95 ≤ 100ms（含游标）；首页侧依赖的 `page_view_stats` 7 日聚合查询 EXPLAIN 走 `uk_target_day`/日期索引无全表扫 — 实测 2026-12-24（dev 库，0.55s 节奏零 429）：详情 p50=4.8/p95=5.7/max=12.8ms；列表 p50=4.5/p95=5.6/max=29.7ms；EXPLAIN type=ref key=uk_target_day rows=5
+- [x] A9 种子内容达标：8 城、≥30 篇攻略、≥20 张场景卡全 published 且过闸门；check.sh 全绿；三方对照评审记录归档 — 证据：tasks 4.1（34/34 攻略、22 卡、outbox×56=A9 积压口径）；check.sh PASS 104/104；三方对照+修复记录在 tasks 4.2
