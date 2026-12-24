@@ -33,6 +33,16 @@ final class AiStubServer implements AutoCloseable {
     final AtomicReference<JsonNode> lastEmbedBody = new AtomicReference<>();
     final AtomicInteger embedCalls = new AtomicInteger();
     final AtomicBoolean failEmbeds = new AtomicBoolean(false);
+    /** 审核桩（R7/§4 三场景）：前 modPassThrough 次送审 PASS，其后统一按 modMode 行事。 */
+    enum ModMode { PASS_ALL, REJECT, FAIL_503, GARBAGE, HANG }
+
+    /** 畸形响应哨兵：只允许出现在 stub 内部断言里，响应/流中出现=泄漏。 */
+    static final String GARBAGE_BODY = "{\"vendor_internal\":\"LEAK-58d3\"";
+
+    final AtomicInteger modPassThrough = new AtomicInteger(0);
+    final AtomicReference<ModMode> modMode = new AtomicReference<>(ModMode.PASS_ALL);
+    final AtomicInteger modCalls = new AtomicInteger();
+    final AtomicReference<JsonNode> lastModBody = new AtomicReference<>();
 
     AiStubServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -89,6 +99,31 @@ final class AiStubServer implements AutoCloseable {
             byte[] out = (data + "]}").getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("content-type", "application/json");
             ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        server.createContext("/moderations", ex -> { // OpenAI 兼容：{"model","input"} → {"results":[{"flagged":bool}]}
+            String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastModBody.set(OM.readTree(req));
+            int n = modCalls.incrementAndGet();
+            ModMode m = n <= modPassThrough.get() ? ModMode.PASS_ALL : modMode.get();
+            if (m == ModMode.HANG) { // 超时场景：客户端 timeout-ms 先到期（S7.3/§4）
+                try {
+                    Thread.sleep(3000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            if (m == ModMode.FAIL_503) {
+                ex.sendResponseHeaders(503, -1);
+                ex.close();
+                return;
+            }
+            byte[] out = (m == ModMode.GARBAGE ? GARBAGE_BODY
+                    : "{\"results\":[{\"flagged\":" + (m == ModMode.REJECT) + "}]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("content-type", "application/json");
+            ex.sendResponseHeaders(200, out.length); // GARBAGE 也是 200：畸形≠非2xx，必须靠解析失败兜住
             ex.getResponseBody().write(out);
             ex.close();
         });

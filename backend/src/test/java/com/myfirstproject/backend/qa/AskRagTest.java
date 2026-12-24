@@ -55,7 +55,10 @@ class AskRagTest extends AbstractIntegrationTest {
                 "app.ai.chat.api-key", "k",
                 "app.embed.model", "stub-embed",
                 "app.embed.base-url", stub.baseUrl(),
-                "app.embed.api-key", "k")));
+                "app.embed.api-key", "k",
+                "app.ai.moderation.model", "stub-mod", // S7.1 fail-closed：审核不配置则 ask 无从 200
+                "app.ai.moderation.base-url", stub.baseUrl(),
+                "app.ai.moderation.api-key", "k")));
     }
 
     @AfterEach

@@ -69,7 +69,10 @@ class AskFlowTest extends AbstractIntegrationTest {
                 "app.ai.chat.api-key", "k",
                 "app.embed.model", "stub-embed",
                 "app.embed.base-url", baseUrl,
-                "app.embed.api-key", "k")));
+                "app.embed.api-key", "k",
+                "app.ai.moderation.model", "stub-mod", // S7.1 fail-closed：审核不配置则 ask 无从 200
+                "app.ai.moderation.base-url", baseUrl,
+                "app.ai.moderation.api-key", "k")));
     }
 
     /** ping 间隔压到 60ms（生产默认 15000）：慢桩下必然落进流窗口。 */

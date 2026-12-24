@@ -40,8 +40,19 @@
 
 ## 2. 后端 — 审核/图片/反馈
 
-- [ ] 2.1 输入审核（文本+OCR 文）+ fail-closed 全链路 — 验证：审核 mock down 用例零泄漏（输出被截停、无新 token）
-- [ ] 2.2 输出按句缓冲审查 + `moderated` 事件 + 截断落库标记 — 验证：命中句后续内容零下发
+- [x] 2.1 输入审核（文本+OCR 文）+ fail-closed 全链路 — 验证：审核 mock down 用例零泄漏（输出被截停、无新 token）
+  > ModerationService（OpenAI 兼容 /moderations，embed 同判例：零 SDK/每调用现读/未配置=审不了）三态归一
+  > PASS/REJECTED/UNAVAILABLE，永不抛异常。输入侧命中/不可用/未配置 → 同码 400 MODERATION_REJECTED 固定
+  > 文案、SSE 前封套退出、chat_sessions/ai_query_log 零写入（PassThrough 端口已删=强制闭环兑现）。
+  > 三场景零泄漏（§4）：5xx/超时(timeout-ms 判据)/畸形 200 全部 UNAVAILABLE，哨兵 LEAK-58d3 断言不出现
+  > 在响应或流中。OCR 文送审复用同一 moderate() 入口，挂接点在图片上传端点（2.3 落地，本变更无图片面）。
+- [x] 2.2 输出按句缓冲审查 + `moderated` 事件 + 截断落库标记 — 验证：命中句后续内容零下发
+  > SentenceBuffer：终止符+空格切句（尾随空格入句 → delta 拼接与 LLM 原始流逐字节一致），流末余段=末句
+  > EOS 送审。每句 PASS 才 delta；REJECTED → 截停 + moderated{OUTPUT_MODERATED} + done{moderated}，落库
+  > 文本=已冲刷句、moderated=1、truncated=1、citations='[]'（流未发帧与落库同形，A-三方对照不破）；
+  > UNAVAILABLE → error{MODERATION_UNAVAILABLE} 后关闭（无 done），已冲刷保留 moderated=false，log
+  > finishReason 截 VARCHAR(16)="moderation_unava"。首 token 观测=首个过审句冲刷（裁决②）。
+  > AskModerationTest 7 用例 + happyPath 帧序 3delta→2 句（拼接文本不变）。全量 157/157。
 - [ ] 2.3 图片上传端点：jpg/png/≤10MB/归属/TTL 清理 job + vision 描述提取 — 验证：S5 组矩阵绿
 - [ ] 2.4 反馈端点：一次性、unsolved 必选原因、跨用户 404 — 验证：S6 组绿；北极星 SQL 出数与手工核对一致
 - [ ] 2.5 配额与并发：10/min、100/day(UTC)、同会话 409、消息 3–2000 码点 — 验证：429 带 Retry-After；日切边界用例

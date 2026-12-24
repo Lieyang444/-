@@ -69,7 +69,10 @@ class AskContractTest extends AbstractIntegrationTest {
                 "app.ai.chat.api-key", "k",
                 "app.embed.model", "stub-embed",
                 "app.embed.base-url", baseUrl,
-                "app.embed.api-key", "k")));
+                "app.embed.api-key", "k",
+                "app.ai.moderation.model", "stub-mod", // S7.1 fail-closed：审核不配置则 ask 无从 200
+                "app.ai.moderation.base-url", baseUrl,
+                "app.ai.moderation.api-key", "k")));
     }
 
     final AtomicReference<String> access = new AtomicReference<>();
@@ -91,7 +94,8 @@ class AskContractTest extends AbstractIntegrationTest {
         assertThat(sse.status()).isEqualTo(200);
         assertThat(sse.contentType()).startsWith("text/event-stream");
         assertThat(sse.header("x-accel-buffering")).isEqualTo("no");
-        assertThat(sse.events()).containsExactly("meta", "delta", "delta", "delta", "citations", "done");
+        // 2.2 后 delta=送审通过整句（S7.2）：stub 三段拼两句 → 两帧；拼接文本不变（A-断流一致性）
+        assertThat(sse.events()).containsExactly("meta", "delta", "delta", "citations", "done");
 
         var meta = sse.event("meta").json();
         String sessionId = meta.path("sessionId").asText();

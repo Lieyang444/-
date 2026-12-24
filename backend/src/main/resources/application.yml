@@ -60,5 +60,12 @@ app:
       model: ${AI_CHAT_MODEL:}
       base-url: ${AI_CHAT_BASE_URL:}
       api-key: ${AI_CHAT_API_KEY:}
+    # 审核端点（qa spec R7，fail-closed 一票否决）：与其他端点同判据、每调用现读（裁决③）。
+    # 注意默认即"未配置"——ask 一律 400 MODERATION_REJECTED（S7.1 审不了就不答），上线必填。
+    moderation:
+      model: ${AI_MODERATION_MODEL:}
+      base-url: ${AI_MODERATION_BASE_URL:}
+      api-key: ${AI_MODERATION_API_KEY:}
+      timeout-ms: ${AI_MODERATION_TIMEOUT_MS:8000} # 单次送审上限，超时判不可用（§4 超时场景判据）
     ping-ms: ${AI_PING_MS:15000}     # S3.2 注释帧保活间隔（nginx 空闲超时护栏）
     budget-ms: ${AI_BUDGET_MS:15000} # S1.3 总预算，超则 truncated

@@ -27,7 +27,8 @@ import org.springframework.stereotype.Service;
  * 输入审核 → 业务）。SSE 开启前的一切失败走 JSON 封套（同步抛给 GlobalExceptionHandler），
  * 开启后的失败走流内帧（§3.2/§3.3）。
  *
- * <p>审核实装（2.1/2.2）在此挂接；当前输入审核为直通端口（InputModeration 注释登记过渡态）。
+ * <p>审核管线（2.1/2.2）已实装：输入审非 PASS（命中/不可用/未配置）→ 400 MODERATION_REJECTED
+ * （S7.1 fail-closed）；输出按句缓冲送审（S7.2），命中截停、审核宕机流内 error（S7.3）。
  * RAG/引用+兜底双轨（1.5/1.6）已接入：off_topic→无命中→生成 的判定序见 runStream。
  */
 @Service
@@ -47,24 +48,69 @@ public class AskService {
         }
     }
 
+    /** S7.2 输出审命中：从回调内截停生成；被拦句及之后不冲刷不落库（runStream 统一收尾）。 */
+    static final class OutputFlagged extends RuntimeException {
+        OutputFlagged() {
+            super("output sentence flagged", null, false, false);
+        }
+    }
+
+    /** S7.3 输出审不可用：句送审得 UNAVAILABLE，停止冲刷走流内 error。 */
+    static final class ModerationDown extends RuntimeException {
+        ModerationDown() {
+            super("output moderation unavailable", null, false, false);
+        }
+    }
+
+    /**
+     * S7.2 按句缓冲：切句=终止符后跟空格（含尾随空格 → delta 拼接与 LLM 原始流逐字节一致，
+     * A-断流一致性）；流末余段=最后一句（EOS 判例）。终止符中英混排并集。
+     */
+    static final class SentenceBuffer {
+        private static final String TERMINATORS = ".!?…。！？";
+        private final StringBuilder pending = new StringBuilder();
+
+        java.util.List<String> accept(String text) {
+            pending.append(text);
+            java.util.List<String> out = new java.util.ArrayList<>();
+            int start = 0;
+            for (int i = 0; i < pending.length(); i++) {
+                if (TERMINATORS.indexOf(pending.charAt(i)) >= 0
+                        && i + 1 < pending.length() && pending.charAt(i + 1) == ' ') {
+                    out.add(pending.substring(start, i + 2));
+                    start = i + 2;
+                    i++; // 尾随空格并入句内
+                }
+            }
+            pending.delete(0, start);
+            return out;
+        }
+
+        String finish() {
+            String rest = pending.toString();
+            pending.setLength(0);
+            return rest;
+        }
+    }
+
     private final JdbcTemplate jdbc;
     private final LlmChatClient llm;
     private final SlidingWindowRateLimiter askLimiter;
     private final AskLocks locks;
-    private final InputModeration inputModeration;
+    private final ModerationService moderation;
     private final RagSearchService rag;
     private final TopicGate topicGate;
     private final Environment env;
 
     public AskService(JdbcTemplate jdbc, LlmChatClient llm,
             @Qualifier("askLimiter") SlidingWindowRateLimiter askLimiter,
-            AskLocks locks, InputModeration inputModeration,
+            AskLocks locks, ModerationService moderation,
             RagSearchService rag, TopicGate topicGate, Environment env) {
         this.jdbc = jdbc;
         this.llm = llm;
         this.askLimiter = askLimiter;
         this.locks = locks;
-        this.inputModeration = inputModeration;
+        this.moderation = moderation;
         this.rag = rag;
         this.topicGate = topicGate;
         this.env = env;
@@ -119,8 +165,12 @@ public class AskService {
                     List.of(new ApiException.FieldError("message", "Must be 3 to 2000 characters.")));
         }
         String message = msg.asString();
-        // 5) 输入审核（S7.1；当前直通，见 InputModeration 过渡态登记）
-        inputModeration.checkText(message);
+        // 5) 输入审核（S7.1 fail-closed：命中/不可用/未配置 → 同码 400 固定文案，不附细节，
+        //    SSE 未开启前以封套退出；审核通过前不落库不留痕）
+        if (moderation.moderate(message) != ModerationService.Verdict.PASS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MODERATION_REJECTED",
+                    "Sorry, we can't answer this question. Please ask about your trip in China.");
+        }
         // 6) 会话归属（S1.5 防探测）+ 同会话并发（S1.4）+ imageId 归属（S5.2，端点在 2.3）
         String reqSession = body.hasNonNull("sessionId") ? body.get("sessionId").asString() : null;
         if (body.has("imageId") && !body.get("imageId").isNull()) {
@@ -198,23 +248,39 @@ public class AskService {
             List<Map<String, String>> window = lastWindow(p.sessionId());
             long budgetMs = Long.parseLong(env.getProperty("app.ai.budget-ms", "15000"));
             String finishReason;
+            SentenceBuffer sentences = new SentenceBuffer();
             try {
                 if (!llm.isConfigured()) { // 未配置 = 首 token 前失败（S1.3 同分支，不开 5xx）
                     throw new LlmStreamException("LLM_UNAVAILABLE", "chat provider is not configured");
                 }
+                // S7.2：delta 只承载送审通过的整句；裁决②的首 token 只承担第一句审核延迟
                 llm.stream(PromptBuilder.build(window, contextOf(cited)), text -> {
-                    if (firstTokenMs[0] < 0) {
-                        firstTokenMs[0] = (System.nanoTime() - t0) / 1_000_000;
+                    for (String sentence : sentences.accept(text)) {
+                        flushSentence(s, flushed, firstTokenMs, t0, sentence);
                     }
-                    flushed.append(text);
-                    s.delta(text);
                     if (System.nanoTime() - t0 > budgetMs * 1_000_000) {
                         throw new BudgetExceeded();
                     }
                 });
+                String tail = sentences.finish(); // 流末无终止符余段 = 最后一句，同样先审后发
+                if (!tail.isEmpty()) {
+                    flushSentence(s, flushed, firstTokenMs, t0, tail);
+                }
                 finishReason = "answered";
             } catch (BudgetExceeded e) {
-                finishReason = "truncated"; // 已冲刷片段保留落库（S1.3）
+                finishReason = "truncated"; // 已冲刷(=已审)片段保留落库（S1.3）；未审余段丢弃（S7.2）
+            } catch (OutputFlagged e) {
+                s.moderated("OUTPUT_MODERATED"); // S7.2：已冲刷即已审（逐句即时下发），补发 moderated+done
+                s.done("moderated");
+                persistCut(p, flushed, firstTokenMs[0], "moderated", t0, res, cited, 1, 1);
+                return;
+            } catch (ModerationDown e) {
+                if (!s.isBroken()) { // S7.3：停止冲刷→流内 error 后关闭（无 done）；已冲刷保留 moderated=false
+                    s.error("MODERATION_UNAVAILABLE",
+                            "Content moderation is unavailable. Please try again later.", null);
+                }
+                persistCut(p, flushed, firstTokenMs[0], "moderation_unavailable", t0, res, cited, 0, 0);
+                return;
             } catch (LlmStreamException e) {
                 if (flushed.isEmpty() && !s.isBroken()) {
                     s.error(e.code(), e.code().equals("LLM_TIMEOUT")
@@ -228,7 +294,7 @@ public class AskService {
                 persistFailure(p, e.code(), t0, res);
                 return;
             }
-            s.citations(itemsOf(cited)); // 帧序 meta→delta*→citations→done（§3.2）
+            s.citations(itemsOf(cited)); // 帧序 meta→delta*→citations→done（§3.2；delta=过审整句，S7.2）
             s.done(finishReason);
             persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0, res, cited);
         } finally {
@@ -237,6 +303,38 @@ public class AskService {
             }
             locks.release(p.sessionId());
         }
+    }
+
+    /** S7.2 整句出口：送审 PASS 才 delta+落库缓冲；REJECTED/UNAVAILABLE 抛控制流截停。 */
+    private void flushSentence(AskStream s, StringBuilder flushed, long[] firstTokenMs, long t0, String sentence) {
+        ModerationService.Verdict v = moderation.moderate(sentence);
+        if (v == ModerationService.Verdict.REJECTED) {
+            throw new OutputFlagged();
+        }
+        if (v != ModerationService.Verdict.PASS) {
+            throw new ModerationDown();
+        }
+        if (firstTokenMs[0] < 0) { // 首可见 token=首个过审句冲刷（裁决②口径，观测对齐用户体感）
+            firstTokenMs[0] = (System.nanoTime() - t0) / 1_000_000;
+        }
+        flushed.append(sentence);
+        s.delta(sentence);
+    }
+
+    /**
+     * S7.2/S7.3 截停收尾：落库文本=已冲刷（已审）文本；本轮未发 citations 帧 → 落库 '[]'
+     * 与流一致（A-三方对照只对发出过帧的路径成立）。finishReason 由 logQuery 截到 VARCHAR(16)。
+     */
+    private void persistCut(Prepared p, StringBuilder flushed, long firstTokenMs, String finishReason,
+            long t0, RagSearchService.Result res, List<Cited> cited, int moderationFlag, int moderated) {
+        if (!flushed.isEmpty()) {
+            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, truncated,"
+                            + " moderated, createdAt) VALUES (?, ?, 'assistant', ?, '[]', 1, ?, ?)",
+                    p.assistantMessageId(), p.sessionId(), flushed.toString(), moderated, LocalDateTime.now());
+        }
+        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000),
+                firstTokenMs < 0 ? null : (int) firstTokenMs,
+                cited.isEmpty() ? 0 : 1, res.topScore(), finishReason, 0, moderationFlag);
     }
 
     /** S2.2 最近 10 条（含本轮 user；DATETIME(3)+UUIDv7 双键定序）→ 升序进 Prompt。 */
@@ -250,7 +348,11 @@ public class AskService {
         return rows;
     }
 
-    /** 兜底轨道统一出口（S4.1/S4.2）：模板 delta → citations（卡片池可为空）→ done → 落库。 */
+    /**
+     * 兜底轨道统一出口（S4.1/S4.2）：模板 delta → citations（卡片池可为空）→ done → 落库。
+     * 登记：模板话术为服务端预设文案、非 LLM 输出，不经 S7.2 输出审（送审对象=生成内容；
+     * 输入侧已在 S7.1 审过提问）→ moderationFlag=0。
+     */
     private void templateAnswer(AskStream s, Prepared p, String text, List<Cited> cards,
             String finishReason, Double topScore, int offTopic, long t0) {
         s.delta(text);
@@ -259,7 +361,7 @@ public class AskService {
         jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, truncated, createdAt)"
                         + " VALUES (?, ?, 'assistant', ?, ?, 0, ?)",
                 p.assistantMessageId(), p.sessionId(), text, citationsJson(cards), LocalDateTime.now());
-        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000), null, 0, topScore, finishReason, offTopic);
+        logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000), null, 0, topScore, finishReason, offTopic, 0);
     }
 
     private void persistAndLog(Prepared p, StringBuilder flushed, long firstTokenMs, String finishReason,
@@ -272,24 +374,24 @@ public class AskService {
         }
         logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000),
                 firstTokenMs < 0 ? null : (int) firstTokenMs,
-                cited.isEmpty() ? 0 : 1, res.topScore(), finishReason, 0);
+                cited.isEmpty() ? 0 : 1, res.topScore(), finishReason, 0, 0);
     }
 
     private void persistFailure(Prepared p, String code, long t0, RagSearchService.Result res) {
-        // spec §2.3 钉 finishReason VARCHAR(16)：诊断值=流内 error.code 小写，防御性截断
-        // （llm_unavailable/llm_timeout 均在宽内；未来更长的码不炸库）
-        String reason = code.toLowerCase();
+        // 诊断值=流内 error.code 小写（llm_unavailable/llm_timeout 均在 VARCHAR(16) 宽内，截断在 logQuery）
         logQuery(p, (int) ((System.nanoTime() - t0) / 1_000_000), null,
                 CitationComposer.answerCitations(res.ranked()).isEmpty() ? 0 : 1,
-                res.topScore(), reason.length() > 16 ? reason.substring(0, 16) : reason, 0);
+                res.topScore(), code.toLowerCase(), 0, 0);
     }
 
     private void logQuery(Prepared p, int latencyMs, Integer firstTokenMs, int hit,
-            Double topScore, String finishReason, int offTopic) {
+            Double topScore, String finishReason, int offTopic, int moderationFlag) {
+        // spec §2.3 钉 finishReason VARCHAR(16)：防御性截断（moderation_unavailable→16 字符内）
+        String reason = finishReason.length() > 16 ? finishReason.substring(0, 16) : finishReason;
         jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, topScore, latencyMs, firstTokenMs,"
-                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                        + " moderationFlag, offTopic, finishReason, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 p.sessionId(), truncate500(p.message()), hit, topScore, latencyMs, firstTokenMs,
-                offTopic, finishReason, LocalDateTime.now());
+                moderationFlag, offTopic, reason, LocalDateTime.now());
     }
 
     /**
