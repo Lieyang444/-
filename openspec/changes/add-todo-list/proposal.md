@@ -23,6 +23,9 @@
 
 - 受影响 specs/capability：全新 capability `todo`（归档时创建 `openspec/specs/todo/spec.md`）
 - 受影响代码/系统：`src/` 内新模块 + 数据库迁移一份；依赖已登录身份（auth 为前置依赖，最小实现另行拆任务）；**限流需要跨请求状态（内存计数即可，MVP 单实例）**
+- 内容审核范围声明（全局约定 A4 要求）：Todo 文本**仅创建者本人可见、无公开面，本期不接内容审核**；若未来出现任何共享/公开途径，须另开 change 补审核
+- 埋点（全局约定 A5）：前端 CRUD 动作接 `track(event, props)`，事件名 `todo_create` / `todo_toggle` / `todo_delete`，进 `docs/tracking-events.md`；服务端本期不新增事件
+- 文案（全局约定 A1）：接口不做 i18n，错误响应只带稳定 `code` + 英文 fallback `message`，前端按 code 查字典渲染 en/zh
 - 风险与回滚：新表新端点，无存量数据风险；回滚 = 下线端点 + drop 表。限流误伤风险通过 30/min 宽松阈值 + Retry-After 缓解
 
 ## 批准

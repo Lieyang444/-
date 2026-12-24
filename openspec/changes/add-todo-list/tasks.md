@@ -6,7 +6,7 @@
 ## 1. 地基
 
 - [ ] 1.1 技术栈定稿并回填 `openspec/project.md` 与 `harness/env.md` — 验证：check.sh 通过
-- [ ] 1.2 最小登录（签发 JWT，测试账号固定注入）+ Bearer 校验 — 验证：401 未带/无效/过期三路测试
+- [ ] 1.2 按全局约定 A3 的最小登录（邮箱+密码，Spring Security + JWT 签发，测试账号固定注入）+ Bearer 校验 — 验证：401 未带/无效/过期三路测试
 - [ ] 1.3 `todo` 表迁移（3.2 列类型映射：utf8mb4、DATETIME(3)、`idx_user_done_created`），可重复执行 — 验证：迁移跑两遍无错 + EXPLAIN 走索引
 - [ ] 1.4 统一错误体过滤器（`{code,message,fieldErrors?,traceId?}`；5xx 固定文案脱敏 + traceId 入日志） — 验证：500 响应不含堆栈/SQL 断言
 - [ ] 1.5 按用户滑动窗口限流（写 30/min、读 120/min，内存计数）+ 64KB body 闸门 — 验证：429+Retry-After、413 测试

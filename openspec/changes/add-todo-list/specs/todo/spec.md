@@ -9,7 +9,8 @@
 > - 时间：ISO 8601 UTC 含毫秒，形如 `2026-12-24T08:30:00.000Z`；DB 以 UTC 写入 `DATETIME(3)`。
 > - 字符长度口径：一律按 **Unicode 码点数**计（前端 `[...s].length`；DB 用 utf8mb4 `VARCHAR(n)`，口径天然一致）。
 > - 存储与转义：`title`/`notes` trim 首尾空白（含换行，内部换行保留）后**原样存储**——仅剔除 `\u0000–\u001F` 中除 `\n`、`\t` 外的控制字符；禁止入库前或响应前做 HTML 转义，渲染时的 HTML 转义是**前端职责**。
-> - 鉴权：所有端点需 `Authorization: Bearer <accessToken>`；未携带/无效/过期 → `401 {code:"AUTH_REQUIRED"}`（下文不再逐条重复）。
+> - 鉴权：所有端点需 `Authorization: Bearer <accessToken>`；未携带/无效/过期 → `401 {code:"AUTH_REQUIRED"}`（下文不再逐条重复）。全局约定 A3：邮箱+密码注册登录（Spring Security + JWT）；游客可浏览公开内容，但 Todo 全部私有，**游客访问任何 Todo 端点 → 401**。
+> - i18n（全局约定 A1）：接口不做 i18n 框架——`code` 是唯一稳定契约，`message`/`fieldErrors[].message` 仅英文 fallback；UI 以英文为主、zh 辅助文案由前端字典按 `code` 映射。
 > - 限流：每认证用户写操作（POST/PATCH/DELETE）≤ 30 次/分钟，读（GET）≤ 120 次/分钟；超限 → `429 {code:"RATE_LIMITED"}` + `Retry-After` 头（秒）。
 > - 请求体大小：≤ 64KB；超限 → `413 {code:"PAYLOAD_TOO_LARGE"}`。
 > - 错误响应体统一 `{code, message, fieldErrors?, traceId?}`，见 3.8。
@@ -42,6 +43,8 @@
 - ❌ 多端离线同步与冲突合并（乐观锁只**拒绝**冲突，不自动合并）
 - ❌ 服务端创建去重 / `Idempotency-Key`——连发双击防重是**前端职责**（提交即禁用按钮 + in-flight 合并）
 - ❌ 分页跨页快照一致性（keyset 只保证排序稳定，见 B2 契约）
+- ❌ Todo 文本内容审核——全局约定 A4 的审核范围是公开 UGC（帖子/评论）与 AI 输出；Todo 仅创建者本人可见、无公开展示面，本期不接（范围声明见 proposal；若未来出现共享途径须另开 change 补审核）
+- ❌ 地图/坐标相关功能（本模块无位置属性，全局约定 A6 不适用）
 - ❌ 管理端后台接口
 
 ---
@@ -319,10 +322,12 @@ cursor 定义：`base64url(JSON {userId, createdAt, id, exp})` + HMAC-SHA256（�
 ### 3.8 统一错误体
 
 ```json
-{ "code": "VALIDATION_FAILED", "message": "人类可读说明",
-  "fieldErrors": [ { "field": "title", "message": "标题不能为空" } ],
+{ "code": "VALIDATION_FAILED", "message": "title must not be empty",
+  "fieldErrors": [ { "field": "title", "message": "title must not be empty" } ],
   "traceId": "0af7651916cd43dd" }
 ```
+
+- `message` 与 `fieldErrors[].message` 均为**英文 fallback 文案**（全局约定 A1：接口不做 i18n）。客户端 UI 一律按 `code`（校验类错误再叠加 `field`）查前端字典渲染英文主文案 + 中文辅助，**禁止直接把 `message` 当 UI 文案**。
 
 - `fieldErrors` 仅 `VALIDATION_FAILED` 时出现。
 - `traceId` 仅 `5xx` 时出现（同时记入服务端日志）。
