@@ -24,9 +24,9 @@
 | 项 | 选型 | 备注 |
 |---|---|---|
 | 语言/运行时 | Java 21（本机 JDK 25） | A3 定了 Spring 系 |
-| 后端 | Spring Boot + Spring Security + JWT，端口 **8090** | A3；架构见 `docs/architecture.md` |
-| 前端 | **Vite + React + TypeScript**（PWA，静态托管，端口 dev :5173）+ 字典文件（en 默认 / zh 辅助） | A1、A2；框架定稿于 `docs/architecture.md` |
-| 数据库 | MySQL 8.4 本机 :3306，utf8mb4 | 迁移用 Flyway（随首个后端 change 引入） |
+| 后端 | Spring Boot + Spring Security + JWT + **Spring AI（RAG）**，端口 **8090**（仅内网） | A3；架构见 `docs/architecture.md` |
+| 前端 | **Next.js（App Router + TS）SSR + ISR + PWA**，dev :3002 + 字典文件（en 默认 / zh 辅助） | A1、A2；v2 修订（revise-stack-nextjs，2026-12-24） |
+| 数据库 | MySQL 8.4 本机 :3306，utf8mb4 + **原生 VECTOR**（RAG 向量存储） | 迁移用 Flyway（随首个后端 change 引入）；向量维度随 add-ai-assistant 定 |
 | 通信 | RESTful `/api/v1`，JSON 驼峰，游标分页；跨域与鉴权方案 | 见 `docs/architecture.md` §3–§4 |
 | 测试框架 | TBD | 定稿前 `scripts/check.sh` 只做占位校验 |
 | 内容安全 | 阿里云/腾讯云天盾类接口 | A4，接口适配层随含 UGC 的 change 落地 |

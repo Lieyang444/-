@@ -6,7 +6,12 @@
 
 ## 进行中
 
-- `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准）
+- `revise-stack-nextjs/` — 技术栈基座修订：Next.js SSR+PWA / BFF / 零 CORS / MySQL VECTOR（契约已修订，实施迁移待批准）
+- `add-account-profile/` — 邮箱+密码注册登录（JWT/BFF）、Trip 档案（起草中）
+- `add-attraction-guides/` — 景点攻略 + 场景卡 + RAG 索引管道（起草中）
+- `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/反馈）（起草中）
+- `add-home-feed/` — 首页/发现（推荐位/榜单/入口）（起草中）
+- `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
 
 ## 已归档
 

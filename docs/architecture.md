@@ -1,6 +1,8 @@
 # 前后端分离架构（项目级架构约定）
 
-> 状态：已批准（2026-12-24，用户确认按本方案实施前后端分离）。本文是所有 change 的继承约定；变更本文须开 change 走 OpenSpec 流程。
+> 状态：v2 已批准（v1：2026-12-24 前后端分离方案；v2：同日经 `revise-stack-nextjs` 修订——
+> 用户指定技术栈 Next.js SSR+PWA + Spring Boot + MySQL + Spring AI，前端改 SSR、鉴权改 BFF/Cookie、全环境零 CORS）。
+> 本文是所有 change 的继承约定；变更本文须开 change 走 OpenSpec 流程。
 > 继承 `openspec/project.md` 全局约定 A1–A6，本文只补充"分离与通信"维度的决策。
 
 ## 0. 决策一览
@@ -10,20 +12,22 @@
 | 仓库形态 | 单仓双包：`src/backend` + `src/frontend` | 单人+AI 协作要求仓库自解释；独立的是**构建与部署**，不是仓库 |
 | 通信风格 | RESTful（HTTP/JSON），**不用 GraphQL** | 资源边界清晰、缓存/安全语义成熟、错误封装已定型；模块数量撑不起 GraphQL 的收益 |
 | API 版本 | 路径前缀 `/api/v1` | 破坏性变更才升 `/api/v2`，加字段不算 |
-| 前端形态 | Vite + React + TypeScript，PWA（静态托管） | 部署为纯静态产物，与后端解耦最彻底；内容型页面 SEO 需求出现时再评估 SSR 框架 |
-| 后端 | Spring Boot + Spring Security + JWT（A3），端口 **8090** | 避开本机已占用的 8080/8081 |
-| 跨域策略 | dev 用 Vite proxy，prod 反代同源，**CORS 仅作为联调兜底白名单存在** | 生产同源最稳，CORS 面越小越好 |
-| Token 存放 | access 只存内存；refresh 存 HttpOnly Cookie（`Path=/api/v1/auth`） | XSS 拿不走 refresh；断线恢复靠启动时静默 refresh |
+| 前端形态 | **Next.js（App Router + TS）SSR + ISR + PWA**，本机端口 **3002** | 攻略/场景卡/首页是公开内容页：SEO 与移动端 LCP ≤ 2.5s 需要服务端渲染；PWA 壳层保离线（v2 修订） |
+| 后端 | Spring Boot + Security + JWT + **Spring AI（RAG）**，端口 **8090**（仅内网监听） | 避开 8080/8081；向量存储采 MySQL 8.4 原生 VECTOR + Spring AI VectorStore，不引新中间件 |
+| 通信拓扑 | 浏览器只与 Next 同源通信；Next 双角色：RSC 服务端取数 + **BFF**（`/api/bff/*`）；后端仅内网 | token 不进浏览器 JS；SSE/写操作统一收口；公网入口唯一 |
+| 跨域策略 | **三环境零 CORS**；CORS 白名单仅保留为后端自测直连的可选 dev-profile 开关 | 同源在"浏览器只找 Next" topology 下天然成立 |
+| Token 存放 | accessToken/refreshToken 均由 BFF 写 **HttpOnly Cookie**（`Path=/api/bff` 与 `/api/bff/auth`）；BFF 转 `Authorization: Bearer` | SSR 服务端必须可读凭据，"access 只存内存"不再可行；后端拒收 Cookie 凭据 → CSRF 面归零 |
 
 ## 1. 职责边界
 
 | 职责 | 前端 | 后端 |
 |---|---|---|
 | UI 渲染、路由、手势/离线（SW）、PWA manifest | ✅ 全责 | ❌ |
+| 公开内容的服务端渲染与取数缓存（RSC/ISR） | ✅ Next 服务端全责（缓存策略见 §5.1） | 只提供可缓存的公开 GET |
 | 文案与 i18n（A1：en 主 / zh 辅助，按 `code` 查字典） | ✅ 全责 | ❌（只输出稳定 `code`） |
 | 表单即时校验（体验层） | ✅ | ❌ |
 | **权威校验与业务规则** | ❌ 不信任前端 | ✅ 全责（重复校验一切输入） |
-| 鉴权：token 签发/轮换、角色与归属判定 | 携带令牌、处理 401 流程 | ✅ 权威判定（JWT + 归属检查） |
+| 鉴权：token 签发/轮换、角色与归属判定 | BFF 转发凭据、处理 401 流程 | ✅ 权威判定（JWT + 归属检查；只认 Header） |
 | 数据归属与隔离（如 userId 从 JWT 派生） | ❌ | ✅ |
 | 持久化、迁移、索引、事务 | ❌ | ✅ |
 | 内容审核（A4）、埋点聚合 | 触发 `track()`、送审前端配合 | ✅ 服务端兜底 |
@@ -40,23 +44,22 @@ my-first-project/
 ├── src/
 │   ├── backend/               # Spring Boot（Maven）
 │   │   ├── pom.xml
-│   │   ├── src/main/java/com/example/app/
+│   │   ├── src/main/java/com/myfirstproject/backend/
 │   │   │   ├── common/        # ApiException、错误码、统一错误体、traceId
-│   │   │   ├── config/        # SecurityConfig、CORS、Jackson（驼峰/UTC）
+│   │   │   ├── config/        # SecurityConfig、Jackson（驼峰/UTC）
 │   │   │   ├── auth/          # A3：注册/登录/refresh 轮换
-│   │   │   └── <module>/      # 每个模块一个包：api/ service/ repo/（如 todo/）
+│   │   │   ├── ai/            # Spring AI：RAG 管道、SSE、审核前置
+│   │   │   └── <module>/      # 每个模块一个包：api/ service/ repo/
 │   │   ├── src/main/resources/{application.yml, db/migration/}
 │   │   └── src/test/java/     # 单测 + 接口测试（对照 spec Scenario）
-│   └── frontend/              # Vite + React + TS（PWA）
-│       ├── package.json
+│   └── frontend/              # Next.js（App Router + TS；SSR/ISR + PWA；:3002）
+│       ├── package.json / next.config.ts（output: standalone）
 │       ├── src/
-│       │   ├── api/           # fetch 封装（401→refresh→重放）+ 每端点 typed 契约
-│       │   ├── copy/          # A1 字典：{en.ts, zh.ts}，key=code/界面文案 key
-│       │   ├── track/         # A5：track(event, props) + 事件白名单
+│       │   ├── app/           # 路由与 RSC：page/layout；app/api/bff/ = BFF route handler
+│       │   ├── server/        # 服务端取数封装（BACKEND_API_BASE 直连）+ ISR 缓存策略
 │       │   ├── components/    # 展示组件（无业务）
-│       │   ├── routes/        # 页面级组件（移动优先断点）
-│       │   ├── lib/           # auth 状态、SW 注册等
-│       │   └── mocks/         # MSW handlers——按 openspec 契约手写/生成，后端未就绪时前端独立开发
+│       │   ├── lib/           # A1 copy 字典 / A5 track / cookie、格式化工具
+│       │   └── mocks/         # MSW（node interceptor）——后端未就绪时 RSC 取数替身
 │       ├── public/            # manifest.webmanifest、sw.js、icons
 │       └── tests/             # vitest 单测；e2e 见 scripts
 ├── scripts/                   # check.sh（两包各自 lint+test+build 的聚合入口）
@@ -65,6 +68,7 @@ my-first-project/
 
 边界纪律：`src/frontend` 不引 Java，`src/backend` 不引 npm 包；两包唯一共享物是
 **openspec 契约文本**（人工同步 TS interface ↔ Java DTO，量小不上 codegen，列入评审清单）。
+后端地址只存在于 Next **server runtime**（`BACKEND_API_BASE`），**禁止以任何 `NEXT_PUBLIC_*` 注入浏览器包**。
 
 ## 3. 接口约定（RESTful）
 
@@ -73,6 +77,7 @@ my-first-project/
 - 前缀 `/api/v1`；资源用复数名词：`/api/v1/todos`、`/api/v1/todos/{id}`。
 - 动作即方法：`GET` 列表/详情、`POST` 创建、`PATCH` 部分更新、`PUT` 全量替换（本期不用）、`DELETE` 删除。
 - 非资源型端点用动作名词：`/api/v1/auth/login`、`/api/v1/ask`。
+- 浏览器可见的对外路径一律 `/api/bff/*`（Next route handler），BFF 与 `/api/v1` 一一对应，不加业务逻辑。
 - 幂等性：`GET/DELETE` 必须幂等；`PATCH` 靠 `version` 乐观锁收敛；`POST` 默认不幂等（防重发是前端职责，见 todo spec 非目标）。
 
 ### 3.2 状态码语义（服务端强制）
@@ -81,7 +86,7 @@ my-first-project/
 |---|---|
 | 200/201/204 | 成功；201 带资源，204 空体 |
 | 400 | 请求本身不合法（`VALIDATION_FAILED / MALFORMED_REQUEST / UNKNOWN_FIELD / …`） |
-| 401 | 未认证（`AUTH_REQUIRED`）——前端触发 refresh |
+| 401 | 未认证（`AUTH_REQUIRED`）——BFF 触发 refresh |
 | 403 | 已认证但禁止（本期仅管理端 `FORBIDDEN`）；**资源归属不符不用 403，用 404**（防探测） |
 | 404 | 资源不存在（含"存在但非本人"） |
 | 409 | 状态冲突（`VERSION_CONFLICT / QUOTA_EXCEEDED / 邮箱已注册`） |
@@ -105,50 +110,58 @@ my-first-project/
   "fieldErrors": [ { "field": "title", "message": "…" } ], "traceId": "…" }
 ```
 
-**前端统一处理管线**（fetch 封装内实现，页面层不得各自 catch 散落处理）：
+**统一处理管线**（客户端 fetch 封装 + BFF 内实现，页面层不得各自 catch 散落处理）：
 
 ```
 响应非 2xx
- ├─ 401 且未重试过 → POST /auth/refresh（单飞锁）→ 成功则重放原请求；失败→清态跳登录
+ ├─ 401 且未重试过 → BFF 静默 refresh（单飞锁）→ 成功则重放原请求；失败→清 Cookie 回登录
  ├─ 429            → 读 Retry-After，指数退避重试（写操作最多 1 次）
  ├─ 400 VALIDATION_FAILED → 按 fieldErrors 的 field 就地标红（文案 = copy[code+field] || copy[code]）
  ├─ 409 VERSION_CONFLICT  → 弹冲突面板：展示 current 快照，用户选"用我的/用服务器的"
  ├─ 404/403/409 其他       → 全局错误条，copy[code] 取文案
- └─ 5xx/网络断开           → 断网:SW 缓存兜底（读）+ "稍后重试"（写）；5xx:显示 traceId 供报障
+ ├─ 5xx/网络断开           → 断网:SW 缓存兜底（读）+ "稍后重试"（写）；5xx:显示 traceId 供报障
+ └─ SSE 流式失败           → 服务端把错误编成流内 event: error（同错误封套）；
+                              流断不自动重试提问（防重复计费/重复落库），已收内容保留 + 手动重试按钮
 ```
 
 错误码登记表：每个 change 在 spec 里声明新增 code，归档时汇入 `openspec/specs/error-codes.md`（首个归档 change 时创建）。
 
-## 4. 跨域与鉴权
+## 4. 跨域与鉴权（v2 重写）
 
-### 4.1 三环境矩阵
+### 4.1 三环境矩阵（全零 CORS）
 
-| 环境 | 前端 | 后端 | 跨域方案 |
-|---|---|---|---|
-| dev | Vite dev server :5173（MSW 可关） | :8090 | `server.proxy: /api → :8090`，**同源，无 CORS** |
-| 本地联调（关 proxy） | :5173 直连 :8090 | :8090 | CORS 白名单 `http://localhost:5173` + `allowCredentials`，仅 dev profile 开启 |
-| 生产 | 静态产物（CDN/静态托管） | 容器 :8090 | **同源**：nginx `location /api` 反代 → 生产配置 CORS 关闭 |
+| 环境 | 浏览器面对 | Next 服务端 | 后端 | 跨域方案 |
+|---|---|---|---|---|
+| dev | Next dev :3002（同源，含 `/api/bff/*`） | 直连 `BACKEND_API_BASE=:8090` | :8090 | 浏览器→Next 天然同源；服务端对服务端无 CORS 概念 → **零 CORS** |
+| 本地直连联调（curl/接口测试工具打 :8090） | —（不经浏览器） | — | :8090 | CORS 白名单仅此时按需开 dev-profile；默认关闭 |
+| 生产 | nginx → Next 容器（唯一公网入口，`/api/bff/*` 也在 Next） | 内网直连后端 | 容器**仅内网** | 后端不暴露公网 → **零 CORS**；生产配置里 CORS 相关代码路径整段关闭 |
 
-CORS 白名单只存在于 dev profile；`OPTIONS` 预检放行并缓存 1h。生产若出现 CORS 需求 = 架构违规，先改本文。
+SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/event-stream`、
+`Cache-Control: no-cache`、`X-Accel-Buffering: no`；handler 内不聚合不分块，断链必须向上游 abort。
 
-### 4.2 鉴权流（A3 落地）
+### 4.2 鉴权流（A3 落地，v2）
 
-- 存储：accessToken（短 TTL，15min）**只存 JS 内存**——XSS 也带不走持久凭据；refreshToken（30d）存
-  `HttpOnly; SameSite=Lax; Secure(prod); Path=/api/v1/auth` Cookie，前端 JS 不可读。
-- 刷新：一次性 jti 轮换 + 重放即整族吊销（沿用已验证方案）；`POST /api/v1/auth/refresh` 是唯一接受该 Cookie 的端点。
-- 页面重载：内存 access 丢失 → bootstrap 时单飞调 refresh → 拿新 access 再水合 UI（期间骨架屏）。
-- 登出：吊销该用户全部 refresh 族 + Set-Cookie 清 `rt`。
-- 游客：仅 `permitAll` 的公开 GET（内容类模块）可匿名；私有模块（todo）不在 permitAll 名单，一律 401。
-- CSRF：写操作全部走 `Authorization: Bearer`（非 Cookie 自动携带），Cookie 只用于 refresh 且 Path 锁死、SameSite=Lax → 不引入 CSRF token。
+- **token 签发**：register/login 由 BFF 转发后端；后端在 **JSON body** 返回 `{accessToken, refreshToken}`，
+  由 BFF 写 Cookie 并从 BFF 响应体中**剥离**后返回前端——浏览器 JS 全程接触不到任何 token。
+- **存储**：`at`（access，15min，`HttpOnly; SameSite=Lax; Path=/api/bff; Secure(prod)`）；
+  `rt`（refresh，30d，`HttpOnly; SameSite=Lax; Path=/api/bff/auth; Secure(prod)`）。
+- **转发**：BFF 读 `at` → `Authorization: Bearer` 打后端；`at` 缺失/过期 → 单飞调
+  `POST /api/v1/auth/refresh`（`rt` 由 BFF 转 Header 携带）→ 轮换双 Cookie 后重放原请求。
+- **轮换与吊销**：一次性 jti 轮换 + 重放即整族吊销（沿用已验证方案）；登出=吊销该用户全部 refresh 族 + 清双 Cookie。
+- **SSR 再水合**：RSC 直接读 `at` 渲染已登录态；过期触发 BFF 静默刷新（骨架屏期间完成）。
+- **游客**：公开 GET（首页/攻略/场景卡）由 RSC 匿名直连后端 `permitAll` 端点；需登录操作（提问/写）在 BFF 缺 `at`/`rt` 时直接 401 `AUTH_REQUIRED`，客户端弹登录。
+- **CSRF 结论**：后端**只接受 Header 凭据，收到 Cookie 形态凭据一律 401**，浏览器的自动携带能力对后端失效 →
+  经典 CSRF 面归零，不引入 CSRF token。BFF 写端点另要求自有客户端注入的自定义头 `x-bff-client: 1`
+  （跨站简单请求无法携带自定义头，跨站 fetch 需预检而被同源策略拒），双保险。
 
 ## 5. 开发 / 构建 / 部署流程
 
 ### 5.1 各自流程
 
 ```
-前端：npm run dev    → :5173（MSW mock 后端契约，可独立开发）
-      npm run lint / typecheck / test  → vitest
-      npm run build  → dist/（纯静态：HTML/JS/SW/manifest）
+前端：npm run dev    → :3002（RSC 取数可走 MSW node interceptor，后端未起也能独立开发）
+      npm run lint / typecheck / test  → vitest（lib/copy + route handler 单测）
+      npm run build  → .next/standalone 产物（node 运行时）+ static + public
 后端：mvn spring-boot:run → :8090（IDEA/CLI 均可，不依赖前端）
       mvn test       → JUnit + 接口测试（对照 spec Scenario 命名）
       mvn package    → 可执行 jar → Docker 镜像
@@ -160,11 +173,11 @@ CORS 白名单只存在于 dev profile；`OPTIONS` 预检放行并缓存 1h。�
 
 | 维度 | 前端 | 后端 |
 |---|---|---|
-| 产物 | `dist/` 静态文件 | jar / 镜像 |
-| 部署 | 静态托管/CDN，秒级原子替换 | 容器滚动重启 |
-| 回滚 | 换回上一版静态目录 | 回滚镜像 tag |
+| 产物 | `.next/standalone` node 构建（镜像） | jar / 镜像 |
+| 部署 | nginx → Next 容器（唯一公网入口） | 容器仅内网，随 Next 的 BFF 契约被访问 |
+| 回滚 | 回滚镜像 tag | 回滚镜像 tag |
 | 发布顺序 | **后端先发**（新端点先可用），前端后发 | 后端必须向后兼容当前线上前端一整个版本 |
-| 契约测试 | mocks/handlers 与 api/ typed 定义同源自 spec | 接口测试断言 code/字段/状态码，与 spec Scenario 一一对应 |
+| 契约测试 | mocks/handlers 与 typed 定义同源自 spec | 接口测试断言 code/字段/状态码，与 spec Scenario 一一对应 |
 | 漂移防线 | code review 清单固定项：`spec ↔ TS interface ↔ Java DTO` 三方对照 | 同左 |
 
 依赖版本锁定：前端 lockfile 提交；后端 `pom.xml` 固定版本 + `mvn dependency:tree` 进评审。
@@ -173,8 +186,11 @@ CORS 白名单只存在于 dev profile；`OPTIONS` 预检放行并缓存 1h。�
 
 | 变量 | 侧 | 说明 |
 |---|---|---|
-| `SERVER_PORT=8090` | 后端 | |
+| `SERVER_PORT=8090` | 后端 | 仅内网监听，生产不对公网暴露 |
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | 后端 | 本地默认 MySQL 8.4 :3306，凭据只进 `.env`（不入库） |
 | `JWT_SECRET` | 后端 | ≥256bit；本地占位值仅限 dev profile |
-| `CORS_ALLOWED_ORIGIN` | 后端 | 仅 dev profile 生效 |
-| `VITE_API_BASE` | 前端 | dev 留空走 proxy；生产同源留空 |
+| `CORS_ALLOWED_ORIGIN` | 后端 | 默认关闭；仅本地直连 :8090 自测时按需开 dev-profile |
+| `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | Spring AI 接入（OpenAI 兼容端点）；行为契约在 add-ai-assistant spec |
+| `MODERATION_BASE_URL` / `MODERATION_API_KEY` | 后端 | A4 内容安全接口；**fail-closed** |
+| `BACKEND_API_BASE` | 前端（server runtime） | Next→后端内网地址；禁止 `NEXT_PUBLIC_` 前缀 |
+| `PORT=3002` | 前端 | Next 监听端口（本机 3000/3001 已占用） |
