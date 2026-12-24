@@ -14,14 +14,14 @@
 | Maven | 可用（mvn -v） | `mvn -v` |
 | MySQL | 8.4.9 本机（root/123456 为本地开发凭据，勿用于任何远程） | `mysql --version` |
 
-## 项目占位（首个 change 回填）
+## 项目登记（add-project-scaffold 回填，2026-12-24）
 
 | 项 | 值 |
 |---|---|
-| 后端端口 | TBD（避开 8080/8081/3000/3001 等已占用端口，定稿后登记） |
-| 前端端口 | TBD |
-| 数据库名 | TBD |
-| 必需环境变量 | 见 `.env.example`（尚未创建） |
+| 后端端口 | 8090（避开 8080/8081/3000/3001 已占用端口；`application.yml` 默认值与此一致） |
+| 前端端口 | 5173（Vite 默认，`vite.config.ts` 显式固定） |
+| 数据库名 | TBD（骨架未接库；todo change 引入 MySQL schema 时登记） |
+| 必需环境变量 | 见 `.env.example`：`SERVER_PORT` / `CORS_ALLOWED_ORIGIN` / `VITE_API_BASE`（全部有本地默认值，可不设） |
 
 ## 约定
 

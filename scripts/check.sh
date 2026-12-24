@@ -45,7 +45,28 @@ for d in openspec/changes/*/; do
 done
 [ "$found" -eq 0 ] && echo "  (无进行中 change)"
 
-# ---- 技术栈定稿后在此追加：lint / unit test / build ----
-# 例：npm run lint && npm test && npm run build
+echo "== 4. 渐进构建校验（对应包存在才执行，骨架阶段不阻塞） =="
+if [ -f src/backend/pom.xml ]; then
+  if (cd src/backend && mvn -q -B compile) >/dev/null 2>&1; then
+    ok "backend: mvn compile"
+  else
+    bad "backend: mvn compile 失败（cd src/backend && mvn -B compile 看详情）"
+  fi
+fi
+if [ -d src/frontend/node_modules ]; then
+  export PATH="/c/Program Files/nodejs:$PATH"
+  if (cd src/frontend && npm run --silent typecheck) >/dev/null 2>&1; then
+    ok "frontend: tsc --noEmit"
+  else
+    bad "frontend: typecheck 失败（cd src/frontend && npm run typecheck 看详情）"
+  fi
+  if (cd src/frontend && npm test --silent) >/dev/null 2>&1; then
+    ok "frontend: vitest"
+  else
+    bad "frontend: vitest 失败（cd src/frontend && npm test 看详情）"
+  fi
+elif [ -f src/frontend/package.json ]; then
+  echo "  [skip] frontend 依赖未安装：npm install 后本节将自动纳入 typecheck/test"
+fi
 
 if [ "$FAIL" -eq 0 ]; then echo "RESULT: PASS"; exit 0; else echo "RESULT: FAIL"; exit 1; fi

@@ -1,0 +1,10 @@
+server:
+  port: ${SERVER_PORT:8090}
+
+spring:
+  application:
+    name: my-first-project-backend
+
+app:
+  # dev 环境 Vite dev server 的白名单来源；生产同源部署时不使用（architecture.md §4）
+  cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}

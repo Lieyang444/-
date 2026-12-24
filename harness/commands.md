@@ -12,9 +12,11 @@
 
 ## 现状
 
-骨架阶段：`check.sh` 为占位实现（校验目录约定 + 文档齐全），`setup.sh`/`dev.sh` 未创建。
-前后端命令面契约（两包各自的 lint/test/build 聚合、:8090/:5173 双进程同停）已定稿于
-`docs/architecture.md` §5.1，随首个后端 change 实装进脚本。
+- `check.sh`：结构校验 + 渐进构建校验（`src/backend/pom.xml` 存在 → `mvn compile`；`src/frontend/node_modules` 存在 → `tsc --noEmit` + `vitest`）。
+- `dev.sh`：已实装，双服务同起（后端 :8090 / 前端 :5173），Ctrl+C 时 trap 同停。
+- `setup.sh`：未创建。前端依赖暂以 `cd src/frontend && npm install` 手工执行（Git Bash 需先按 `harness/env.md` 导出 Node PATH；`dev.sh`/`check.sh` 已内置该导出）。
+
+命令面契约（两包 lint/test/build 聚合、双进程同停）见 `docs/architecture.md` §5.1。
 
 ## 规则
 
