@@ -9,7 +9,7 @@
 
 | 决策点 | 结论 | 一句话理由 |
 |---|---|---|
-| 仓库形态 | 单仓双包：`src/backend` + `src/frontend` | 单人+AI 协作要求仓库自解释；独立的是**构建与部署**，不是仓库 |
+| 仓库形态 | 单仓双包：`backend/` + `frontend/`（根级；2026-12-24 自 `src/` 下提升） | 单人+AI 协作要求仓库自解释；独立的是**构建与部署**，不是仓库 |
 | 通信风格 | RESTful（HTTP/JSON），**不用 GraphQL** | 资源边界清晰、缓存/安全语义成熟、错误封装已定型；模块数量撑不起 GraphQL 的收益 |
 | API 版本 | 路径前缀 `/api/v1` | 破坏性变更才升 `/api/v2`，加字段不算 |
 | 前端形态 | **Next.js（App Router + TS）SSR + ISR + PWA**，本机端口 **3002** | 攻略/场景卡/首页是公开内容页：SEO 与移动端 LCP ≤ 2.5s 需要服务端渲染；PWA 壳层保离线（v2 修订） |
@@ -41,32 +41,31 @@
 ```
 my-first-project/
 ├── openspec/                  # 规格（接口契约的 source of truth 在这里）
-├── src/
-│   ├── backend/               # Spring Boot（Maven）
-│   │   ├── pom.xml
-│   │   ├── src/main/java/com/myfirstproject/backend/
-│   │   │   ├── common/        # ApiException、错误码、统一错误体、traceId
-│   │   │   ├── config/        # SecurityConfig、Jackson（驼峰/UTC）
-│   │   │   ├── auth/          # A3：注册/登录/refresh 轮换
-│   │   │   ├── ai/            # Spring AI：RAG 管道、SSE、审核前置
-│   │   │   └── <module>/      # 每个模块一个包：api/ service/ repo/
-│   │   ├── src/main/resources/{application.yml, db/migration/}
-│   │   └── src/test/java/     # 单测 + 接口测试（对照 spec Scenario）
-│   └── frontend/              # Next.js（App Router + TS；SSR/ISR + PWA；:3002）
-│       ├── package.json / next.config.ts（output: standalone）
-│       ├── src/
-│       │   ├── app/           # 路由与 RSC：page/layout；app/api/bff/ = BFF route handler
-│       │   ├── server/        # 服务端取数封装（BACKEND_API_BASE 直连）+ ISR 缓存策略
-│       │   ├── components/    # 展示组件（无业务）
-│       │   ├── lib/           # A1 copy 字典 / A5 track / cookie、格式化工具
-│       │   └── mocks/         # MSW（node interceptor）——后端未就绪时 RSC 取数替身
-│       ├── public/            # manifest.webmanifest、sw.js、icons
-│       └── tests/             # vitest 单测；e2e 见 scripts
+├── backend/                   # Spring Boot（Maven，根级包）
+│   ├── pom.xml
+│   ├── src/main/java/com/myfirstproject/backend/
+│   │   ├── common/        # ApiException、错误码、统一错误体、traceId
+│   │   ├── config/        # SecurityConfig、Jackson（驼峰/UTC）
+│   │   ├── auth/          # A3：注册/登录/refresh 轮换
+│   │   ├── ai/            # Spring AI：RAG 管道、SSE、审核前置
+│   │   └── <module>/      # 每个模块一个包：api/ service/ repo/
+│   ├── src/main/resources/{application.yml, db/migration/}
+│   └── src/test/java/     # 单测 + 接口测试（对照 spec Scenario）
+├── frontend/                # Next.js（App Router + TS；SSR/ISR + PWA；:3002）
+│   ├── package.json / next.config.ts（output: standalone）
+│   ├── src/
+│   │   ├── app/           # 路由与 RSC：page/layout；app/api/bff/ = BFF route handler
+│   │   ├── server/        # 服务端取数封装（BACKEND_API_BASE 直连）+ ISR 缓存策略
+│   │   ├── components/    # 展示组件（无业务）
+│   │   ├── lib/           # A1 copy 字典 / A5 track / cookie、格式化工具
+│   │   └── mocks/         # MSW（node interceptor）——后端未就绪时 RSC 取数替身
+│   ├── public/            # manifest.webmanifest、sw.js、icons
+│   └── tests/             # vitest 单测；e2e 见 scripts
 ├── scripts/                   # check.sh（两包各自 lint+test+build 的聚合入口）
 └── deploy/                    # 部署资产（随部署 change 落地）：nginx.conf、Dockerfile、compose
 ```
 
-边界纪律：`src/frontend` 不引 Java，`src/backend` 不引 npm 包；两包唯一共享物是
+边界纪律：`frontend/` 不引 Java，`backend/` 不引 npm 包；两包唯一共享物是
 **openspec 契约文本**（人工同步 TS interface ↔ Java DTO，量小不上 codegen，列入评审清单）。
 后端地址只存在于 Next **server runtime**（`BACKEND_API_BASE`），**禁止以任何 `NEXT_PUBLIC_*` 注入浏览器包**。
 

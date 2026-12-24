@@ -18,7 +18,7 @@
 
 ## 3. 实施迁移（另行批准后执行，逐条按 TDD）
 
-- [ ] 3.1 `src/frontend` 重建为 Next.js（App Router + TS + standalone 输出），删除 Vite 包 — 验证：`next build` + `typecheck` 绿，check.sh 第 4 节适配
+- [ ] 3.1 `frontend/`（根级）重建为 Next.js（App Router + TS + standalone 输出），删除 Vite 包 — 验证：`next build` + `typecheck` 绿，check.sh 第 4 节适配
 - [ ] 3.2 BFF 认证：`/api/bff/auth/*`（register/login/refresh/logout）+ at/rt Cookie + Bearer 转发 — 验证：浏览器 DevTools 中无任何 token 可见
 - [ ] 3.3 BFF 写操作通道：`x-bff-client` 头强制 + 429/400 透传语义 — 验证：CSRF 模拟用例（cross-site form/fetch）被拒
 - [ ] 3.4 SSE 透传 handler（不缓冲、断链清理、超时预算） — 验证：mock 后端流式 200 chunk 无聚合

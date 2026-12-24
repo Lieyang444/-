@@ -32,7 +32,7 @@ SSR 意味着前端进程有自己的服务端运行时，token 存放、CSRF �
 
 - `docs/architecture.md`：§0/§2/§3.4/§4/§5/§6 修订（本 change 内完成）。
 - `openspec/project.md` 技术栈行、`harness/env.md`、`.env.example`：端口/变量回填。
-- 已交付的 `src/frontend`（Vite SPA）被本决议**取代**；迁移任务在 tasks.md §3 登记，
+- 已交付的 Vite SPA 前端包（现为根级 `frontend/`）被本决议**取代**；迁移任务在 tasks.md §3 登记，
   **须另行批准后才动代码**——本文档只改契约，不写实现。
 - 待起草的模块 spec（account/guides/ai-assistant/home）全部继承本修订后的 §4 鉴权与 §3 接口契约。
 

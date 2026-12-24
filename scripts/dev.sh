@@ -19,11 +19,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "[dev] backend  -> http://localhost:8090 (/api/v1/health)"
-(cd src/backend && mvn -q spring-boot:run) &
+(cd backend && mvn -q spring-boot:run) &
 BACKEND_PID=$!
 
 echo "[dev] frontend -> http://localhost:5173"
-(cd src/frontend && npm run dev) &
+(cd frontend && npm run dev) &
 FRONTEND_PID=$!
 
 wait
