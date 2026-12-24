@@ -103,6 +103,12 @@ function gateProblems(bodyMd: string, linksRaw: string, verified: string): CopyK
   return out;
 }
 
+// 无攻略的景点也进表单（Save 走 POST 创建首篇）；仅编辑态复用 listForm。
+const EMPTY_GUIDE_FORM: GuideForm = {
+  bodyMd: "", requiresBooking: false, passportChannelNote: "", docsRequired: "",
+  paymentNote: "", checklist: "", sourceLinks: "[]", lastVerifiedAt: "",
+};
+
 const listForm = (g: GuideDto): GuideForm => ({
   bodyMd: g.bodyMd ?? "",
   requiresBooking: Boolean(g.requiresBooking),
@@ -221,7 +227,7 @@ export function AdminConsole() {
     await act(async () => {
       const d = await apiFetch<AttrDetail>(`/admin/attractions/${row.id}`);
       setAttrDetail(d);
-      setGForm(d.guide ? listForm(d.guide) : null);
+      setGForm(d.guide ? listForm(d.guide) : EMPTY_GUIDE_FORM);
     });
     setErrKey(null);
   }
@@ -240,6 +246,10 @@ export function AdminConsole() {
           body: JSON.stringify({ attractionId: attrDetail.id, ...guidePayload(gForm) }),
         });
       }
+      // 重取详情：首篇创建后拿到 guide id，发布/下线钮立即可用。
+      const d = await apiFetch<AttrDetail>(`/admin/attractions/${attrDetail.id}`);
+      setAttrDetail(d);
+      setGForm(d.guide ? listForm(d.guide) : EMPTY_GUIDE_FORM);
       await refresh();
     });
   }
@@ -402,9 +412,8 @@ export function AdminConsole() {
               <h2>
                 {tt("admin.editGuide")} · <code>{attrDetail.slug}</code>
               </h2>
-              {!gForm ? (
-                <p>{tt("admin.guideNone")}</p>
-              ) : (
+              {!attrDetail.guide && <p>{tt("admin.guideNone")}</p>}
+              {gForm && (
                 <>
                   <label>
                     {tt("admin.field.bodyMd")}{" "}
@@ -450,10 +459,11 @@ export function AdminConsole() {
                     <button type="button" onClick={() => void saveGuide()} disabled={busy}>
                       {tt("admin.action.save")}
                     </button>{" "}
-                    <button type="button" onClick={() => void publishGuide()} disabled={busy || guideWarnings.length > 0}>
+                    <button type="button" onClick={() => void publishGuide()}
+                      disabled={busy || !attrDetail.guide || guideWarnings.length > 0}>
                       {tt("admin.action.publish")}
                     </button>{" "}
-                    <button type="button" onClick={() => void offlineGuide()} disabled={busy}>
+                    <button type="button" onClick={() => void offlineGuide()} disabled={busy || !attrDetail.guide}>
                       {tt("admin.action.offline")}
                     </button>
                   </p>
