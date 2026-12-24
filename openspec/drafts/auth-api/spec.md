@@ -1,9 +1,9 @@
 # Spec 草案: Auth 后端 API 设计（注册 / 登录 / Token 验证）
 
-> **状态：设计探索草案**，不是已生效事实源；已生效行为以 `openspec/specs/auth/spec.md`（R1–R9）为准。
+> **状态：API 参考规格（2026-12-24 apply 定稿）**，已与现行实现逐条对齐；已生效行为的事实源仍以 `openspec/specs/auth/spec.md`（R1–R9）为准，本稿提供面向页面/调用方的接口速查视角。
 > **依据**：登录注册浮层 `frontend/src/components/AuthModal.tsx`、请求封装 `frontend/src/lib/api.ts` 与 `session.ts`、BFF `frontend/src/server/bff.ts`、`docs/architecture.md` §3–§4、`backend/src/main/java/com/myfirstproject/backend/auth/*`。
 > **核心范围**：注册、登录、Token 验证（access 验签与 refresh 轮换）。登出、Trip 档案仅列接口边界，不展开。
-> **原则**：已实现并可运行的接口不重新设计、不重复实现；本稿把现行契约系统化，供后续扩展评审。
+> **原则**：已实现并可运行的接口不重新设计、不重复实现；本稿把现行契约系统化，供后续扩展评审。§3 的开放问题不预设结论，需各自立 change 后才进入 apply。
 
 ## 1. 设计讨论摘要
 
@@ -136,5 +136,5 @@
 1. **邮箱验证触发入口**：`email_unverified` 状态与 403 已落地，但注册仍默认 `active`；是否新增验证邮件/验证码签发与核验端点，以及注册后是否改为 `email_unverified`？若引入 `verification_code`，需同时落 R8 禁止回显约束。
 2. **注册暴露 email 存在性**：当前 register 返回 409 `EMAIL_TAKEN`（产品已接受）；若未来要防枚举，需评估与登录同形策略的一致性。
 3. **账户状态是否对端上可见**：当前 `status` 仅服务端内部使用，不进 `user` 响应；前端是否需要展示"已锁定/待验证"的差异化引导？
-4. **文档同步**：`docs/architecture.md` §3.2 状态码语义表早于 R9 落地，尚未登记 `423 locked` 与 `403 email_unverified`（表中 403 仍注"本期仅管理端"），建议在下一次架构文档维护时同步。
+4. **文档同步（已闭合）**：`docs/architecture.md` §3.2/§3.4 已同步登记 `423 ACCOUNT_LOCKED`、`403 EMAIL_UNVERIFIED`、`deleted` 复用既有 401 同形，以及 403/423 不触发 BFF 静默刷新重放。
 5. **字段扩展**：`AuthModal` 目前只有 email/password；若后续需要昵称、邀请码、图形验证码，须走 body 白名单扩展（400 `UNKNOWN_FIELD` 会拒绝未登记字段）并同步 en/zh 词典与 BFF 透传。

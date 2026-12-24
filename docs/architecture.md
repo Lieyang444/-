@@ -85,11 +85,12 @@ my-first-project/
 |---|---|
 | 200/201/204 | 成功；201 带资源，204 空体 |
 | 400 | 请求本身不合法（`VALIDATION_FAILED / MALFORMED_REQUEST / UNKNOWN_FIELD / …`） |
-| 401 | 未认证（`AUTH_REQUIRED`）——BFF 触发 refresh |
-| 403 | 已认证但禁止（本期仅管理端 `FORBIDDEN`）；**资源归属不符不用 403，用 404**（防探测） |
+| 401 | 未认证（`AUTH_REQUIRED`）——BFF 触发 refresh；`deleted` 账户沿用所在端点既有 401 码同形防探测，不泄露注销事实（auth R9） |
+| 403 | 已认证但禁止（管理端 `FORBIDDEN`；auth `email_unverified` → `EMAIL_UNVERIFIED`）；**资源归属不符不用 403，用 404**（防探测） |
 | 404 | 资源不存在（含"存在但非本人"） |
 | 409 | 状态冲突（`VERSION_CONFLICT / QUOTA_EXCEEDED / 邮箱已注册`） |
 | 413 / 429 | 请求体超限 / 限流（429 必带 `Retry-After`） |
+| 423 | 账户锁定（auth `locked` → `ACCOUNT_LOCKED`，认证与受保护访问暂不可用） |
 | 5xx | 服务端错误，仅 `{code:"INTERNAL", message固定文案, traceId}` |
 
 ### 3.3 数据交互格式
@@ -114,10 +115,11 @@ my-first-project/
 ```
 响应非 2xx
  ├─ 401 且未重试过 → BFF 静默 refresh（单飞锁）→ 成功则重放原请求；失败→清 Cookie 回登录
+ ├─ 403/423         → auth 状态闸门（EMAIL_UNVERIFIED / ACCOUNT_LOCKED）：按 code 显示本地文案，不触发 refresh 重放
  ├─ 429            → 读 Retry-After，指数退避重试（写操作最多 1 次）
  ├─ 400 VALIDATION_FAILED → 按 fieldErrors 的 field 就地标红（文案 = copy[code+field] || copy[code]）
  ├─ 409 VERSION_CONFLICT  → 弹冲突面板：展示 current 快照，用户选"用我的/用服务器的"
- ├─ 404/403/409 其他       → 全局错误条，copy[code] 取文案
+ ├─ 404/409 其他          → 全局错误条，copy[code] 取文案
  ├─ 5xx/网络断开           → 断网:SW 缓存兜底（读）+ "稍后重试"（写）；5xx:显示 traceId 供报障
  └─ SSE 流式失败           → 服务端把错误编成流内 event: error（同错误封套）；
                               流断不自动重试提问（防重复计费/重复落库），已收内容保留 + 手动重试按钮

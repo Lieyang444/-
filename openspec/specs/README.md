@@ -14,4 +14,4 @@
 | home | `home/spec.md` | 2026-12-24（合流自 add-home-feed） |
 | qa | `qa/spec.md` | 2026-12-24（合流自 add-ai-assistant） |
 
-另：全站错误码登记表见 `error-codes.md`（architecture.md §3.4）。
+另：全站错误码登记表见 `error-codes.md`（architecture.md §3.4）；Auth 注册/登录/Token 验证的调用方视角 API 速查见 `../drafts/auth-api/spec.md`（已与 `auth/spec.md` R1–R9 对齐，开放问题另立 change）。
