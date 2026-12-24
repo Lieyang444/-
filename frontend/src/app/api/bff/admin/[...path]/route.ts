@@ -1,0 +1,24 @@
+// /api/bff/admin/** → 后端 /api/v1/admin/**（1:1 登记零业务；tasks 3.3 控制台全部读写）。
+// 路径段逐段 encodeURIComponent：Next 已解码 params，原样拼接会把 %2e%2e/查询符注入上游 URL。
+import { forward } from "../../../../../server/bff";
+
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ path: string[] }> };
+
+async function upstreamPath(ctx: Ctx): Promise<string> {
+  const { path } = await ctx.params;
+  return "/api/v1/admin/" + (path ?? []).map(encodeURIComponent).join("/");
+}
+
+export async function GET(req: Request, ctx: Ctx) {
+  return forward(req, { path: await upstreamPath(ctx), auth: true });
+}
+
+export async function POST(req: Request, ctx: Ctx) {
+  return forward(req, { path: await upstreamPath(ctx), auth: true, write: true });
+}
+
+export async function PATCH(req: Request, ctx: Ctx) {
+  return forward(req, { path: await upstreamPath(ctx), auth: true, write: true });
+}

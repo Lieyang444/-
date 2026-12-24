@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { serverFetch } from "../server/backend";
 import { AccountWidget } from "../components/AccountWidget";
 import { HealthButton } from "../components/HealthButton";
@@ -21,6 +22,9 @@ export default async function HomePage() {
     <main>
       <h1>{t("app.title", undefined, "en")}</h1>
       <p>{up ? t("health.serverUp", undefined, "en") : t("health.serverDown", undefined, "en")}</p>
+      <p>
+        <Link href="/attractions">{t("nav.guides", undefined, "en")}</Link>
+      </p>
       <AccountWidget />
       <HealthButton />
     </main>

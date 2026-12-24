@@ -7,6 +7,10 @@ export const TRACK_EVENTS = [
   "auth_login_fail",
   "auth_logout",
   "profile_save",
+  // add-attraction-guides 3.4（spec A5 登记名，逐字）：
+  "guide_view",
+  "card_view",
+  "guide_filter_search",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 
