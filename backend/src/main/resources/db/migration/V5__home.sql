@@ -21,7 +21,9 @@ CREATE TABLE posts (
     id          CHAR(36)              NOT NULL,
     title       VARCHAR(200)          NOT NULL,
     bodyMd      MEDIUMTEXT            NOT NULL,
-    cityCode    VARCHAR(16)           NULL,
+    -- CHAR(6) 与父列 cities.code 同型（V3 attractions 同判例）：utf8mb4_0900_ai_ci 为
+    -- NO PAD，VARCHAR 引 CHAR(6) 主键时 FK 比对含存储侧右补位 → 一切有效值 1452（dev 实测）。
+    cityCode    CHAR(6)               NULL,
     cardId      CHAR(36)              NULL,
     userId      CHAR(36)              NULL,                     -- editor 种子可空（社区 P1 启用 user）
     authorType  ENUM('user', 'editor') NOT NULL DEFAULT 'editor',
