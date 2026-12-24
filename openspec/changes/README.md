@@ -1,0 +1,9 @@
+# changes/ — 进行中的变更
+
+- 一个变更一个目录（kebab-case、动词开头）：`add-home-feed/`、`refactor-auth/`…
+- 从 `templates/` 复制四个文件起步；模板用法见 `openspec/AGENTS.md`。
+- 规则：一次只推进一个 change；未获用户批准不进入实现；完成即移入 `archive/`。
+
+## 进行中
+
+（暂无进行中的 change。）
