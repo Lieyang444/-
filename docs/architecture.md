@@ -12,7 +12,7 @@
 | 仓库形态 | 单仓双包：`backend/` + `frontend/`（根级；2026-12-24 自 `src/` 下提升） | 单人+AI 协作要求仓库自解释；独立的是**构建与部署**，不是仓库 |
 | 通信风格 | RESTful（HTTP/JSON），**不用 GraphQL** | 资源边界清晰、缓存/安全语义成熟、错误封装已定型；模块数量撑不起 GraphQL 的收益 |
 | API 版本 | 路径前缀 `/api/v1` | 破坏性变更才升 `/api/v2`，加字段不算 |
-| 前端形态 | **Next.js（App Router + TS）SSR + ISR + PWA**，本机端口 **3002** | 攻略/场景卡/首页是公开内容页：SEO 与移动端 LCP ≤ 2.5s 需要服务端渲染；PWA 壳层保离线（v2 修订） |
+| 前端形态 | **Next.js（App Router + TS）SSR + ISR + PWA**，本机端口 **3000** | 攻略/场景卡/首页是公开内容页：SEO 与移动端 LCP ≤ 2.5s 需要服务端渲染；PWA 壳层保离线（v2 修订） |
 | 后端 | Spring Boot + Security + JWT + **Spring AI（RAG）**，端口 **8090**（仅内网监听） | 避开 8080/8081；向量存储采 MySQL 8.4 原生 VECTOR + Spring AI VectorStore，不引新中间件 |
 | 通信拓扑 | 浏览器只与 Next 同源通信；Next 双角色：RSC 服务端取数 + **BFF**（`/api/bff/*`）；后端仅内网 | token 不进浏览器 JS；SSE/写操作统一收口；公网入口唯一 |
 | 跨域策略 | **三环境零 CORS**；CORS 白名单仅保留为后端自测直连的可选 dev-profile 开关 | 同源在"浏览器只找 Next" topology 下天然成立 |
@@ -51,7 +51,7 @@ my-first-project/
 │   │   └── <module>/      # 每个模块一个包：api/ service/ repo/
 │   ├── src/main/resources/{application.yml, db/migration/}
 │   └── src/test/java/     # 单测 + 接口测试（对照 spec Scenario）
-├── frontend/                # Next.js（App Router + TS；SSR/ISR + PWA；:3002）
+├── frontend/                # Next.js（App Router + TS；SSR/ISR + PWA；:3000）
 │   ├── package.json / next.config.ts（output: standalone）
 │   ├── src/
 │   │   ├── app/           # 路由与 RSC：page/layout；app/api/bff/ = BFF route handler
@@ -131,7 +131,7 @@ my-first-project/
 
 | 环境 | 浏览器面对 | Next 服务端 | 后端 | 跨域方案 |
 |---|---|---|---|---|
-| dev | Next dev :3002（同源，含 `/api/bff/*`） | 直连 `BACKEND_API_BASE=:8090` | :8090 | 浏览器→Next 天然同源；服务端对服务端无 CORS 概念 → **零 CORS** |
+| dev | Next dev :3000（同源，含 `/api/bff/*`） | 直连 `BACKEND_API_BASE=:8090` | :8090 | 浏览器→Next 天然同源；服务端对服务端无 CORS 概念 → **零 CORS** |
 | 本地直连联调（curl/接口测试工具打 :8090） | —（不经浏览器） | — | :8090 | CORS 白名单仅此时按需开 dev-profile；默认关闭 |
 | 生产 | nginx → Next 容器（唯一公网入口，`/api/bff/*` 也在 Next） | 内网直连后端 | 容器**仅内网** | 后端不暴露公网 → **零 CORS**；生产配置里 CORS 相关代码路径整段关闭 |
 
@@ -158,7 +158,7 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 ### 5.1 各自流程
 
 ```
-前端：npm run dev    → :3002（RSC 取数可走 MSW node interceptor，后端未起也能独立开发）
+前端：npm run dev    → :3000（RSC 取数可走 MSW node interceptor，后端未起也能独立开发）
       npm run lint / typecheck / test  → vitest（lib/copy + route handler 单测）
       npm run build  → .next/standalone 产物（node 运行时）+ static + public
 后端：mvn spring-boot:run → :8090（IDEA/CLI 均可，不依赖前端）
@@ -192,4 +192,4 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | Spring AI 接入（OpenAI 兼容端点）；行为契约在 add-ai-assistant spec |
 | `MODERATION_BASE_URL` / `MODERATION_API_KEY` | 后端 | A4 内容安全接口；**fail-closed** |
 | `BACKEND_API_BASE` | 前端（server runtime） | Next→后端内网地址；禁止 `NEXT_PUBLIC_` 前缀 |
-| `PORT=3002` | 前端 | Next 监听端口（本机 3000/3001 已占用） |
+| `PORT=3000` | 前端 | Next 监听端口（2026-12-24 起切回 3000，实测空闲；历史上曾因 3000/3001 被占迁 3002） |

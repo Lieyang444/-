@@ -13,7 +13,7 @@
 ## 现状
 
 - `check.sh`：结构校验 + 渐进构建校验（`backend/pom.xml` 存在 → `mvn test`；`frontend/node_modules` 存在 → `tsc --noEmit` + `vitest`）。
-- `dev.sh`：已实装，双服务同起（后端 :8090 / 前端 :3002 Next.js，浏览器仅面对 :3002），Ctrl+C 时 trap 同停。
+- `dev.sh`：已实装，双服务同起（后端 :8090 / 前端 :3000 Next.js，浏览器仅面对 :3000），Ctrl+C 时 trap 同停。
 - `setup.sh`：未创建。前端依赖暂以 `cd frontend && npm install` 手工执行（Git Bash 需先按 `harness/env.md` 导出 Node PATH；`dev.sh`/`check.sh` 已内置该导出）。
 
 命令面契约（两包 lint/test/build 聚合、双进程同停）见 `docs/architecture.md` §5.1。

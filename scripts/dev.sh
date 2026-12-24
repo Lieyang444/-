@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# dev.sh — 同时拉起后端(:8090)与前端(:3002, Next.js)开发服务器；Ctrl+C 时 trap 保证两个进程一起退出。
-# 浏览器只面对 :3002（页面 + /api/bff/* 同源，BFF 服务端转直连 :8090），全零 CORS（architecture.md §4）。
+# dev.sh — 同时拉起后端(:8090)与前端(:3000, Next.js)开发服务器；Ctrl+C 时 trap 保证两个进程一起退出。
+# 浏览器只面对 :3000（页面 + /api/bff/* 同源，BFF 服务端转直连 :8090），全零 CORS（architecture.md §4）。
 set -u
 cd "$(dirname "$0")/.."
 
@@ -22,7 +22,7 @@ echo "[dev] backend  -> http://localhost:8090 (/api/v1/health)"
 (cd backend && mvn -q spring-boot:run) &
 BACKEND_PID=$!
 
-echo "[dev] frontend -> http://localhost:3002 (SSR + /api/bff/*)"
+echo "[dev] frontend -> http://localhost:3000 (SSR + /api/bff/*)"
 (cd frontend && npm run dev) &
 FRONTEND_PID=$!
 
