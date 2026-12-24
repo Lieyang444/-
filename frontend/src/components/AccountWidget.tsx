@@ -8,7 +8,7 @@ import { fetchMe, type Me } from "../lib/session";
 import { track } from "../lib/track";
 import { AuthModal, type AuthMode } from "./AuthModal";
 
-export function AccountWidget() {
+export function AccountWidget({ className }: { className?: string } = {}) {
   const [locale] = useState(detectLocale);
   const [me, setMe] = useState<Me | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -39,7 +39,7 @@ export function AccountWidget() {
   if (!loaded) return null;
   const tt = (key: Parameters<typeof t>[0], vars?: Record<string, string | number>) => t(key, vars, locale);
   return (
-    <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+    <span className={className} style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
       {me ? (
         <>
           <span>{tt("auth.signedInAs", { email: me.email })}</span>

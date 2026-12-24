@@ -1,6 +1,6 @@
 // A1：en 为主语言词典，键即语义 key；接口不返回文案（只回 code）。
 export const en = {
-  "app.title": "My First Project",
+  "app.title": "WanderChina",
   "health.button": "Check backend health",
   "health.ok": "Backend is UP",
   "health.error": "Backend request failed ({code})",
@@ -126,6 +126,16 @@ export const en = {
   "home.section.hotAttractions": "Popular attractions",
   "home.section.hotPosts": "Popular questions",
   "home.section.sceneEntries": "Popular scenarios",
+  // 2026-12-24 首页杂志化改版（add-home-feed 3.4 的增补装饰文案键；hero CTA 原文逐字未动）
+  "home.issue": "Issue 01 — Field Edition",
+  "home.cover.l1": "China,",
+  "home.cover.l2": "decoded.",
+  "home.cover.deck": "Guides, live answers and scenario cards for travellers touching down in China — sourced, dated, verified.",
+  "home.kicker.edit": "The Edit",
+  "home.kicker.ground": "On the Ground",
+  "home.kicker.voices": "Voices",
+  "home.kicker.desk": "The Service Desk",
+  "home.colophon": "WanderChina — travel intelligence for China, in plain English.",
   "post.replies": "{count} replies",
   "post.relatedCard": "Related scenario card",
   // add-ai-assistant 3.x：/ask 对话页（A1：错误只认 code→key，未登记 code 回落 generic）。

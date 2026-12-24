@@ -1,0 +1,697 @@
+/* 首页杂志化改版（2026-12-24）：国际时尚刊物的编辑式版式，WanderChina 品牌调性。
+   原则：Didone 衬线大字（Bodoni Moda）+ 现代无衬线（Archivo Variable）、大留白大对比、
+   纸白/墨黑/朱红三色系统、纯 CSS 视觉（无图片资产依赖）。仅首页作用域。 */
+
+.page {
+  --paper: #f7f4ee;
+  --card: #fffdf9;
+  --ink: #141414;
+  --muted: #6f6a60;
+  --sand: #ddd6c8;
+  --accent: #e8442e;
+  --font-display: "Bodoni Moda", "Didot", "Bodoni MT", Georgia, serif;
+  --font-ui: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page ::selection {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ---------- 刊头 ---------- */
+
+.masthead {
+  padding: clamp(0.9rem, 2.5vw, 1.6rem) clamp(1.25rem, 4vw, 3.5rem) 0;
+}
+
+.mastRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: clamp(0.8rem, 2vw, 1.4rem);
+}
+
+.issue {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--muted);
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(2.9rem, 11.5vw, 10.5rem);
+  line-height: 0.92;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.strip {
+  margin-top: clamp(0.9rem, 2.5vw, 1.6rem);
+  border-block: 1px solid var(--ink);
+  text-align: center;
+  padding: 0.7rem 0;
+}
+
+.stripLink {
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  padding: 0.35rem 0.6rem;
+}
+
+.stripLink:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.45em;
+}
+
+/* 刊头账户件：ghost/solid 胶囊按钮（globals 默认按钮的覆盖，仅首页作用域） */
+
+.account > button {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  padding: 0.45rem 1.15rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  transition: background 0.2s, color 0.2s;
+}
+
+.account > button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.account > button + button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.account > button + button:hover {
+  background: #c93520;
+  border-color: #c93520;
+  color: #fff;
+}
+
+.account > span,
+.account > a {
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.account > a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+
+/* ---------- 封面首屏 ---------- */
+
+.cover {
+  position: relative;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  min-height: clamp(560px, 84svh, 940px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(3rem, 9vh, 6.5rem) clamp(1.25rem, 4vw, 3.5rem) 0;
+}
+
+.cover::after {
+  /* 胶片噪点：SVG feTurbulence，压住纯色的塑料感 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+.watermark {
+  position: absolute;
+  right: -0.05em;
+  bottom: -0.25em;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(18rem, 42vw, 44rem);
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(247, 244, 238, 0.13);
+  user-select: none;
+  pointer-events: none;
+}
+
+.coverRail {
+  position: absolute;
+  top: clamp(2.5rem, 8vh, 5rem);
+  right: clamp(1.1rem, 2.6vw, 2.4rem);
+  writing-mode: vertical-rl;
+  font-size: 0.64rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.42em;
+  color: rgba(247, 244, 238, 0.5);
+  border-left: 1px solid rgba(247, 244, 238, 0.28);
+  padding-left: 0.9rem;
+}
+
+.coverInner {
+  position: relative;
+  z-index: 1;
+  max-width: 72rem;
+  margin-inline: auto;
+  width: 100%;
+  padding-right: clamp(0rem, 6vw, 5rem);
+}
+
+.headline {
+  margin: 0;
+}
+
+.headlineA,
+.headlineB {
+  display: block;
+  font-family: var(--font-display);
+  line-height: 0.9;
+}
+
+.headlineA {
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(3.8rem, 13vw, 12.5rem);
+  color: rgba(247, 244, 238, 0.92);
+}
+
+.headlineB {
+  font-weight: 900;
+  font-size: clamp(4.4rem, 15.5vw, 14.5rem);
+  text-transform: lowercase;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+}
+
+.deck {
+  margin: clamp(1.6rem, 4vh, 2.6rem) 0 0;
+  max-width: 33rem;
+  font-size: clamp(0.95rem, 1.3vw, 1.08rem);
+  line-height: 1.75;
+  font-weight: 400;
+  color: rgba(247, 244, 238, 0.72);
+}
+
+/* hero CTA（文案逐字锁定，样式仅作用 direct child，不侵入 AuthModal） */
+.cta {
+  margin-top: clamp(2rem, 5vh, 3.2rem);
+}
+
+.cta > button {
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  color: #fff;
+  padding: 1.15rem 2.6rem;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.cta > button:hover {
+  background: #f5573f;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px -12px rgba(232, 68, 46, 0.65);
+}
+
+.cta > button:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 4px;
+}
+
+/* 城市跑马灯 */
+.ticker {
+  position: relative;
+  z-index: 1;
+  margin-top: clamp(3rem, 9vh, 6rem);
+  border-top: 1px solid rgba(247, 244, 238, 0.22);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.tickerTrack {
+  display: flex;
+  width: max-content;
+  animation: tickerScroll 42s linear infinite;
+}
+
+.tickerGroup {
+  flex: none;
+  padding: 1rem 2rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.34em;
+  color: rgba(247, 244, 238, 0.55);
+  white-space: nowrap;
+}
+
+@keyframes tickerScroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickerTrack {
+    animation: none;
+  }
+}
+
+/* ---------- 栏目通用 ---------- */
+
+.section {
+  max-width: 78rem;
+  margin: clamp(4rem, 10vh, 7.5rem) auto 0;
+  padding-inline: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+.secHead {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(1rem, 3vw, 2rem);
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 1.1rem;
+  margin-bottom: clamp(1.8rem, 4vw, 2.8rem);
+}
+
+.secNo {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(2.2rem, 4.5vw, 3.6rem);
+  line-height: 0.75;
+  color: var(--accent);
+}
+
+.kicker {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.34em;
+  color: var(--muted);
+}
+
+.secTitle {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.9rem, 4.4vw, 3.4rem);
+  line-height: 1;
+  letter-spacing: -0.005em;
+}
+
+/* ---------- 01 编辑推荐：杂志目录页式点线行 ---------- */
+
+.editList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.editRow {
+  border-bottom: 1px solid var(--sand);
+}
+
+.editRow:first-child {
+  border-top: 1px solid var(--sand);
+}
+
+.editLink {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(0.8rem, 2vw, 1.4rem);
+  padding: clamp(1rem, 2.6vw, 1.5rem) 0.35rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.2s, padding-left 0.2s;
+}
+
+.editLink:hover {
+  background: var(--card);
+  padding-left: 0.9rem;
+}
+
+.editNo {
+  flex: none;
+  width: 2.4rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.05rem;
+  color: var(--muted);
+}
+
+.editTitle {
+  font-size: clamp(1.05rem, 2vw, 1.55rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.editLink:hover .editTitle {
+  color: var(--accent);
+}
+
+.editDots {
+  flex: 1;
+  min-width: 1.5rem;
+  border-bottom: 1px dotted rgba(20, 20, 20, 0.35);
+  transform: translateY(-0.35rem);
+}
+
+.editCity {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.26em;
+  color: var(--muted);
+}
+
+.editArrow {
+  flex: none;
+  font-size: 1rem;
+  transition: transform 0.2s, color 0.2s;
+}
+
+.editLink:hover .editArrow {
+  color: var(--accent);
+  transform: translate(3px, -3px);
+}
+
+/* ---------- 02 热门景点：duotone 封面卡矩阵 ---------- */
+
+.groundGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1.1rem, 2.6vw, 2.1rem);
+}
+
+.groundCard {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.groundCover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 4 / 5;
+  padding: 1.25rem;
+  background: linear-gradient(160deg, #1b2a4a, #0d1526);
+  transition: transform 0.25s;
+}
+
+.groundCover::after {
+  content: "";
+  position: absolute;
+  inset: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.groundCard:hover .groundCover {
+  transform: translateY(-4px);
+}
+
+/* duotone 色板轮换（深调统一，白色大字压得住） */
+.groundItem:nth-child(6n + 2) .groundCover {
+  background: linear-gradient(160deg, #8f2a1c, #3a100a);
+}
+.groundItem:nth-child(6n + 3) .groundCover {
+  background: linear-gradient(160deg, #1e3a2f, #0a1712);
+}
+.groundItem:nth-child(6n + 4) .groundCover {
+  background: linear-gradient(160deg, #4a2340, #1b0d18);
+}
+.groundItem:nth-child(6n + 5) .groundCover {
+  background: linear-gradient(160deg, #14343f, #071518);
+}
+.groundItem:nth-child(6n + 6) .groundCover {
+  background: linear-gradient(160deg, #6b5233, #241a0f);
+}
+
+.groundNo {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(3.2rem, 8vw, 5rem);
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.groundCityTag {
+  align-self: flex-start;
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: rgba(255, 255, 255, 0.85);
+  border-top: 1px solid rgba(255, 255, 255, 0.45);
+  padding-top: 0.65rem;
+}
+
+.groundName {
+  display: block;
+  margin-top: 0.9rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.groundCard:hover .groundName {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* ---------- 03 热门问答：衬线引语卡 ---------- */
+
+.voicesGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(1.1rem, 2.6vw, 2.1rem);
+}
+
+.voiceCard {
+  background: var(--card);
+  border: 1px solid var(--sand);
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.voiceCard:hover {
+  border-color: var(--ink);
+  transform: translateY(-3px);
+}
+
+.voiceLink {
+  display: block;
+  height: 100%;
+  padding: clamp(1.4rem, 2.6vw, 1.9rem);
+  color: inherit;
+  text-decoration: none;
+}
+
+.voiceQuote {
+  margin: 0 0 0.9rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  line-height: 1.28;
+}
+
+.voiceExcerpt {
+  margin: 0 0 1.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.voiceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.55rem;
+  row-gap: 0.3rem;
+  margin: 0;
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--muted);
+}
+
+.voiceMeta span {
+  white-space: nowrap;
+}
+
+.voiceLink:hover .voiceQuote {
+  color: var(--accent);
+}
+
+/* ---------- 04 场景入口：发丝线分隔的栏目方阵 ---------- */
+
+/* 发丝线方格：边框画在 tile 自身而非容器底（容器底画法在行末留空时会露出墨块） */
+.deskGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  border-top: 1px solid var(--ink);
+  border-left: 1px solid var(--ink);
+}
+
+.deskTile {
+  background: var(--paper);
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  transition: background 0.2s, color 0.2s;
+}
+
+.deskTile:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.deskTile a {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.9rem;
+  min-height: 10.5rem;
+  padding: 1.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.deskTag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  color: var(--accent);
+}
+
+.deskTitle {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.28rem;
+  line-height: 1.2;
+  align-self: center;
+}
+
+.deskArrow {
+  justify-self: end;
+  font-size: 1.1rem;
+  transition: transform 0.2s;
+}
+
+.deskTile:hover .deskArrow {
+  transform: translateX(5px);
+}
+
+/* ---------- 页脚版权条 ---------- */
+
+.colophon {
+  margin-top: clamp(4rem, 10vh, 7.5rem);
+  border-top: 2px solid var(--ink);
+  padding: clamp(2rem, 5vh, 3.2rem) clamp(1.25rem, 4vw, 3.5rem);
+  text-align: center;
+}
+
+.colophonMark {
+  margin: 0 0 0.8rem;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(1.4rem, 4vw, 2.3rem);
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em; /* 抵消末字符字距，视觉居中 */
+}
+
+.colophonLine {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--muted);
+}
+
+/* ---------- 小屏 ---------- */
+
+@media (max-width: 640px) {
+  .coverRail {
+    display: none;
+  }
+
+  .coverInner {
+    padding-right: 0;
+  }
+
+  .editDots {
+    display: none;
+  }
+
+  .mastRow {
+    justify-content: center;
+  }
+
+  .secHead {
+    flex-wrap: wrap;
+  }
+}

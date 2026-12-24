@@ -4,7 +4,15 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { track } from "../lib/track";
 
-export function SectionViewTracker({ section, children }: { section: string; children: ReactNode }) {
+export function SectionViewTracker({
+  section,
+  className,
+  children,
+}: {
+  section: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -18,5 +26,9 @@ export function SectionViewTracker({ section, children }: { section: string; chi
     io.observe(el);
     return () => io.disconnect();
   }, [section]);
-  return <section ref={ref}>{children}</section>;
+  return (
+    <section ref={ref} className={className}>
+      {children}
+    </section>
+  );
 }

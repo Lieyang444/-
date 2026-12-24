@@ -10,7 +10,7 @@ import { fetchMe } from "../lib/session";
 import { track } from "../lib/track";
 import { AuthModal } from "./AuthModal";
 
-export function HeroCta() {
+export function HeroCta({ className }: { className?: string } = {}) {
   const router = useRouter();
   const [locale] = useState(detectLocale);
   const [modal, setModal] = useState(false);
@@ -23,7 +23,7 @@ export function HeroCta() {
   }
 
   return (
-    <div>
+    <div className={className}>
       <button type="button" onClick={onClick}>
         {t("home.hero.cta", undefined, locale)}
       </button>

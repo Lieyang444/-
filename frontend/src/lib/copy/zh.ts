@@ -2,7 +2,7 @@ import type { CopyKey } from "./en";
 
 // zh 辅助词典：类型强制与 en 键集完全一致，缺键即编译失败。
 export const zh: Record<CopyKey, string> = {
-  "app.title": "我的第一个项目",
+  "app.title": "WanderChina",
   "health.button": "探测后端健康状态",
   "health.ok": "后端正常（UP）",
   "health.error": "后端请求失败（{code}）",
@@ -125,6 +125,16 @@ export const zh: Record<CopyKey, string> = {
   "home.section.hotAttractions": "热门景点",
   "home.section.hotPosts": "热门问答",
   "home.section.sceneEntries": "常见场景",
+  // 2026-12-24 首页杂志化改版：与 en 键集镜像（品牌词不译）。
+  "home.issue": "第 01 期 — 田野手册",
+  "home.cover.l1": "中国，",
+  "home.cover.l2": "解开。",
+  "home.cover.deck": "为落地中国的旅人准备的攻略、实时问答与场景卡——条条有出处，日期可追溯，日日核校。",
+  "home.kicker.edit": "本期特选",
+  "home.kicker.ground": "在地观测",
+  "home.kicker.voices": "旅人说",
+  "home.kicker.desk": "服务台",
+  "home.colophon": "WanderChina——为你读懂中国的旅行情报站。",
   "post.replies": "{count} 条回复",
   "post.relatedCard": "相关场景卡",
   // add-ai-assistant 3.x：/ask 对话页（与 en 同键，键集测试覆盖；A1：错误只认 code→key）。
