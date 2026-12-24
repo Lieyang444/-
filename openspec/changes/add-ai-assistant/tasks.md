@@ -4,10 +4,27 @@
 
 ## 1. 后端 — 数据与主链路
 
-- [ ] 1.1 迁移：`chat_sessions/chat_messages/chat_images/ai_query_log/doc_embeddings`（Flyway V3__ai.sql） — 验证：空库可重放；FK/索引齐备
-- [ ] 1.2 首日验证：SimpleVectorStore+表持久化 跑通 400-chunk 暴力检索 <10ms；顺带记录 MySQL 8.4.9 VECTOR 可用性结论 — 验证：基准报告贴 PR，更新本 proposal 裁决 1
-- [ ] 1.3 SSE 事件协议实现（meta/delta/citations/done/error + 15s ping） — 验证：契约测试逐事件断言顺序与 schema
-- [ ] 1.4 ask 主链路：隐式建档、10 条窗口 Prompt、三段式 Prompt 模板、mock provider 流式 — 验证：S1 组绿；同会话指代消解用例（"that museum"）
+- [x] 1.1 迁移：`chat_sessions/chat_messages/chat_images/ai_query_log/doc_embeddings`（Flyway V3__ai.sql） — 验证：空库可重放；FK/索引齐备
+  > 号位顺延登记：V3/V4/V5/V6 已占用（seed 共享版本空间），schema 取 V7__ai.sql；doc_embeddings 由
+  > guides V3 提前建（V3 尾注判例）不再重复建表。先红（BadSqlGrammar）后绿：SchemaMigrationTest 7/7
+  > （FK RESTRICT 实测、CHECK 反馈只挂 assistant、四索引、AUTO_INCREMENT 不回卷）；全量 130/130（6a58ad3）。
+- [x] 1.2 首日验证：SimpleVectorStore+表持久化 跑通 400-chunk 暴力检索 <10ms；顺带记录 MySQL 8.4.9 VECTOR 可用性结论 — 验证：基准报告贴 PR，更新本 proposal 裁决 1
+  > 真库基准（qa/VectorSearchBenchmarkTest，固定种子可复现，宽界护栏进 CI）：**P50=0.304ms / P95=0.895ms**
+  > （<10ms 达标，余量 11×）；快照装载 331ms 仅换版发生。VECTOR 实测不存在（`VECTOR(3)`→1064、
+  > `VECTOR_DIM()`→1305，8.4.9）——JSON+应用层余弦为一期唯一且足够选项。数字与实施口径（不引
+  > Spring AI 依赖、手写 OpenAI 兼容客户端、HttpServer 桩=mock provider）已回写 proposal 裁决①③。
+- [x] 1.3 SSE 事件协议实现（meta/delta/citations/done/error + 15s ping） — 验证：契约测试逐事件断言顺序与 schema
+  > AskContractTest 6/6（帧格式 `data: {json}\n\n`/`: ping`、meta→delta*→citations→done 顺序、judgment
+  > 优先级 限流→MALFORMED→UNKNOWN_FIELD→审核、409/429）。两个框架级陷阱登记：①Spring 7.1
+  > `ServletServerHttpResponse.getBody()` 默认 `nonFlushing` 包装吞 flush（SSE 全量缓冲到流末，
+  > curl TTFB≈total 实测），AskController 以 FilterOutputStream→`resp.flushBuffer()` 直通；②Security 7
+  > 安全链覆盖 ASYNC dispatch 而 JwtAuthFilter 不再参与二次派发 → `dispatcherTypeMatchers(ASYNC).permitAll()`
+  > （首次 REQUEST 仍完整认证）。慢流回归护栏=AskFlowTest.slowStream（firstFrameMs « total）。
+- [x] 1.4 ask 主链路：隐式建档、10 条窗口 Prompt、三段式 Prompt 模板、mock provider 流式 — 验证：S1 组绿；同会话指代消解用例（"that museum"）
+  > AskFlowTest 6/6：隐式建档（首问无 sessionId 自动建会话）、同会话并发 409 ASK_IN_PROGRESS（AskLocks）、
+  > 10 条窗口（DESC LIMIT 10 + 现问必入窗）、标题=首消息剥 \r\n 取 60 码点、1.4 验收
+  > sameSessionFollowUpPromptCarriesPreviousTurn（第二轮 prompt 含前轮问答+当前问）。
+  > 全量 142/142（含修 guides 时代 GuideCursorTest.tampered 1/16 空篡改 flake）。
 - [ ] 1.5 RAG：消费者侧检索（topK5/0.5）、引用去重合并、citations 落库与事件 — 验证：S3 组绿（含下线语料引用 404 前端契约）
 - [ ] 1.6 兜底双轨：0.3 阈值卡片池回落 + "not sure" 模板 + 越界拒答话术 + offTopic/fallback 落日志 — 验证：S4 组绿
 

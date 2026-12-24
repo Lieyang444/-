@@ -63,4 +63,11 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.home-read-per-min:60}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== qa spec S1.6：ask 单桶 10/min/用户（LLM 成本护栏；日配额组件另行，tasks 2.5） =====
+    @Bean
+    SlidingWindowRateLimiter askLimiter(
+            @Value("${app.rate-limit.ask-per-min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

@@ -11,7 +11,12 @@ public class RateLimitedException extends ApiException {
     private final long retryAfterSeconds;
 
     public RateLimitedException(long retryAfterSeconds) {
-        super(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests. Please slow down.");
+        this("RATE_LIMITED", retryAfterSeconds, "Too many requests. Please slow down.");
+    }
+
+    /** 契约专属码（qa spec S1.6：ASK_RATE_LIMITED/ASK_QUOTA_EXCEEDED 独立可分支）。 */
+    public RateLimitedException(String code, long retryAfterSeconds, String message) {
+        super(HttpStatus.TOO_MANY_REQUESTS, code, message);
         this.retryAfterSeconds = retryAfterSeconds;
     }
 

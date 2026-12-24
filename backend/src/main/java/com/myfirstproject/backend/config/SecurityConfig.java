@@ -5,6 +5,7 @@ import java.util.List;
 import com.myfirstproject.backend.auth.JwtAuthFilter;
 import com.myfirstproject.backend.auth.JwtService;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -55,6 +56,10 @@ public class SecurityConfig {
             .addFilterBefore(new JwtAuthFilter(jwtService, authWriteLimiter, authReadLimiter),
                     UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
+                // SSE/StreamingResponseBody 收尾的 ASYNC 再分发放行：JwtAuthFilter(OncePerRequestFilter)
+                // 按 Servlet 规范不参与 ASYNC dispatch，SecurityContext 必为空，若走 anyRequest 会对
+                // 已提交的响应抛 AccessDenied 掐断流。首次 REQUEST 已完整认证，ASYNC 仅是容器回收调用。
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/v1/health", "/error").permitAll()
                 // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS/TOKEN_INVALID 封套出现）；

@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.home.BlockCache;
+import com.myfirstproject.backend.qa.AskLocks;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,9 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired
     protected List<BlockCache> homeCaches;   // home 模块进程内缓存，同限流桶不随库清空
+
+    @Autowired
+    protected List<AskLocks> askLocks;       // ask 会话锁同为进程内状态（qa S1.7），防跨用例残留锁
 
     @Autowired
     protected ConfigurableEnvironment environment;
@@ -85,6 +89,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
         rateLimiters.forEach(SlidingWindowRateLimiter::clear);
         homeCaches.forEach(BlockCache::clear);
+        askLocks.forEach(AskLocks::clear);
         setAdminUserIds("");   // operator 白名单每用例归零（guides S5.1），需要者显式注入
     }
 

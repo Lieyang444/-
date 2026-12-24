@@ -45,7 +45,10 @@ class GuideCursorTest {
     @DisplayName("签名不符/形状非法一律 INVALID_CURSOR（不给探测面）")
     void tampered() {
         String c = cursors.create("CN-BJ", null, point, "g");
-        assertThatThrownBy(() -> cursors.parse("CN-BJ", null, c.substring(0, c.length() - 1) + "Q"))
+        // 末字符取值只有 16 种（规范编码低 2 位恒 0），固定换 "Q" 有 1/16 概率原字符就是 Q → 空篡改 flake。
+        // 换必然不同的字符：非 Q→Q 改动有效位（HMAC 不符）；Q→R 同解码字节但过不了规范编码校验（L72）。
+        char last = c.charAt(c.length() - 1);
+        assertThatThrownBy(() -> cursors.parse("CN-BJ", null, c.substring(0, c.length() - 1) + (last == 'Q' ? "R" : "Q")))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> cursors.parse("CN-BJ", null, "nodothere"))
                 .isInstanceOf(ApiException.class);

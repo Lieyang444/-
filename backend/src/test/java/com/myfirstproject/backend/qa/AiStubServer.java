@@ -1,0 +1,80 @@
+package com.myfirstproject.backend.qa;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import com.sun.net.httpserver.HttpServer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * mock provider（proposal 裁决③定版口径）：真 HTTP 桩（IndexPipelineTest 同判例），
+ * OpenAI 兼容 /chat/completions 流式响应。mode：NORMAL 立即三段 chunk；FAIL_500 首 token 前 500；
+ * SLOW chunk 间 250ms（断流/并发/超时用例）。lastBody 捕获请求 JSON（窗口/Prompt 断言）。
+ */
+final class AiStubServer implements AutoCloseable {
+
+    enum Mode { NORMAL, FAIL_500, SLOW }
+
+    private static final ObjectMapper OM = JsonMapper.builder().build();
+
+    static final List<String> CHUNKS = List.of("Yes — ", "the museum is open. ", "Open daily at 9.");
+
+    private final HttpServer server;
+    final AtomicReference<Mode> mode = new AtomicReference<>(Mode.NORMAL);
+    final AtomicReference<JsonNode> lastBody = new AtomicReference<>();
+
+    AiStubServer() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/chat/completions", ex -> {
+            String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastBody.set(OM.readTree(req));
+            if (mode.get() == Mode.FAIL_500) {
+                ex.sendResponseHeaders(500, -1);
+                ex.close();
+                return;
+            }
+            ex.getResponseHeaders().add("content-type", "text/event-stream");
+            ex.sendResponseHeaders(200, 0);
+            StringBuilder sb = new StringBuilder();
+            for (String chunk : CHUNKS) {
+                sb.append("data: ").append(OM.writeValueAsString(Map.of(
+                        "choices", List.of(Map.of("delta", Map.of("content", chunk)))))).append("\n\n");
+            }
+            sb.append("data: [DONE]\n\n");
+            byte[] out = sb.toString().getBytes(StandardCharsets.UTF_8);
+            if (mode.get() == Mode.SLOW) { // 每 chunk 250ms：制造"进行中"窗口与 ping 窗口
+                for (int i = 0; i < CHUNKS.size(); i++) {
+                    try {
+                        Thread.sleep(250);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    ex.getResponseBody().write(("data: " + OM.writeValueAsString(Map.of(
+                            "choices", List.of(Map.of("delta", Map.of("content", CHUNKS.get(i)))))) + "\n\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    ex.getResponseBody().flush();
+                }
+                ex.getResponseBody().write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+            } else {
+                ex.getResponseBody().write(out);
+            }
+            ex.close();
+        });
+        server.start();
+    }
+
+    String baseUrl() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+    }
+}

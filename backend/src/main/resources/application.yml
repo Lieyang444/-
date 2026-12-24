@@ -33,6 +33,7 @@ app:
     read-per-min: 120            # R7 读/用户/分
     public-read-per-min: 120     # guides R8 公开读/分（登录=sub，匿名=IP）
     admin-write-per-min: 30      # guides R8 admin 写/分/operator
+    ask-per-min: 10              # qa S1.6 ask/用户/分
   # 列表游标 HMAC（guides S1.5 条件绑定+15min 过期）与 PV 匿名 hash 盐（S4.2）——生产必须 env 注入
   cursor-secret: ${CURSOR_SECRET:dev-only-insecure-cursor-secret}
   pv-salt: ${PV_SALT:dev-only-insecure-pv-salt}
@@ -52,3 +53,12 @@ app:
     model: ${AI_EMBED_MODEL:}
     base-url: ${AI_EMBED_BASE_URL:}
     api-key: ${AI_EMBED_API_KEY:}
+  # 对话端点（qa spec S1.3）：与 embed 同判据——model+base-url 任一为空即"未配置"，
+  # /ask 不发 5xx 而是 meta 后发 error{LLM_UNAVAILABLE} 帧；每调用现读，补配免重启（裁决③）。
+  ai:
+    chat:
+      model: ${AI_CHAT_MODEL:}
+      base-url: ${AI_CHAT_BASE_URL:}
+      api-key: ${AI_CHAT_API_KEY:}
+    ping-ms: ${AI_PING_MS:15000}     # S3.2 注释帧保活间隔（nginx 空闲超时护栏）
+    budget-ms: ${AI_BUDGET_MS:15000} # S1.3 总预算，超则 truncated
