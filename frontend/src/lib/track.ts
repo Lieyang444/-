@@ -20,6 +20,8 @@ export const TRACK_EVENTS = [
   "ai_citation_click",
   "ai_feedback_submit",
   "ai_image_upload",
+  // add-posts-frontend（A5 命名法 域_动作）：
+  "article_publish",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 
