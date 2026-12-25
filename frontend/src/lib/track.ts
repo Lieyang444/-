@@ -24,6 +24,12 @@ export const TRACK_EVENTS = [
   "article_publish",
   // add-community-placeholder（community spec R2，proposal 登记名逐字）：
   "community_waitlist_join",
+  // add-post-engagement-ui（community spec R11 / design D10，全部只在服务端确认后触发）：
+  "post_vote",
+  "post_favorite",
+  "comment_post",
+  "comment_reply",
+  "comment_delete",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 

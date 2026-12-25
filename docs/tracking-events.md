@@ -26,6 +26,11 @@
 | `ai_image_upload` | 提问图片上传成功 | `mimeType`、`sizeBytes` | add-ai-assistant |
 | `article_publish` | 文章发布/更新成功 | — | add-articles-crud |
 | `community_waitlist_join` | `/community` waitlist 提交成功（含幂等命中） | `already_on_list`（`true`=邮箱已在名单） | add-community-placeholder |
+| `post_vote` | 投票/撤票被后端确认后（`PUT` 用返回的 `value`、`DELETE` 204 记 `none`；失败回滚不计数） | `postId`、`value`（`up`/`down`/`none`） | add-post-engagement-ui |
+| `post_favorite` | 收藏态变更后（后端最终态；201 首次与 200 幂等命中同记一次） | `postId`、`favorited`（`true`=已收藏，一事件两态） | add-post-engagement-ui |
+| `comment_post` | 顶层评论创建成功（用后端回的 `id`） | `postId`、`commentId` | add-post-engagement-ui |
+| `comment_reply` | 回复创建成功 | `postId`、`commentId`、`parentCommentId` | add-post-engagement-ui |
+| `comment_delete` | 删除自己评论成功（204 之后） | `postId`、`commentId` | add-post-engagement-ui |
 
 > 口径：埋点只在**服务端确认成功后**触发，失败态不计（`auth_login_fail` 是唯一例外，用于观测登录失败码分布）。
 > `community_waitlist_join` 用 `already_on_list` 区分「新入表」与「重复提交」，因此本事件只统计意图、不统计行数增量。
