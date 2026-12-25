@@ -8,11 +8,14 @@
 
 - `add-account-security/` — 改密（成功即吊销全部 refresh 族）+ 邮箱验证（补上 `email_unverified` 的**唯一缺失生产者**：`email_verifications` 表 + send/verify 端点 + `EMAIL_VERIFICATION_REQUIRED` 默认 false + 无 SMTP 下的日志发信通道，`V11`）（**待批准**；占 **R11/R12** + MODIFIED R9 S9.7 措辞）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+- `add-openapi-contract/` — 后端接口面机器可读化：springdoc 3.x（Boot 4 线）出 `/v3/api-docs(.yaml)` + Swagger UI、文档如实描述**后端自身**的 bearer 凭据 / `x-bff-client` 写门 / SSE 形状，外加 OpenAPI 快照测试进 `mvn test`（补 R8 缺的"整体响应面漂移即红"那道门）（**待批准**；新建能力 `api-contract` R1–R4）
 
-> 上述两份均为**提案态**（未获批准）。按本文件规则「一次只推进一个 change」，
-> 建议 apply 顺序：`add-account-security`（其前端页范式与 `AuthForm` 已由 `add-auth-pages` 备好，
-> 且它解开 `email_unverified` 的悬空状态）→ `add-todo-list`（待 MVP 关系裁决）。
-> R 号位已预先分配（R11·R12；R10 已随 `add-auth-pages` 归档占用），归档时不会互相撞号。
+> 上述三份均为**提案态**（未获批准）。按本文件规则「一次只推进一个 change」，
+> 建议 apply 顺序：`add-openapi-contract`（纯增量、零行为改动、前置取证一步就能定生死，
+> 且它给后续所有 change 提供契约快照守卫）→ `add-account-security`（其前端页范式与 `AuthForm`
+> 已由 `add-auth-pages` 备好，且它解开 `email_unverified` 的悬空状态）→ `add-todo-list`（待 MVP 关系裁决）。
+> R 号位已预先分配（`add-account-security` 占 auth 的 R11·R12；R10 已随 `add-auth-pages` 归档占用；
+> `api-contract` 是**新能力**、自带 R1–R4，不与其他 change 撞号），归档时不会互相冲突。
 
 > 后续项（本会话取证登记，未成文为 change）：`at`/`rt` 的 Cookie `Path` 是否放宽到 `/`。
 > 现状（`Path=/api/bff` 与 `/api/bff/auth`）意味着**页面路由在服务端看不到会话**，受保护页面的
@@ -26,6 +29,12 @@
 > `ProfileForm`·`AskPanel` 等随页面 SSR 出帧，zh 浏览器上 SSR 文本与首帧失配 → React 重建子树并连带
 > 丢掉事件绑定，就是"表单点不动"那条机理）。正解是统一收一个 `useLocale()`，但要逐个甄别
 > "是否出 SSR 文本"，属跨模块重构 → 另立 change，本会话不动手。
+
+> 后续项（`add-openapi-contract` 裁决登记，未成文为 change）：从 OpenAPI **生成前端类型**。
+> 用户在 2026-12-25 的范围裁决里未选该层，故该 change 只出文档与契约快照。真要收敛时，收益点是
+> `frontend/src/lib/api.ts` 的 `ApiErrorBody` 与 `frontend/src/server/bff.ts` 的路由登记表——两处都是
+> 后端形状的手写镜像，假登出就是这类"形状知识只存在人脑里"翻的车；代价是要先想清楚非 JSON-RPC
+> 形状（SSE `/api/v1/ask`、BFF 的 Cookie 边界）怎么落类型，别混进同一次改动。
 
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
