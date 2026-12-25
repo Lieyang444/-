@@ -7,11 +7,11 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
-- `add-community-placeholder/` — 旅游社区 P1 占位层（`/community` 落地页 + waitlist 邮箱收集 + `comments`/`post_tags` 建表预留；**提案态，待批准**）。复用 `add-home-feed` 已交付件——社区帖表即 V5 `posts`（非 V12 `articles`）、12 条 V6 种子、`GET /api/v1/posts/{id}` 详情端点、`posts/[id]` 只读页、AI 转帖置灰按钮；F2 详情落地为 `/posts/{id}`（非草案的 `/community/{post_id}`）。全新 capability `community`，delta 全 ADDED
 
-> 该提案为**提案态**（未获批准）。R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
+> `add-todo-list` 仍为**提案态**（未获批准）。R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
 > R11·R12 已随 `add-account-security` 归档占用；`api-contract` 是**新能力**、自带 R1–R4，
-> 已随其 change 归档落地，不与其他 change 撞号。
+> 已随其 change 归档落地，不与其他 change 撞号；`community` 同为**新能力**、自带 R1–R5，
+> 已随 `add-community-placeholder` 归档落地（号位与该能力内已有条款无关，跨能力不撞号）。
 
 > 后续项（本会话取证登记，未成文为 change）：`at`/`rt` 的 Cookie `Path` 是否放宽到 `/`。
 > 现状（`Path=/api/bff` 与 `/api/bff/auth`）意味着**页面路由在服务端看不到会话**，受保护页面的
@@ -38,6 +38,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-25-add-community-placeholder/` — 旅游社区 P1 占位层（`/community` 公开落地页 + 本期唯一新端点 `POST /api/v1/community/waitlist`（公开写：进 `SecurityConfig.PERMIT_ALL` 全方法 + 自带 IP 桶 `waitlist-per-min=10`；去重事实源为 DB 唯一索引 `uq_waitlist_email`，`existsByEmail` 仅快路径、捕 `DuplicateKeyException` 归幂等，首次 201/重复 200 且 `data` 只有 `alreadyOnList`、不回显邮箱）+ **V13** 预建 `community_waitlist`/`comments`/`post_tags`（后两张本期无读写方，`comments` 按扁平建不预加 `parentId`，使下期免 `ALTER`）+ BFF `auth:false, write:true` 转发让游客留邮箱 + `WaitlistForm` 幂等提示与 `community_waitlist_join` 埋点 + `AskPanel` 转帖按钮仍 `disabled` 仅引导到 `/community`）（2026-12-25 完成：TDD 红态实跑取证（`SchemaMigrationTest` 12 跑 2 败→12/12、waitlist 8 跑 7 败〔401〕→8/8）+ 全量 `mvn test` **268 跑 0 败 5 skip** + `check.sh` **`RESULT: PASS`** + vitest **134 passed**/tsc 干净 + 活体取证（dev Flyway 到 v13、`ddl-auto=update` 未补出 spec 外列、`hotPosts` 10 条 V6 种子 → `/posts/{seedId}` 200、游客经 :3000 BFF 首提 201/再提 200 且表内仅 1 行存值为后端归一邮箱、缺 `x-bff-client` 在 BFF 即 403）；行为已合入**新能力 `specs/community`** R1–R5，埋点登记入 `docs/tracking-events.md`（随本 change 新建）。**复用未重建**：`posts`(V5)、12 条 V6 种子、`GET /api/v1/posts/{id}`(home R5)、`posts/[id]` 只读页；F2 详情路径为 `/posts/{id}` 而非草案的 `/community/{post_id}`。**自检修掉**：`WaitlistForm` 成功分支漏 `setBusy(false)` 会让按钮永停 joining）
 
 - `archive/2026-12-25-add-account-security/` — 改密 + 邮箱验证（R11 `POST /password/change`：旧密码校验复用 Argon2 + dummy 时间抹平、401 与登录侧**逐字节同形**、与 login 同爆破桶（键=email）、成功 204 并吊销全部 refresh 族，BFF `sessionEndOnSuccess` 清双 Cookie 且 401 不触发刷新重放；R12 `email_verifications`（**V11**，DB 只存 SHA-256 摘要、TTL 30min 一次性）+ send（幂等，三结果一律 204，桶=userId 5/15min）/ verify（匿名可达，三类无效同形 400 `VERIFICATION_INVALID`，桶=IP 30/min）+ `EMAIL_VERIFICATION_REQUIRED` 默认 false（true 时注册 201 **不签 token**、重复邮箱仍 409 不做探测 oracle）+ `MailSender` 双通道（默认日志通道、SMTP 有 `spring.mail.host` 才启用）+ 前端 `/settings/password`·`/verify-email`·`AccountWidget` 未验证提示条）（2026-12-25 完成：`check.sh` **`RESULT: PASS`**（backend mvn **246 tests** + tsc + vitest **105 passed**）+ 活体演练**两轮**经 :3000 BFF curl 取证（false 轮：send→日志取链接→verify→改密→旧凭据 401→新凭据 200→改密前 rt 重放 401 `REFRESH_REUSED`；true 轮：注册无 token→login 403→自动发信链接→verify→login 闭环）；行为已合入 specs/auth **ADDED R11/R12 + R9 S9.7 裁决更新**，`VERIFICATION_INVALID` 汇入 error-codes.md。**实现期裁决**：`JwtAuthFilter` 对 `email_unverified`×send 的唯一豁免（否则"重发"结构性点不动，已回写 S12.5）；4.3 判据由"send 探针"更正为 `me` 自身 403（send 非只读，探针会真发信烧额度）。已知限制：required=true 下链接丢失无自救路径（属找回密码，非目标）；springdoc 把 204 handler 记成 200 的既有灰带登记为后续项）
 
