@@ -1,6 +1,6 @@
 # Capability: home — 首页/发现（已生效行为）
 
-> 合流自 archive/2026-12-24-add-home-feed。
+> 合流自 archive/2026-12-24-add-home-feed 与 archive/2026-12-25-add-community-engagement（R5 三计数）。
 > 测试锚点：backend HomeFeedTest / HomeCacheTest / HomeStaleTest / SchemaMigrationTest + frontend tests/home.test.ts、tests/copy.test.ts、tests/markdown.test.ts。
 > 契约背景：A1–A6、architecture v2（SSR+ISR、BFF 同源）、guides spec（`page_view_stats`/
 > `scene_cards`/`attractions` 只读）、account spec（CTA 登录浮层）。长度按 Unicode 码点计。
@@ -89,12 +89,20 @@
 ### R5 帖子只读详情 `GET /api/v1/posts/{id}`
 
 - **S5.1 正常**：`status ∈ {open, resolved}` 的种子帖 → 200
-  `{id, title, bodyMd, cardSlug?, publishedAt, replyCount, authorType}`（Markdown 渲染在前端，
-  转义规则同 guides 详情页）。
+  `{id, title, bodyMd, cardSlug?, publishedAt, replyCount, authorType, commentCount, upCount, downCount}`
+  （Markdown 渲染在前端，转义规则同 guides 详情页）。
+  末三个键自 `add-community-engagement` 起存在，均为**实时聚合**：`commentCount` = 该帖顶层
+  （`parentCommentId IS NULL`）且未软删的评论数；`upCount`/`downCount` = `post_votes` 按
+  `value` 分组的行数。三者匿名可算（不含任何"我的状态"），我的状态走
+  `GET /api/v1/posts/{id}/engagement`（community R10 S10.4）。
 - **S5.2 防探测**：`offline`、不存在、非法 id 形状 → 404 `POST_NOT_FOUND` 三者字节一致
-  （不泄露"存在但下线"）。
+  （不泄露"存在但下线"）。评论/投票/收藏各端点复用这三态，不新造码。
 - **S5.3 定位声明**：本端点是"社区 P1 前静态详情页"的临时数据源（MVP F3 括号条款）；
   社区 P1 change 接管后由其帖子接口替代，本端点届时开 change 下线。
+- **S5.4 `replyCount` 与 `commentCount` 的口径并存（裁决）**：`replyCount` 是 V5/V6 交付的**静态种子值**，
+  热帖榜（R4）`ORDER BY replyCount DESC` 继续用它，本 change 不改列、不回填、不改排序；
+  `commentCount` 是真实评论数。种子帖没有真实评论，故两者必然不等（例如 `replyCount=88` 而
+  `commentCount=0`），这是已裁决的表现而非缺陷。若将来要让排序吃真实值，另立 change。
 
 ### R6 场景卡入口与 CTA（sceneEntries）
 
@@ -161,7 +169,7 @@ ORDER BY pv7 DESC, a.nameEn ASC LIMIT 10;   -- 走 uk_target_day 前缀 + date �
 |---|---|---|
 | `RATE_LIMITED` | 429 | S1.4（Retry-After 必带） |
 | `UNKNOWN_FIELD` / `VALIDATION_FAILED` | 400 | S1.3 / S2.3 |
-| `FORBIDDEN` | 403 | S2.4（唯一 403 模块） |
+| `FORBIDDEN` | 403 | S2.4（本模块唯一 403；community R8 评论软删另有作者门） |
 | `POST_NOT_FOUND` | 404 | S5.2（三态字节一致） |
 | `PAYLOAD_TOO_LARGE` | 413 | S7.2 |
 

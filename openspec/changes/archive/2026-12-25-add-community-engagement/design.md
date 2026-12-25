@@ -53,6 +53,13 @@ BaseEntity` 成立（`comments` 恰有 `id/createdAt/updatedAt` 三列，与 `Ba
 并发重复提交不会长出第二行。计数字段不落 `posts`（用户裁决），读时 `COUNT(*) GROUP BY value`
 走 `idx_vote_post`——避免"计数列与明细行不一致"这类必须靠对账才能发现的问题。
 
+**D3 实现期补注（收藏的 201/200 判据）**：收藏同法用 `ON DUPLICATE KEY UPDATE createdAt = createdAt`
+（空操作撞键）守住"只有一行"，但<b>不能</b>拿该语句的 affected-rows 区分首次与重复：
+Connector/J 默认 `useAffectedRows=false`（`CLIENT_FOUND_ROWS`），驱动报的是匹配行数而非变化行数，
+插入与空操作撞键都返回 1，照它分流会永远返回 201（实现期实测）。因此 `alreadyFavorited`
+由一次 `existsByUserIdAndPostId` 预读给出；并发双首次最坏都报 201，但复合 PK 仍保证表内恒一行。
+不用 `INSERT IGNORE`——它会把外键违例一并按 warning 吞掉。
+
 **D4 `replyCount` 保持种子静态值，另出 `commentCount`**（用户裁决）。热帖榜（home R4）
 `ORDER BY replyCount DESC` 是 home 唯一被频率断言的查询之一，本期不碰它。详情页新增
 `commentCount`（实时顶层未删评论数），两数并存的事实源写在 specs/community R6 与 home R5 里。
@@ -81,7 +88,8 @@ BaseEntity` 成立（`comments` 恰有 `id/createdAt/updatedAt` 三列，与 `Ba
 读侧不挂新桶（沿用 home/articles 的读侧口径）。
 
 **D10 分页封套复用 `{list, total, page, size}`**（articles `PageResult` 同形），`size` 默认 20、
-上限 50，`page` 从 1 起；排序一律 `createdAt ASC`（线程阅读顺序，且分页游标稳定）。
+上限 50，`page` 从 1 起；评论/回复排序 `createdAt ASC`（线程阅读顺序，且分页游标稳定），
+「我的收藏」按 `favoritedAt DESC`（R10，最近收的在最前，同毫秒再以 `postId DESC` 定序）。
 
 **D11 收藏列表剔除 `offline` 帖**（与 home 热帖榜 `status <> 'offline'` 同口径）。收藏行不删
 （用户收藏的东西我们不改写），只在读时不显示；`total` 用同一 JOIN 算，避免"分页说有 21 条、
