@@ -165,7 +165,8 @@ class GuidesQueryTest extends AbstractIntegrationTest {
         assertThat(attr.path("nameEn").asText()).isEqualTo("Fresh");
         assertThat(attr.path("nameZh").asText()).isEqualTo("Fresh中文");
         assertThat(attr.has("cityCode") && attr.has("addressEn") && attr.has("lat") && attr.has("lng")
-                && attr.has("openHours") && attr.has("ticketPriceNote") && attr.has("coverUrl")).isTrue();
+                && attr.has("openHours") && attr.has("transport") && attr.has("ticketPriceNote")
+                && attr.has("coverUrl")).isTrue();
         JsonNode guide = b.path("guide");
         assertThat(guide.path("bodyMd").asText()).startsWith("# Fresh");
         assertThat(guide.path("requiresBooking").asBoolean()).isTrue();
@@ -180,6 +181,29 @@ class GuidesQueryTest extends AbstractIntegrationTest {
 
         JsonNode stale = json(send("GET", LIST + "/stale-one").body());
         assertThat(stale.path("guide").path("stale").asBoolean()).isTrue();
+    }
+
+    /** improve-guide-practical-info tasks 1.2：S2.7 交通结构化列进详情 DTO，NULL 归一为 []。 */
+    @Test
+    @DisplayName("S2.7 交通结构化：未配置归一 []、有值原样出块（不由正文派生）")
+    void s2_7_transportNormalizedToDto() throws Exception {
+        String[] ids = seedGuide("transport-one", "CN-BJ", "Transport", "published", LocalDateTime.now(), TODAY);
+        JsonNode bare = json(send("GET", LIST + "/transport-one").body()).path("attraction");
+        assertThat(bare.path("transport").isArray()).isTrue(); // 前端 .length 直读，永不 null
+        assertThat(bare.path("transport")).hasSize(0);
+
+        jdbc.update("UPDATE attractions SET transport = ? WHERE id = ?",
+                "[{\"mode\":\"metro\",\"line\":\"Line 1\",\"station\":\"Tiananmen West\"},"
+                        + "{\"mode\":\"bus\",\"line\":\"82\",\"station\":\"Qianmen\"}]", ids[0]);
+        JsonNode t = json(send("GET", LIST + "/transport-one").body()).path("attraction").path("transport");
+        assertThat(t).hasSize(2);
+        assertThat(t.get(0).path("mode").asText()).isEqualTo("metro");
+        assertThat(t.get(0).path("line").asText()).isEqualTo("Line 1");
+        assertThat(t.get(0).path("station").asText()).isEqualTo("Tiananmen West");
+        assertThat(t.get(1).path("mode").asText()).isEqualTo("bus");
+        assertThat(t.get(1).has("note")).isFalse(); // 可缺省字段不补空串
+        assertThat(json(send("GET", LIST + "/transport-one").body()).path("guide").path("bodyMd").asText())
+                .doesNotContain("metro"); // 列是真相源：正文无交通也照常出块
     }
 
     @Test

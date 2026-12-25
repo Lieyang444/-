@@ -29,7 +29,7 @@ public class AdminContentController {
 
     static final Set<String> ATTRACT_FIELDS =
             Set.of("slug", "nameEn", "nameZh", "cityCode", "addressEn", "lat", "lng",
-                    "openHours", "ticketPriceNote", "coverUrl", "tags");
+                    "openHours", "transport", "ticketPriceNote", "coverUrl", "tags");
     static final Set<String> GUIDE_CREATE_FIELDS =
             Set.of("attractionId", "bodyMd", "requiresBooking", "passportChannelNote", "docsRequired",
                     "paymentNote", "checklist", "sourceLinks", "lastVerifiedAt");

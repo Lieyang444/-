@@ -21,8 +21,8 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8");
+        // 号位 1/2/3/5/7/8/9：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -109,6 +109,30 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO page_view_stats (targetType, targetId, date, pv) VALUES ('attraction', ?, ?, 1)", a1, day))
                 .isInstanceOf(DuplicateKeyException.class); // uk_target_day 日去重键（S4.1）
+    }
+
+    /** improve-guide-practical-info tasks 1.1：attractions.transport 为可空 JSON 列（V9 纯加列，不动既有列）。 */
+    @Test
+    void attractionTransportColumnIsNullableJson() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, ORDINAL_POSITION"
+                        + " FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
+                        + " AND TABLE_NAME = 'attractions' AND COLUMN_NAME = 'transport'"))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.get("DATA_TYPE")).isEqualTo("json");
+                    assertThat(r.get("IS_NULLABLE")).isEqualTo("YES");
+                });
+        String id = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)", id, "Transport col", "transport-col", "CN-BJ", now, now);
+        assertThat(jdbc.queryForObject("SELECT transport FROM attractions WHERE id = ?", String.class, id)).isNull();
+        jdbc.update("UPDATE attractions SET transport = ? WHERE id = ?",
+                "[{\"mode\":\"metro\",\"line\":\"Line 1\",\"station\":\"Wangfujing\"}]", id);
+        assertThat(jdbc.queryForObject("SELECT JSON_EXTRACT(transport, '$[0].station') FROM attractions WHERE id = ?",
+                String.class, id)).isEqualTo("\"Wangfujing\"");
+        assertThat(jdbc.queryForObject("SELECT JSON_TYPE(transport) FROM attractions WHERE id = ?", String.class, id))
+                .isEqualTo("ARRAY"); // 列即数组，无需外层包装对象
     }
 
     /** add-home-feed tasks 1.1：recommend_slots UNIQUE(targetType,targetId) + posts idx_hot 索引存在。 */

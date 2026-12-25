@@ -42,6 +42,8 @@ public class AdminContentService {
     private static final Pattern CITY_CODE = Pattern.compile("^[A-Z]{2}-[A-Z]{2}$");
     private static final Pattern HH_MM = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
     private static final Set<String> DAYS = Set.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
+    // improve-guide-practical-info S2.7：交通到达方式枚举（R6 transport 行同一份口径）
+    private static final Set<String> TRANSPORT_MODES = Set.of("metro", "bus", "ferry", "train", "taxi", "walk", "other");
     private static final Set<String> SCENARIO_TAGS =
             Set.of("payment", "transit", "booking", "medical", "refund", "dining", "other");
     private static final String NOT_FOUND_MSG = "Resource not found.";
@@ -72,6 +74,7 @@ public class AdminContentService {
         String coverUrl = textOrErr(body, "coverUrl", 500, false, errs);
         BigDecimal[] geo = geoPair(body, null, null, errs);
         String openHours = openHoursJson(body, errs);
+        String transport = transportJson(body, errs);
         List<String> tagIds = resolveTags(body, errs);
         if (!errs.isEmpty()) {
             throw invalid(errs);
@@ -80,9 +83,9 @@ public class AdminContentService {
         LocalDateTime now = nowTs();
         try {
             jdbc.update("INSERT INTO attractions (id, nameEn, nameZh, slug, cityCode, addressEn, lat, lng,"
-                            + " openHours, ticketPriceNote, coverUrl, status, createdAt, updatedAt)"
-                            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
-                    id, nameEn, nameZh, slug, cityCode, addressEn, geo[0], geo[1], openHours, price, coverUrl, now, now);
+                            + " openHours, transport, ticketPriceNote, coverUrl, status, createdAt, updatedAt)"
+                            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
+                    id, nameEn, nameZh, slug, cityCode, addressEn, geo[0], geo[1], openHours, transport, price, coverUrl, now, now);
         } catch (DuplicateKeyException e) {
             throw slugTaken();
         }
@@ -112,6 +115,7 @@ public class AdminContentService {
         String coverUrl = textOrErr(body, "coverUrl", 500, false, errs);
         BigDecimal[] geo = geoPair(body, decimal(row.get("lat")), decimal(row.get("lng")), errs);
         String openHours = openHoursJson(body, errs);
+        String transport = transportJson(body, errs);
         List<String> tagIds = resolveTags(body, errs);
         if (!errs.isEmpty()) {
             throw invalid(errs);
@@ -127,6 +131,7 @@ public class AdminContentService {
         if (body.has("coverUrl")) { sets.add("coverUrl = ?"); args.add(coverUrl); }
         if (body.has("lat") || body.has("lng")) { sets.add("lat = ?"); args.add(geo[0]); sets.add("lng = ?"); args.add(geo[1]); }
         if (body.has("openHours")) { sets.add("openHours = ?"); args.add(openHours); }
+        if (body.has("transport")) { sets.add("transport = ?"); args.add(transport); }
         sets.add("updatedAt = ?");
         args.add(nowTs());
         args.add(id);
@@ -182,6 +187,7 @@ public class AdminContentService {
         out.put("lat", decimal(row.get("lat")));
         out.put("lng", decimal(row.get("lng")));
         out.put("openHours", parseJson(row.get("openHours")));
+        out.put("transport", parseJson(row.get("transport"))); // admin 视图不归一：null=未配置的编辑语义（S2.6）
         out.put("ticketPriceNote", row.get("ticketPriceNote"));
         out.put("coverUrl", row.get("coverUrl"));
         out.put("status", row.get("status"));
@@ -737,6 +743,51 @@ public class AdminContentService {
             }
         }
         return v.toString();
+    }
+
+    /** S2.7/R6 transport 行：[{mode,line,station,note}] ≤6 项；mode 必落枚举，line/station ≤80、note ≤200 码点且可缺省。 */
+    private String transportJson(JsonNode body, List<FieldError> errs) {
+        JsonNode v = body.get("transport");
+        if (v == null || v.isNull()) {
+            return null;
+        }
+        if (!v.isArray() || v.size() > 6) {
+            errs.add(new FieldError("transport", "Must be an array of at most 6 ways to get there."));
+            return null;
+        }
+        for (JsonNode item : v) {
+            JsonNode mode = item.get("mode");
+            if (!item.isObject() || mode == null || !mode.isTextual() || !TRANSPORT_MODES.contains(mode.asText())) {
+                errs.add(new FieldError("transport",
+                        "Each item needs mode in metro/bus/ferry/train/taxi/walk/other."));
+                return null;
+            }
+            for (String f : new String[] {"line", "station"}) {
+                String s = optText(item, f, 80, errs);
+                if (s == null && item.hasNonNull(f)) {
+                    return null;
+                }
+            }
+            String note = optText(item, "note", 200, errs);
+            if (note == null && item.hasNonNull("note")) {
+                return null;
+            }
+        }
+        return v.toString();
+    }
+
+    /** 对象内的可选文本：缺省/null 放行，类型错或超长记错并返回 null。 */
+    private static String optText(JsonNode item, String field, int maxCp, List<FieldError> errs) {
+        JsonNode n = item.get(field);
+        if (n == null || n.isNull()) {
+            return null;
+        }
+        if (!n.isTextual() || n.asText().codePointCount(0, n.asText().length()) > maxCp) {
+            errs.add(new FieldError("transport", "Field \"" + field + "\" must be a string of at most "
+                    + maxCp + " code points."));
+            return null;
+        }
+        return n.asText();
     }
 
     private String strArrayJson(JsonNode body, String field, int maxItems, List<FieldError> errs) {

@@ -150,7 +150,7 @@ public class GuidesService {
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT a.id AS attrId, a.nameEn, a.nameZh, a.cityCode, a.addressEn, a.lat, a.lng, a.openHours,"
-                        + " a.ticketPriceNote, a.coverUrl, g.id AS guideId, g.bodyMd, g.requiresBooking,"
+                        + " a.transport, a.ticketPriceNote, a.coverUrl, g.id AS guideId, g.bodyMd, g.requiresBooking,"
                         + " g.passportChannelNote, g.docsRequired, g.paymentNote, g.checklist, g.sourceLinks,"
                         + " g.lastVerifiedAt, g.publishedAt"
                         + " FROM attractions a JOIN attraction_guides g ON g.attractionId = a.id"
@@ -170,6 +170,7 @@ public class GuidesService {
         attr.put("lat", row.get("lat"));
         attr.put("lng", row.get("lng"));
         attr.put("openHours", parseJson(row.get("openHours")));
+        attr.put("transport", parseJsonArrayOrEmpty(row.get("transport"))); // S2.7：NULL→[]，前端 .length 直读
         attr.put("ticketPriceNote", row.get("ticketPriceNote"));
         attr.put("coverUrl", row.get("coverUrl"));
 

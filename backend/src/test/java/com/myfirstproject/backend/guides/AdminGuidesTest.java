@@ -425,6 +425,45 @@ class AdminGuidesTest extends AbstractIntegrationTest {
         assertThat(okNull.status()).as(okNull.body()).isEqualTo(201); // nameZh 可空（NULL 列）
     }
 
+    /** improve-guide-practical-info tasks 1.2/2.3：R6 transport 行 + admin 读写往返（S2.7）。 */
+    private static final String TR_METRO = "{\"mode\":\"metro\",\"line\":\"Line 1\",\"station\":\"Wangfujing\"}";
+
+    @Test
+    @DisplayName("R6 transport：mode 枚举/元素形态/条数/项长；创建带值、PATCH 覆盖、null 清空落 NULL")
+    void r6_transportFieldAndRoundTrip() throws Exception {
+        loginAsOperator();
+        String base = attrJson("t-x", "E", "Z", "CN-BJ", null, null, null, null);
+        assertFieldError(post("/attractions", withTags(base, "\"transport\":[{\"mode\":\"helicopter\"}]")), "transport");
+        assertFieldError(post("/attractions", withTags(base, "\"transport\":[\"metro\"]")), "transport"); // 元素非对象
+        assertFieldError(post("/attractions", withTags(base, "\"transport\":["
+                + String.join(",", java.util.Collections.nCopies(7, TR_METRO)) + "]")), "transport"); // ≤6 项
+        assertFieldError(post("/attractions", withTags(base,
+                "\"transport\":[{\"mode\":\"metro\",\"line\":\"" + "L".repeat(81) + "\"}]")), "transport");
+        assertFieldError(post("/attractions", withTags(base,
+                "\"transport\":[{\"mode\":\"metro\",\"note\":\"" + "n".repeat(201) + "\"}]")), "transport");
+
+        Resp created = post("/attractions", withTags(base, "\"transport\":[" + TR_METRO + "]"));
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String id = json(created.body()).path("id").asText();
+        assertThat(json(get("/attractions/" + id).body()).path("transport").get(0).path("station").asText())
+                .isEqualTo("Wangfujing");
+
+        Resp patched = patch("/attractions/" + id, "{\"transport\":[{\"mode\":\"ferry\",\"line\":\"Night ferry\"}]}");
+        assertThat(patched.status()).as(patched.body()).isEqualTo(200);
+        assertThat(json(patched.body()).path("transport").get(0).path("mode").asText()).isEqualTo("ferry");
+
+        Resp cleared = patch("/attractions/" + id, "{\"transport\":null}");
+        assertThat(cleared.status()).as(cleared.body()).isEqualTo(200);
+        assertThat(json(cleared.body()).path("transport").isNull()).isTrue(); // admin 视图 null=未配置，不归一
+        assertThat(jdbc.queryForObject("SELECT transport FROM attractions WHERE id = ?", String.class, id)).isNull();
+        // 只传 transport 不得连带改写其它列（PATCH 局部性）
+        assertThat(json(cleared.body()).path("nameEn").asText()).isEqualTo("E");
+
+        Resp minimal = post("/attractions", withTags(attrJson("t-min", "E", "Z", "CN-BJ", null, null, null, null),
+                "\"transport\":[{\"mode\":\"walk\"}]")); // line/station/note 全缺省合法
+        assertThat(minimal.status()).as(minimal.body()).isEqualTo(201);
+    }
+
     /** 攻略体：单字段篡改模板（sourceLinks 恒给合法值，该字段自身违规走 guideSrc）。 */
     private static String guideJson(String attrId, String field, String value) {
         return "{\"attractionId\":\"" + attrId + "\",\"" + field + "\":" + value

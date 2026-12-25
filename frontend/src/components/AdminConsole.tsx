@@ -46,6 +46,9 @@ interface GuideDto {
 interface AttrDetail {
   id: string;
   slug: string;
+  // admin 视图不归一（S2.6）：null=未配置，编辑框显示空数组
+  openHours: unknown[] | null;
+  transport: unknown[] | null;
   guide: GuideDto | null;
 }
 interface CardDto {
@@ -90,6 +93,22 @@ function parseLinks(raw: string): SourceLink[] | null {
     return null;
   }
 }
+
+/** 通用 JSON 数组预检（openHours/transport 共用；形态与枚举的权威判定在后端 R6）。 */
+function parseJsonArray(raw: string): unknown[] | null {
+  try {
+    const v = JSON.parse(raw || "[]");
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 实用信息编辑态回填：admin 视图不归一，null 显示空数组（编辑后落 []）。 */
+const practicalForm = (d: AttrDetail) => ({
+  openHours: JSON.stringify(d.openHours ?? [], null, 2),
+  transport: JSON.stringify(d.transport ?? [], null, 2),
+});
 
 /** 发布闸门的前端预检（与后端 S5.5 同步语义；真判定在后端）。 */
 function gateProblems(bodyMd: string, linksRaw: string, verified: string): CopyKey[] {
@@ -149,8 +168,10 @@ export function AdminConsole() {
   const [cForm, setCForm] = useState<CardForm | null>(null);
   const [aForm, setAForm] = useState({
     slug: "", nameEn: "", nameZh: "", cityCode: "CN-BJ", lat: "", lng: "",
-    addressEn: "", ticketPriceNote: "", coverUrl: "",
+    addressEn: "", ticketPriceNote: "", coverUrl: "", openHours: "", transport: "",
   });
+  // 景点实用信息编辑（improve-guide-practical-info tasks 3.3）：JSON 文本，形态同 sourceLinks
+  const [pForm, setPForm] = useState<{ openHours: string; transport: string } | null>(null);
 
   function errKeyOf(e: unknown): CopyKey {
     if (e instanceof ApiError) {
@@ -201,9 +222,15 @@ export function AdminConsole() {
 
   const guideWarnings = gForm ? gateProblems(gForm.bodyMd, gForm.sourceLinks, gForm.lastVerifiedAt) : [];
   const cardWarnings = cForm ? gateProblems(cForm.bodyMd, cForm.sourceLinks, cForm.lastVerifiedAt) : [];
+  // JSON 文本域本地预检：形态不对就地提示并挡住提交，避免白跑一次 400
+  const jsonShapeBad = (f: { openHours: string; transport: string }) =>
+    !parseJsonArray(f.openHours) || !parseJsonArray(f.transport);
+  const aFormBad = jsonShapeBad(aForm);
+  const pFormBad = pForm ? jsonShapeBad(pForm) : false;
 
   async function createAttraction(e: FormEvent) {
     e.preventDefault();
+    if (aFormBad) return; // 本地预检未过不发请求
     await act(async () => {
       await apiFetch("/admin/attractions", {
         method: "POST",
@@ -217,6 +244,8 @@ export function AdminConsole() {
           addressEn: aForm.addressEn || undefined,
           ticketPriceNote: aForm.ticketPriceNote || undefined,
           coverUrl: aForm.coverUrl || undefined,
+          openHours: aForm.openHours ? parseJsonArray(aForm.openHours) : undefined,
+          transport: aForm.transport ? parseJsonArray(aForm.transport) : undefined,
         }),
       });
       await refresh();
@@ -228,8 +257,27 @@ export function AdminConsole() {
       const d = await apiFetch<AttrDetail>(`/admin/attractions/${row.id}`);
       setAttrDetail(d);
       setGForm(d.guide ? listForm(d.guide) : EMPTY_GUIDE_FORM);
+      setPForm(practicalForm(d));
     });
     setErrKey(null);
+  }
+
+  /** 实用信息（openHours/transport）单独 PATCH：与攻略编辑互不干扰，PATCH 局部性由后端保证。 */
+  async function savePractical() {
+    if (!attrDetail || !pForm) return;
+    await act(async () => {
+      await apiFetch(`/admin/attractions/${attrDetail.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          openHours: parseJsonArray(pForm.openHours) ?? [],
+          transport: parseJsonArray(pForm.transport) ?? [],
+        }),
+      });
+      const d = await apiFetch<AttrDetail>(`/admin/attractions/${attrDetail.id}`);
+      setAttrDetail(d);
+      setPForm(practicalForm(d));
+      await refresh();
+    });
   }
 
   async function saveGuide() {
@@ -402,10 +450,53 @@ export function AdminConsole() {
                 ))}
               </select>
             </label>
-            <button type="submit" disabled={busy}>
+            {(
+              [
+                ["openHours", "admin.field.openHours"],
+                ["transport", "admin.field.transport"],
+              ] as [keyof typeof aForm, CopyKey][]
+            ).map(([k, label]) => (
+              <label key={k}>
+                {tt(label)}{" "}
+                <textarea
+                  rows={4}
+                  value={aForm[k]}
+                  onChange={(e) => setAForm({ ...aForm, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            {aFormBad && <p role="alert">{tt("admin.jsonShape")}</p>}
+            <button type="submit" disabled={busy || aFormBad}>
               {tt("admin.action.create")}
             </button>
           </form>
+
+          {attrDetail && pForm && (
+            <section>
+              <h2>
+                {tt("admin.editAttraction")} · <code>{attrDetail.slug}</code>
+              </h2>
+              {(
+                [
+                  ["openHours", "admin.field.openHours"],
+                  ["transport", "admin.field.transport"],
+                ] as ["openHours" | "transport", CopyKey][]
+              ).map(([k, label]) => (
+                <label key={k}>
+                  {tt(label)}{" "}
+                  <textarea
+                    rows={4}
+                    value={pForm[k]}
+                    onChange={(e) => setPForm({ ...pForm, [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+              {pFormBad && <p role="alert">{tt("admin.jsonShape")}</p>}
+              <button type="button" disabled={busy || pFormBad} onClick={() => void savePractical()}>
+                {tt("admin.action.save")}
+              </button>
+            </section>
+          )}
 
           {attrDetail && (
             <section>

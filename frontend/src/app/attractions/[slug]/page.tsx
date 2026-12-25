@@ -9,6 +9,7 @@ import { t } from "../../../lib/copy";
 import type { CopyKey } from "../../../lib/copy/en";
 import { en } from "../../../lib/copy/en";
 import { SourceLinks } from "../../../components/SourceLinks";
+import { CopyAddress } from "../../../components/CopyAddress";
 import { ViewTracker } from "../../../components/ViewTracker";
 
 export const revalidate = 60;
@@ -17,6 +18,13 @@ interface OpenHour {
   day: string;
   open: string;
   close: string;
+}
+// S2.7：交通到达方式（景点表结构化列，禁止从正文派生）；mode 枚举与后端 R6 同一份口径
+interface TransportItem {
+  mode: "metro" | "bus" | "ferry" | "train" | "taxi" | "walk" | "other";
+  line?: string;
+  station?: string;
+  note?: string;
 }
 interface DetailDto {
   attraction: {
@@ -27,6 +35,7 @@ interface DetailDto {
     lat: number | null;
     lng: number | null;
     openHours: OpenHour[] | null;
+    transport: TransportItem[];
     ticketPriceNote: string | null;
     coverUrl: string | null;
   };
@@ -56,6 +65,15 @@ async function loadDetail(slug: string): Promise<DetailDto | null> {
 const cityLabel = (code: string) =>
   `city.${code}` in en ? t(`city.${code}` as CopyKey, undefined, "en") : code;
 
+// S2.7：mode 标签查词典，词典外原样显示（后端 R6 已挡枚举，这里只兜词典漂移）
+const modeLabel = (mode: string) =>
+  `guide.mode.${mode}` in en ? t(`guide.mode.${mode}` as CopyKey, undefined, "en") : mode;
+
+// DECIMAL(9,6) 口径：6 位小数；高德网页版 marker 位置参数是 "经度,纬度"
+const fmtCoord = (n: number) => n.toFixed(6);
+const amapUrl = (lat: number, lng: number) =>
+  `https://uri.amap.com/marker?position=${fmtCoord(lng)},${fmtCoord(lat)}`;
+
 export default async function AttractionPage({
   params,
 }: {
@@ -65,6 +83,7 @@ export default async function AttractionPage({
   const data = await loadDetail(slug);
   if (!data) notFound();
   const { attraction: a, guide: g } = data;
+  const hasGeo = a.lat !== null && a.lng !== null; // 坐标缺失则坐标行与外链整块不渲染（不做占位）
   return (
     <main>
       <ViewTracker event="guide_view" props={{ slug }} />
@@ -80,20 +99,71 @@ export default async function AttractionPage({
         {cityLabel(a.cityCode)}
         {a.addressEn ? ` · ${a.addressEn}` : ""}
       </p>
+      {(a.addressEn || hasGeo) && (
+        // Out-of-Scope 的内嵌地图以「复制地址 ＋ 打开高德网页版」两个纯静态动作代替（不引 SDK/key）
+        <p>
+          {a.addressEn && <CopyAddress address={a.addressEn} />}
+          {hasGeo && (
+            <>
+              {" · "}
+              {t("guide.coordinates", undefined, "en")}: {fmtCoord(a.lat!)}, {fmtCoord(a.lng!)}{" "}
+              <a href={amapUrl(a.lat!, a.lng!)} rel="noopener noreferrer" target="_blank">
+                {t("guide.openInAmap", undefined, "en")}
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {a.coverUrl && /^https:\/\//i.test(a.coverUrl) && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={a.coverUrl} alt={a.nameEn} />
       )}
+      {a.transport.length > 0 && (
+        <section>
+          <h2>{t("guide.transport", undefined, "en")}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>{t("guide.transportTable.mode", undefined, "en")}</th>
+                <th>{t("guide.transportTable.line", undefined, "en")}</th>
+                <th>{t("guide.transportTable.station", undefined, "en")}</th>
+                <th>{t("guide.transportTable.note", undefined, "en")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {a.transport.map((tr, i) => (
+                <tr key={`${tr.mode}-${i}`}>
+                  <td>{modeLabel(tr.mode)}</td>
+                  <td>{tr.line ?? ""}</td>
+                  <td>{tr.station ?? ""}</td>
+                  <td>{tr.note ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <section>
         <h2>{t("guide.openHours", undefined, "en")}</h2>
         {a.openHours?.length ? (
-          <ul>
-            {a.openHours.map((h) => (
-              <li key={h.day}>
-                {h.day}: {h.open}–{h.close}
-              </li>
-            ))}
-          </ul>
+          <table>
+            <thead>
+              <tr>
+                <th>{t("guide.hoursTable.day", undefined, "en")}</th>
+                <th>{t("guide.hoursTable.open", undefined, "en")}</th>
+                <th>{t("guide.hoursTable.close", undefined, "en")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {a.openHours.map((h) => (
+                <tr key={h.day}>
+                  <td>{h.day}</td>
+                  <td>{h.open}</td>
+                  <td>{h.close}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         ) : (
           <p>—</p>
         )}
