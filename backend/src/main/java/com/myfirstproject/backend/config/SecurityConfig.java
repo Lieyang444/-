@@ -67,7 +67,9 @@ public class SecurityConfig {
             "/api/v1/attractions", "/api/v1/attractions/*",
             "/api/v1/scene-cards", "/api/v1/scene-cards/*",
             "/api/v1/tags",
-            "/api/v1/home/sections", "/api/v1/posts/*",
+            "/api/v1/home/sections", "/api/v1/posts", "/api/v1/posts/*",
+            // community R12：列表面是<b>零尾段</b>路径，"/api/v1/posts/*" 匹配不到它（同 Ant 语义坑，
+            // 见下面 R7 那段），漏登记就是游客 401——R12 的公开读全靠这一条显式列。
             // spec 后端 CRUD（post 模块）：articles 公开读（GET-only）；写侧 POST/PUT/DELETE
             // 不在任何清单，由 anyRequest().authenticated() + AUTH_REQUIRED 入口点兜底。
             "/api/v1/articles", "/api/v1/articles/*",

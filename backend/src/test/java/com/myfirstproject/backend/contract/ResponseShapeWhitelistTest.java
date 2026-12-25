@@ -47,6 +47,9 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] DETAIL_KEYS =
             {"id", "title", "bodyMd", "cardSlug", "publishedAt", "replyCount", "authorType",
                     "commentCount", "upCount", "downCount"};
+    private static final String[] POST_FEED_PAGE_KEYS = {"list", "total", "page", "size", "nextCursor"};
+    private static final String[] POST_FEED_ITEM_KEYS =
+            {"postId", "title", "excerpt", "publishedAt", "commentCount", "upCount", "favoriteCount"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -231,5 +234,30 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
 
         Resp detail = send("GET", "/api/v1/posts/" + postId);
         assertThat(keys(json(detail.body()))).containsExactly(DETAIL_KEYS);
+    }
+
+    /**
+     * R12：帖子列表读面的精确键集（容器五键 + 项七键）。这里钉的是两件"看着无害、其实是契约事故"的改动：
+     * ① 有人把 V5 静态列 `replyCount` 顺着列表一起带出来 —— 它与实时 `commentCount` 并排等于让读者
+     *    挑一个错的去读（详情带它是 home 老投影的历史包袱，列表不继承）；
+     * ② 有人"到底就不输出 nextCursor" —— 客户端由此分不清"没有下一页"和"后端没实现游标"，
+     *    所以 null 值 + 键必须在，是这条断言的一部分。
+     */
+    @Test
+    @DisplayName("community R12：列表容器恰五键（到底 nextCursor 为 null 但键在）+ 列表项恰七键（无 replyCount）")
+    void postsFeedResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, status, replyCount, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, 'Feed shape', 'body body body', 'open', 88, ?, ?, ?)",
+                UUID.randomUUID().toString(), now, now, now);
+
+        Resp r = send("GET", "/api/v1/posts");
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        JsonNode body = json(r.body());
+        assertThat(keys(body)).containsExactly(ENVELOPE_KEYS);
+        JsonNode data = body.path("data");
+        assertThat(keys(data)).containsExactly(POST_FEED_PAGE_KEYS);
+        assertThat(data.path("nextCursor").isNull()).as(r.body()).isTrue();
+        assertThat(keys(data.path("list").get(0))).containsExactly(POST_FEED_ITEM_KEYS);
     }
 }
