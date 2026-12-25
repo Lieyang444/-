@@ -6,10 +6,12 @@ spring:
     name: my-first-project-backend
   datasource:
     # 本地 MySQL 8.4（harness/env.md 登记）；createDatabaseIfNotExist 让空机首启可跑通。
+    # 2026-12-25 开发库由 myfirstproject 切为 wanderchina（mysqldump 全量搬迁含 flyway_schema_history；
+    # 该库原有另一原型的 13 张表已整体改名 wanderchina_legacy 存底，未删一行）。
     # 时间为 UTC 口径（DATETIME(3) 存 UTC，API 序列化补 Z 后缀，架构 §3.1 ISO8601 毫秒）。
     # forceConnectionTimeZoneToSession=true 必须与 connectionTimeZone=UTC 成对出现：
-    # 前者才真正 SET time_zone='+00:00'，否则 NOW()/CURRENT_TIMESTAMP 按系统时区（+08:00）走，与存量 DATETIME 差整小时。
-    url: ${DB_URL:jdbc:mysql://localhost:3306/myfirstproject?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    # 前者才真正 SET time_zone='+00:00'，否则 NOW()/CURRENT_TIMESTAMP 按系统时区（+08:00）差整小时。
+    url: ${DB_URL:jdbc:mysql://localhost:3306/wanderchina?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:123456}
   # 图片上传（qa S5.1）：容器上限比业务判据（10MB）高一档——超限先走代码判定得
@@ -23,6 +25,18 @@ spring:
     # 种子内容在 db/seed（V4），仅 main profile 应用；test profile 显式钉回仅 migration，
     # 防止 dev 设置并入 test 后种子行污染测试库行数断言。
     locations: classpath:db/migration,classpath:db/seed
+  # post 模块（spec CRUD）JPA。2026-12-25 用户裁决 dev 改 ddl-auto=update：Flyway 仍先行
+  # （基线历史在 flyway_schema_history），Hibernate 启动后按实体增量补差——update 只建缺失
+  # 表/列，不删不缩、无回程，且这些变更不进迁移历史（显式代价；收紧时回 none+新增迁移）。
+  # 仓库列名是 camelCase（database-conventions 既成事实，用户 2026-12-25 确认维持），
+  # Spring Boot 默认物理命名策略会把 authorId 改写为 author_id —— 必须钉回标准直通策略。
+  # 事务收口在 service 层，不开 open-in-view。
+  jpa:
+    hibernate:
+      ddl-auto: update
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    open-in-view: false
 
 # 后端接口面文档（specs/api-contract R1/R4）：一个开关同时管文档端点与 Swagger UI。
 # 置 false 时三条路径 404（不是 401/403——不透露文档端点存在），业务端点行为不受影响；

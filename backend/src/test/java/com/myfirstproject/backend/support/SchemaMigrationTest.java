@@ -21,8 +21,8 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9", "11");
+        // 号位 1/2/3/5/7/8/9/11/12：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -262,5 +262,35 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 .isGreaterThan(firstLogId); // AUTO_INCREMENT 且 DELETE 不回卷（观测表只增）
         assertThat(jdbc.queryForList("SHOW INDEX FROM ai_query_log WHERE Key_name = 'idx_created'"))
                 .as("观测查询键").hasSize(1);
+    }
+
+    /** spec 后端 CRUD（post 模块）：articles 表数据面——列形状/默认 draft/ENUM 三态拒绝/两索引/FK→users。 */
+    @Test
+    void articlesTableConstraintsAndIndexesInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'articles' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "authorId:char(36):NO", "title:varchar(200):NO",
+                        "content:mediumtext:NO", "coverImage:varchar(500):YES", "tags:json:YES",
+                        "status:enum('draft','published'):NO", "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM articles WHERE Key_name = 'idx_status_created'"))
+                .as("公开读分页键 (status, createdAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("status", "createdAt");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM articles WHERE Key_name = 'idx_author'"))
+                .as("owner 归属键").extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("authorId");
+
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "articles@x.com");
+        LocalDateTime now = LocalDateTime.now();
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO articles (id, authorId, title, content, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-user', 't', 'c', ?, ?)", UUID.randomUUID().toString(), now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_articles_author
+        String id = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO articles (id, authorId, title, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, 't', 'c', ?, ?)", id, userId, now, now);
+        assertThat(jdbc.queryForObject("SELECT status FROM articles WHERE id = ?", String.class, id))
+                .isEqualTo("draft"); // 创建默认态（spec R1）
+        assertThatThrownBy(() -> jdbc.update("UPDATE articles SET status = 'archived' WHERE id = ?", id))
+                .isInstanceOf(DataIntegrityViolationException.class); // ENUM 只认 draft|published
     }
 }

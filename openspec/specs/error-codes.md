@@ -19,7 +19,7 @@
 | `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6） | add-account-profile / add-home-feed / add-account-security |
 | `METHOD_NOT_ALLOWED` | 405 | 后端路由 | 方法不提供（如 trip-profile 禁 PUT） | add-account-profile |
 | `NOT_FOUND` | 404 | 后端路由 | 路由不存在 | add-account-profile |
-| `FORBIDDEN` | 403 | 后端 AdminGateInterceptor | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1） | add-attraction-guides |
+| `FORBIDDEN` | 403 | 后端 AdminGateInterceptor；后端 articles 归属门 | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1）；articles PUT/DELETE 时 sub ≠ authorId（已认证但非作者，spec 后端 CRUD R3） | add-attraction-guides / spec-backend-crud |
 | `ATTRACTION_NOT_FOUND` | 404 | 后端公开读 | slug 不存在与 draft/offline 字节一致（S2.2/S2.5 防探测） | add-attraction-guides |
 | `CARD_NOT_FOUND` | 404 | 后端公开读 | 场景卡未发布/不存在/非法 slug 字节一致（S3.1） | add-attraction-guides |
 | `INVALID_CURSOR` | 400 | 后端列表游标 | cursor 篡改/跨条件复用/过期（S1.5；复用 todo spec 3.4 定义） | add-attraction-guides |
@@ -40,6 +40,7 @@
 | `ASK_QUOTA_EXCEEDED` | 429 | 后端日配额（100/day，UTC 日切） | 超限附 `Retry-After`=距日切秒数（R8.2；判于分钟限流之后） | add-ai-assistant |
 | `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注） | add-ai-assistant |
 | `VERIFICATION_INVALID` | 400 | 后端 email-verification/verify；BFF 透传 | 过期/已消费/不存在（含形态不合法）三类同形，不透露属于哪一类（R12 S12.4）；前端文案键 `auth.err.VERIFICATION_INVALID` | add-account-security |
+| `ARTICLE_NOT_FOUND` | 404 | 后端 articles 公开读 / 更新 / 删除 | 公开读时 draft 与不存在字节同形（防探测，同 home S5.2 机理）；写侧仅"资源不存在"取此码，非作者取 403 `FORBIDDEN` | spec-backend-crud |
 
 > **SSE 流内侧码（add-ai-assistant，非 HTTP 封套）**：`/api/v1/ask` 响应恒 200 SSE，流内以
 > `error{code}`/`moderated{reasonCode}` 帧表达——`LLM_UNAVAILABLE`（供应商不可达/未配置）、

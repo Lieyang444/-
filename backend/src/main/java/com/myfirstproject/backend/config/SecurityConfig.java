@@ -64,7 +64,10 @@ public class SecurityConfig {
             "/api/v1/attractions", "/api/v1/attractions/*",
             "/api/v1/scene-cards", "/api/v1/scene-cards/*",
             "/api/v1/tags",
-            "/api/v1/home/sections", "/api/v1/posts/*"
+            "/api/v1/home/sections", "/api/v1/posts/*",
+            // spec 后端 CRUD（post 模块）：articles 公开读（GET-only）；写侧 POST/PUT/DELETE
+            // 不在任何清单，由 anyRequest().authenticated() + AUTH_REQUIRED 入口点兜底。
+            "/api/v1/articles", "/api/v1/articles/*"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

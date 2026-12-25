@@ -34,6 +34,8 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] PUBLIC_USER_KEYS = {"id", "email", "createdAt"};
     private static final String[] TRIP_PROFILE_KEYS =
             {"exists", "cityCode", "entryDate", "docType", "paymentSetupStatus", "updatedAt"};
+    private static final String[] POST_DTO_KEYS =
+            {"id", "authorId", "title", "content", "coverImage", "tags", "status", "createdAt", "updatedAt"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -120,5 +122,29 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(items.isArray()).as(list.body()).isTrue();
         assertThat(keys(items.get(0)))
                 .containsExactly("id", "slug", "nameEn", "cityCode", "status", "updatedAt");
+    }
+
+    /** spec 后端 CRUD（post 模块）：成功封套 {code,message,data} + PostDTO 九键恰好——Entity 永不上线的凭据。 */
+    @Test
+    @DisplayName("spec CRUD：articles 详情/列表键集恰好（{code,message,data} 封套 + PostDTO 白名单）")
+    void postCrudResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-articles@x.com");
+        Resp created = sendBody("POST", "/api/v1/articles",
+                "{\"title\":\"Shape\",\"content\":\"c\",\"tags\":[\"t1\"],\"status\":\"published\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        JsonNode createdBody = json(created.body());
+        assertThat(keys(createdBody)).containsExactly("code", "message", "data");
+        assertThat(keys(createdBody.path("data"))).containsExactly(POST_DTO_KEYS);
+
+        Resp detail = send("GET", "/api/v1/articles/" + createdBody.path("data").path("id").asString());
+        assertThat(detail.status()).as(detail.body()).isEqualTo(200);
+        assertThat(keys(json(detail.body()).path("data"))).containsExactly(POST_DTO_KEYS);
+
+        Resp list = send("GET", "/api/v1/articles");
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        JsonNode data = json(list.body()).path("data");
+        assertThat(keys(data)).containsExactly("list", "total", "page", "size");
+        assertThat(keys(data.path("list").get(0))).containsExactly(POST_DTO_KEYS);
     }
 }

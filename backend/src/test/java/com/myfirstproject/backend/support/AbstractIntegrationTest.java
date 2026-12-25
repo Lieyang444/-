@@ -86,6 +86,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM doc_embeddings");
         jdbc.update("DELETE FROM recommend_slots");
         jdbc.update("DELETE FROM posts");
+        jdbc.update("DELETE FROM articles");   // spec CRUD（post 模块）
         jdbc.update("DELETE FROM chat_messages");
         jdbc.update("DELETE FROM chat_images");
         jdbc.update("DELETE FROM chat_sessions");

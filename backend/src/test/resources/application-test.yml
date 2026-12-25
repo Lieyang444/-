@@ -5,6 +5,11 @@ spring:
     url: jdbc:mysql://localhost:3306/myfirstproject_test?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
     username: root
     password: "123456"
+  jpa:
+    hibernate:
+      # dev 的 ddl-auto=update 不外溢到测试：基座 clean→migrate 依赖 Flyway 确定性重建，
+      # SchemaMigrationTest 逐列断言迁移形状——update 的 diff 一旦跑进测试库即失去基准。
+      ddl-auto: none
   flyway:
     enabled: true
     clean-disabled: false

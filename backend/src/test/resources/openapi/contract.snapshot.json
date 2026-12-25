@@ -38,6 +38,92 @@
         },
         "required" : [ "code", "message" ],
         "type" : "object"
+      },
+      "PageResultPostDTO" : {
+        "properties" : {
+          "list" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PostDTO"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PostDTO" : {
+        "properties" : {
+          "authorId" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "coverImage" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "tags" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PostListResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResultPostDTO"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PostResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PostDTO"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
       }
     },
     "securitySchemes" : {
@@ -824,7 +910,7 @@
     },
     "/api/v1/admin/recommend-slots" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -1481,6 +1567,313 @@
         "tags" : [ "admin-content-controller" ]
       }
     },
+    "/api/v1/articles" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "tags" : [ "post-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "parameters" : [ {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : true,
+                "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "请求体不可用：MALFORMED_JSON / UNKNOWN_FIELD / 字段校验失败（fieldErrors 给字段级原因）。"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "post-controller" ]
+      }
+    },
+    "/api/v1/articles/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "post-controller" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "tags" : [ "post-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : true,
+                "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "请求体不可用：MALFORMED_JSON / UNKNOWN_FIELD / 字段校验失败（fieldErrors 给字段级原因）。"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "post-controller" ]
+      }
+    },
     "/api/v1/ask" : {
       "post" : {
         "description" : "成功走 text/event-stream（meta/delta/citations/done/error 帧 + ping 注释帧）；SSE 开启之前的失败（校验、限流、配额、审核拒绝）以 application/json 错误封套返回——两种 media type 都是实况，不是文档拼凑。事件字段定义的事实源是 openspec/specs/qa，本描述不复制一份（复制就会漂移）。",
@@ -1547,7 +1940,7 @@
     },
     "/api/v1/attractions" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "city",
@@ -2649,7 +3042,7 @@
     },
     "/api/v1/users/me/trip-profile" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "responses" : {
           "200" : {
             "content" : {

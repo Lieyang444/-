@@ -35,6 +35,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
+        <!-- spec 后端 CRUD（post 模块）三层里的持久层。schema 仍由 Flyway 独占（ddl-auto=none），
+             Hibernate 只映射不做 DDL；列名保持仓库 camelCase 事实（见 application.yml 命名策略）。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
         <!-- 邮箱验证（R12）的真实发信通道。Boot 4 的 MailSenderAutoConfiguration 只在
              spring.mail.host 存在时才建 JavaMailSender，故默认无凭据=无该 bean，
              MailConfig 据此回落到日志通道（见 mail/MailConfig 的分支）。 -->
