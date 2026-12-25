@@ -243,3 +243,21 @@ trip_profiles:  userId CHAR(36) PK FK→users,          -- 1:1
 - BFF Cookie（前端侧契约，登记供三方对照）：`at`（15min，HttpOnly;SameSite=Lax;Path=/api/bff）；`rt`（30d，HttpOnly;SameSite=Lax;Path=/api/bff/auth;Secure@prod）。
 - cityCode 合法集=cities 表内容（guides V3+V4 种子 8 城：CN-BJ/CN-SH/CN-XA/CN-CD/CN-CQ/CN-HZ/CN-GZ/CN-SZ）；应用层 DB 预检+FK 双保险。
 - 前端埋点（A5 事件）：`auth_register` / `auth_login_success` / `auth_login_fail` / `auth_logout` / `profile_save`。
+
+### 联通性实测（2026-12-25，活体 10 项全绿，非新增契约）
+
+前端**无独立 auth 页面**是现行形态而非缺口：登录/注册为浮层（`components/AuthModal.tsx`）、会话读写在 `components/AccountWidget.tsx`，全部经 `lib/api.ts` 打同源 `/api/bff${path}`，401→刷新→重放与单飞锁全在 `server/bff.ts`；后端 5 个 auth 端点 + trip-profile 与 BFF 6 条路由 1:1 全覆盖。本轮以 curl 走 `:3000/api/bff/*`（与浏览器同一路线，MySQL 本机 :3306 在跑）实测：
+
+| 环节 | 结果 |
+|---|---|
+| register | 201；响应体**无** `accessToken`/`refreshToken`（BFF `tokenIssue` 剥离），`at`/`rt` 两个 HttpOnly Cookie 落盘 |
+| me（带 `at`） | 200 `{id,email,createdAt}` |
+| me（删 `at` 只剩 `rt`） | 200 —— BFF 单飞刷新 + 重放生效，客户端零 refresh |
+| trip-profile PATCH / GET | 200 / 200（`{"exists":true,"cityCode":"CN-SH","docType":"passport",…}`） |
+| 重复注册 | 409 `EMAIL_TAKEN` + `fieldErrors[].field=email` |
+| 错密码登录 | 401 `INVALID_CREDENTIALS` |
+| email 非法注册 | 400 `VALIDATION_FAILED` + `fieldErrors[].field=email` |
+| logout | 204；随后 me → 401 `AUTH_REQUIRED` |
+| 匿名 me | 401 `AUTH_REQUIRED` |
+
+行为改动一律另立 change（入口页面化见 `changes/add-auth-pages/`，改密与邮箱验证见 `changes/add-account-security/`）。
