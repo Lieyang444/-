@@ -6,8 +6,10 @@
 
 ## 进行中
 
-- `add-ai-assistant/` — Spring AI RAG 问答（SSE/引用/兜底/审核 fail-closed/反馈）（2026-12-24 已批准，实施排队：第 3 个）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+
+> 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
+> 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
 
 ## 已归档
 
@@ -19,3 +21,4 @@
 - `archive/2026-12-24-add-account-profile/` — 邮箱+密码注册登录（JWT/BFF）+ Trip 档案（2026-12-24 完成：后端 59/59 + vitest 24/24 + check.sh PASS + 浏览器 E2E 全链路 + A6 性能达标；行为已合入 specs/auth，13 错误码汇入 error-codes.md）
 - `archive/2026-12-24-add-attraction-guides/` — 景点攻略 + 场景卡 + RAG 索引管道（2026-12-24 完成：后端 104/104 + vitest 36/36 + check.sh PASS + curl/DB 演练全绿（含 A8 实测/三方对照）；行为已合入 specs/guides，10 错误码汇入 error-codes.md）
 - `archive/2026-12-24-add-home-feed/` — 首页/发现（聚合读故障隔离/榜单缓存/推荐位/入口埋点）（2026-12-24 完成：后端 128/128 + vitest 49/49 + check.sh PASS + curl/DB 演练全绿（含 P95 3组对照/破坏性演练）；行为已合入 specs/home，POST_NOT_FOUND 等汇入 error-codes.md）
+- `archive/2026-12-24-add-ai-assistant/` — AI 助手（SSE 问答主链路 + RAG 引用卡 + 兜底双轨 + 审核 fail-closed + 图片/反馈 + 配额）（2026-12-24 完成：check.sh PASS（54s）+ spec↔TS↔DTO 三方对照逐字节 + 评测集离线门控 `-Dqa.eval=on` 四份报告入 `docs/eval/`（不进 CI）+ 北极星 8 指标 SQL 脚本化；行为已合入 specs/qa，11 qa 码 + 流内侧码脚注汇入 error-codes.md。注：proposal 写的"Spring AI"落地时为自研 OpenAI 兼容客户端，见 `drafts/attraction-guides/spec.md` D5）
