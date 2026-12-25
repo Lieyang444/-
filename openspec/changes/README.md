@@ -7,7 +7,6 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
-- `improve-guide-practical-info/` — 景点攻略实用信息补齐（MVP 模块二 F4 唯一未完整达成的 P0 验收：`transport` 结构化列 + 详情页 Getting there 表格 + 坐标/高德外链 + admin 补 `openHours`/`transport` 编辑）。**待批准**；实施需本机 MySQL 8.4（:3306）跑 `V9__transport.sql`。缺口来源见 `drafts/attraction-guides/spec.md` D17–D19
 
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
@@ -16,6 +15,7 @@
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
 
+- `archive/2026-12-25-improve-guide-practical-info/` — 景点攻略实用信息补齐（MVP 模块二 F4 收口：`attractions.transport` JSON 列（`V9`）+ 详情页 Getting there/开放时间两张表 + 坐标/复制地址/高德外链 + admin `openHours`·`transport` 编辑面板 + 34 篇种子人工回填（`db/seed/V10`））（2026-12-25 完成：后端 35/35 定向绿 + `check.sh` PASS + dev 库 v10 实测 DTO 带值；行为已合入 specs/guides（R2 S2.7 ＋ R6 `transport` 行），闭合 `drafts/attraction-guides/spec.md` D17–D19。9.2 浏览器走查按项目纪律留用户执行）
 - `archive/2026-12-24-add-auth-security-and-status/` — auth 响应安全边界（禁 `password_hash`/`salt`/`verification_code`）+ 用户四态 200/423/401/403 状态机（2026-12-24 完成：后端全量测试 + 前端 74/74 + check.sh PASS；R7 修改、R8/R9 合入 specs/auth，2 新码汇入 error-codes.md）
 - `archive/2026-12-24-add-project-scaffold/` — 前后端分离骨架（2026-12-24 完成：双包编译/测试/构建全绿 + 冒烟 200/401）
 - `archive/2026-12-24-revise-stack-nextjs/` — 技术栈基座修订（2026-12-24 完成：Next.js 16 + BFF 契约测试 15/15 + 后端凭据策略测试 9/9 + check.sh 全绿 + 双服务冒烟 9 项；CORS 默认关闭落地；行为已合入 specs/bff-credentials）

@@ -31,12 +31,13 @@
 
 ### Requirement: R2 攻略详情 `GET /api/v1/attractions/{slug}`
 
-- **S2.1 正常**：200 四区块聚合：`{attraction:{nameEn,nameZh,cityCode,addressEn,lat,lng,openHours,ticketPriceNote,coverUrl}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt}`。
+- **S2.1 正常**：200 四区块聚合：`{attraction:{nameEn,nameZh,cityCode,addressEn,lat,lng,openHours,transport,ticketPriceNote,coverUrl}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt}`。
 - **S2.2 防探测字节一致**：slug 不存在 与 存在但 draft/offline → 404 `ATTRACTION_NOT_FOUND` **字节一致**（运营私有态对外零泄露）。
 - **S2.3 PV 异步**：200 响应后异步 upsert `page_view_stats(targetType=attraction)`；PV 写失败只记日志，**不影响响应**；响应中不含 pv 字段（防刷榜窥探）。
 - **S2.4 stale 服务端判定**：`stale = (today − lastVerifiedAt) > 90 天`（90 整不算）；UI 文案由前端按 A1 取词典，服务端只给布尔。
 - **S2.5 slug 非法**：不匹配 `^[a-z0-9]+(-[a-z0-9]+)*$` → 404（与不存在同形状，不报 400 泄露规则）。
-- **S2.6 JSON 数组列 NULL 归一**：`docsRequired`/`checklist` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），公开读归一为 `[]`（前端 `.length` 直读，"字符串数组"契约）。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours 维持 null 原样（前端可选链兜底）。admin 视图不归一（null=未配置的编辑语义，前端 `?? []`）。
+- **S2.6 JSON 数组列 NULL 归一**：`docsRequired`/`checklist`/`transport` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），公开读归一为 `[]`（前端 `.length` 直读，"数组"契约）。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours 维持 null 原样（前端可选链兜底）。admin 视图不归一（null=未配置的编辑语义，前端 `?? []`）。
+- **S2.7 交通结构化**：`transport` 为景点表结构化列，形状 `[{mode,line,station,note}]`，`mode ∈ {metro,bus,ferry,train,taxi,walk,other}`；详情页「Getting there」区块直读该列渲染表格，**禁止从 `bodyMd` 解析交通**（正文的「Getting in」段仍是 RAG 语料，二者互不派生）。`transport` 为空数组 → 前端整块不渲染（不出现空表、不做正文回退）。基础信息行同时输出 `lat`/`lng`（各 6 位小数）与两个纯静态动作：复制 `addressEn`、`https://uri.amap.com/marker?position=<lng>,<lat>` 外链；两者在对应字段缺失时不渲染，且站内不引地图 SDK/key。
 
 ### Requirement: R3 场景卡 `GET /api/v1/scene-cards/{slug}`
 
@@ -70,10 +71,11 @@
 | cityCode | `^[A-Z]{2}-[A-Z]{2}$` 且存在于 cities.active |
 | lat / lng | `-90..90` / `-180..180`，DECIMAL(9,6)，缺省允许（NULL）；越界 `fieldErrors.code=INVALID_GEO` |
 | openHours | JSON 数组 `[{day:"Mon",open:"08:30",close:"17:00"}]` ≤7 项，时间 `HH:mm` |
+| transport | JSON 数组 `[{mode,line,station,note}]` ≤6 项；`mode` 必须落在 S2.7 枚举内（否则 `fieldErrors.field=transport`）；`line`/`station` ≤80 码点、`note` ≤200 码点、均可缺省；元素非对象 → 400；缺省允许（NULL，公开读 `[]`） |
 | docsRequired / checklist | 字符串数组 ≤10 / ≤15 项，每项 ≤200 码点 |
 | sourceLinks | `[{title≤80,url}]` 写侧 0–5 条、发布闸门 ≥1，`https://` 前缀 |
 | passportChannelNote / paymentNote / ticketPriceNote | ≤500 / ≤500 / ≤200 码点 |
-| lastVerifiedAt | `YYYY-MM-DD`，≤ today（未来拒绝） |
+| lastVerifiedAt | `YYYY-MM-DD`，≤ today（未来拒绝）；缺省自动置当天发生在**创建**（见 R5 S5.5 括注） |
 | scenarioTag | 枚举：payment/transit/booking/medical/refund/dining/other |
 | admin JSON body 总体积 | ≤64KB → 413 `PAYLOAD_TOO_LARGE`（依赖 Content-Length；chunked 可绕，MVP 接受） |
 
@@ -93,7 +95,9 @@
 ## 数据结构（MySQL 8.4，utf8mb4_0900_ai_ci；列驼峰）
 
 迁移：`V3__content.sql`（cities/tags/attractions/attraction_guides/attraction_tags/scene_cards/guide_revision_log/page_view_stats/page_view_visitors/index_outbox/doc_embeddings）+ `V4__seed_content.sql`（仅 main profile `db/seed` 通道；test profile 钉回仅 migration）。表形状见归档 change §3（逐字一致，另 `page_view_visitors` 为 PV 去重存在性键、`doc_embeddings` 形状取 ai-assistant spec §3.1 首写提前建）。
+增量：`V9__transport.sql`（`attractions.transport JSON NULL`，纯加列，S2.7）+ `db/seed/V10__seed_transport.sql`（34 篇正文「Getting in」人工整理的结构化回填，仅 dev `db/seed` 通道）。**号位裁决**：回填必须排在加列之后——Flyway 按版本号排序且 `db/migration` 与 `db/seed` 共享版本空间（同 home spec 的号位顺延判例），故取 10 号而非改写 V4 的 INSERT。
 
 ## 验收（归档时全绿）
 
 - [x] A1–A9 全部达成 — 证据与实测数字（含 A8 性能 P95、三方对照修复记录）见 archive/2026-12-24-add-attraction-guides/{specs/guides/spec.md, tasks.md}
+- [x] S2.7 交通结构化（F4 补齐，MVP 模块二）— 证据见 archive/2026-12-25-improve-guide-practical-info/tasks.md：`SchemaMigrationTest`+`GuidesQueryTest`+`AdminGuidesTest` 35/35、种子 34/34 篇 published 带 `transport`（门槛 ≥25）、`sh scripts/check.sh` RESULT: PASS

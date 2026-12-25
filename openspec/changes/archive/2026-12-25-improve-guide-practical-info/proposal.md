@@ -29,8 +29,11 @@ MVP 模块二 F4 的字面口径是「交通/开放时间/票价按结构化表�
   不引 SDK、不申请 key）。
 - **admin 控制台**：景点表单补 `openHours` 与 `transport` 两个 JSON 编辑控件（与现有字段同形态，
   提交前本地预检形状，后端仍是唯一权威）。
-- **种子回填**：34 篇种子的「Getting in」人工整理成 `transport` 值（分两批，见 tasks 3.x）。
+- **种子回填**：34 篇种子的「Getting in」人工整理成 `transport` 值（分两批，见 tasks 4.x）。
   **不写正文解析器**——解析器会随措辞漂移，且让同一信息同时以正文与结构体两种形态进 RAG chunk 造成自引用。
+  落地位置为实现期更正：写在**新种子文件 `db/seed/V10__seed_transport.sql`**（34 条 UPDATE）而非原计划的
+  「V4 的 INSERT 增列值」——Flyway 按版本号排序，V4（种子）早于 V9（加列）执行，在 V4 里写 `transport`
+  列值会让空库首启直接失败；两者同处 `db/seed`，dev-only 位置隔离不变。
 
 ## 非目标（明确不做什么）
 
@@ -46,7 +49,7 @@ MVP 模块二 F4 的字面口径是「交通/开放时间/票价按结构化表�
 - 受影响代码/系统：`backend/.../db/migration/V9__transport.sql`、`guides/GuidesService`（详情 DTO/归一）、
   `guides/AdminContentService`（POST/PATCH 白名单＋校验）、`frontend/src/app/attractions/[slug]/page.tsx`、
   `frontend/src/components/AdminConsole.tsx`、  `frontend/src/lib/copy/{en,zh}.ts`（新增文案键；键集由 `frontend/tests/copy.test.ts` 钉 en/zh 同键）、
-  `backend/src/test/java/.../guides/{GuidesQueryTest,AdminGuidesTest}.java`、种子 `db/seed/V4__seed_content.sql`（回填 `transport`）。
+  `backend/src/test/java/.../guides/{GuidesQueryTest,AdminGuidesTest}.java`、种子回填脚本 `db/seed/V10__seed_transport.sql`（34 条 UPDATE，V4 正文原样不动）。
 - 风险与回滚：
   - 新增列可空、不改既有列 → 回滚只需 `ALTER TABLE attractions DROP COLUMN transport` ＋ 回退前端（前端对缺失列
     走可选链，旧前端读新库无影响）；
@@ -57,4 +60,4 @@ MVP 模块二 F4 的字面口径是「交通/开放时间/票价按结构化表�
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现（2026-12-25 批准）
