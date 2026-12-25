@@ -6,7 +6,14 @@
 
 ## 进行中
 
+- `add-auth-pages/` — Auth 独立路由页（`/login`·`/register` 可深链 + `next` 回跳与 open-redirect 白名单 + `/profile` 服务端跳转 + 表单实现收敛为单一 `AuthForm` + auth 浏览器 E2E，按纪律不入自动门禁）（**待批准**；后端零改动，占 specs/auth **R10**）
+- `add-account-security/` — 改密（成功即吊销全部 refresh 族）+ 邮箱验证（补上 `email_unverified` 的**唯一缺失生产者**：`email_verifications` 表 + send/verify 端点 + `EMAIL_VERIFICATION_REQUIRED` 默认 false + 无 SMTP 下的日志发信通道，`V11`）（**待批准**；占 **R11/R12** + MODIFIED R9 S9.7 措辞）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+
+> 上述三份均为**提案态**（未获批准，`src/` 零改动）。按本文件规则「一次只推进一个 change」，
+> 建议 apply 顺序：`add-auth-pages`（无后端改动、解开 E2E 与页面范式）→ `add-account-security`
+> （其前端依赖前者的页范式与 `AuthForm`）→ `add-todo-list`（待 MVP 关系裁决）。
+> R 号位已预先分配（R10 / R11·R12），归档时不会互相撞号。
 
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
