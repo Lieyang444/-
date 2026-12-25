@@ -22,7 +22,7 @@
 | `FORBIDDEN` | 403 | 后端 AdminGateInterceptor；后端 articles 归属门；后端评论软删作者门 | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1）；articles PUT/DELETE 时 sub ≠ authorId（已认证但非作者，spec 后端 CRUD R3）；DELETE 评论时非作者（R8） | add-attraction-guides / spec-backend-crud / add-community-engagement |
 | `ATTRACTION_NOT_FOUND` | 404 | 后端公开读 | slug 不存在与 draft/offline 字节一致（S2.2/S2.5 防探测） | add-attraction-guides |
 | `CARD_NOT_FOUND` | 404 | 后端公开读 | 场景卡未发布/不存在/非法 slug 字节一致（S3.1） | add-attraction-guides |
-| `INVALID_CURSOR` | 400 | 后端列表游标 | cursor 篡改/跨条件复用/过期（S1.5；复用 todo spec 3.4 定义） | add-attraction-guides |
+| `INVALID_CURSOR` | 400 | 后端列表游标（机制已收口 `common/CursorService`：guides 列表、qa 会话/消息、帖子列表 R12 共用同一份 HMAC 游标） | cursor 篡改/非规范 base64url 编码/跨条件复用/过期（S1.5；复用 todo spec 3.4 定义；R12 S12.6 四成因同一码同一文案，不区分成因） | add-attraction-guides / add-post-list-stats-pagination |
 | `SLUG_TAKEN` | 409 | 后端 admin 创建 | slug 表内 UNIQUE 冲突（S5.2，admin 看真话） | add-attraction-guides |
 | `GUIDE_STATE_CONFLICT` | 409 | 后端 admin 状态机 | 非法迁移（9 组合矩阵）或 guide 1:1 冲突（S5.3/S5.4，三资源共用） | add-attraction-guides |
 | `PUBLISH_GATE_FAILED` | 400 | 后端发布闸门 | 缺 bodyMd/外链<1 或非 https/核验日期未来（S5.5+fieldErrors） | add-attraction-guides |

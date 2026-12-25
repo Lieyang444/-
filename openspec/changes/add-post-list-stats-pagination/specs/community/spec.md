@@ -33,7 +33,7 @@ SHALL 为数字且无值时为 `0`（SHALL NOT 为 `null` 或缺键）。列表�
 #### Scenario: S12.2 三个计数与详情/明细逐条件同口径
 - **WHEN** 某帖有 3 条顶层评论（其中 1 条挂了 2 条回复、另 1 条已软删）、2 人投 `up`、1 人投 `down`、
   4 人收藏，随后读列表
-- **THEN** 该帖项为 `commentCount=1`（3 顶层 − 1 软删；回复不计入顶层数，与 R7 列表条数一致）、
+- **THEN** 该帖项为 `commentCount=2`（3 顶层 − 1 软删；回复不计入顶层数，与 R7 列表条数一致）、
   `upCount=2`（`down` 不并入）、`favoriteCount=4`；同数据下 `GET /api/v1/posts/{id}` 的
   `commentCount`/`upCount` 与列表项相等（同一份谓词，两份实现迟早漂）
 

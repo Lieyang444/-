@@ -6,34 +6,34 @@
 
 ## 1. 游标机制收敛到 common/CursorService（design D3.1，行为零变化）
 
-- [ ] 1.1 先在 `guides/GuideCursorTest` 里临时加一条**黄金串**用例并跑出真值：用固定入参
+- [x] 1.1 先在 `guides/GuideCursorTest` 里临时加一条**黄金串**用例并跑出真值：用固定入参
       `create("CN-BJ","history", 2026-12-20T10:11:12.345, "guide-1", exp=1893456000000)` 打印旧实现
       产出的游标串，把该串连同"逐字节兼容"的断言写进新测试文件
       `backend/src/test/.../common/CursorServiceTest.java`（四条搬位用例：往返、过期、绑定、篡改
       + 黄金串 + 跨槽复用） — 验证：`mvn test -Dtest=CursorServiceTest` 红（`common.CursorService` 不存在）
-- [ ] 1.2 实现 `common/CursorService`：五段 payload `绑定A \u0001 绑定B \u0001 排序键毫秒 \u0001
+- [x] 1.2 实现 `common/CursorService`：五段 payload `绑定A \u0001 绑定B \u0001 排序键毫秒 \u0001
       行 id \u0001 过期毫秒`、HMAC-SHA256、规范 base64url 校验、常数时间签名比较、15min TTL、
       包内 `create(...,expMillis)` 测试钩子、`CursorPoint(LocalDateTime sortKey, String id)`；
       吃既有 `app.cursor-secret` — 验证：1.1 全绿（含黄金串逐字节相等）
-- [ ] 1.3 收敛 guides：`GuidesService` 构造参数与 `parse(...)` 调用点改用 `CursorService`
+- [x] 1.3 收敛 guides：`GuidesService` 构造参数与 `parse(...)` 调用点改用 `CursorService`
       （`p.publishedAt()` → `p.sortKey()`），删除 `GuideCursorService` 与 `GuideCursorTest`
       — 验证：`mvn test -Dtest='Guide*'` 全绿、`grep -r GuideCursorService backend/src` 零命中
-- [ ] 1.4 收敛 qa：`ChatHistoryService` 两处调用点改用 `CursorService`（两槽传 `userId`/`stream`），
+- [x] 1.4 收敛 qa：`ChatHistoryService` 两处调用点改用 `CursorService`（两槽传 `userId`/`stream`），
       删除 `ChatCursorService` — 验证：`mvn test -Dtest='Chat*'` 全绿（**用例一字不改**即零行为变化）
 
 ## 2. 分页参数与批量聚合
 
-- [ ] 2.1 先写红测试（同包包内单测 `community/PagingTest`）：`of(page,size,maxSize)` 在
+- [x] 2.1 先写红测试（同包包内单测 `community/PagingTest`）：`of(page,size,maxSize)` 在
       `maxSize=100` 下 `size=500→100`、`size=0`/`size=abc`/`page=0` 各落 `VALIDATION_FAILED` 且
       `fieldErrors[].field` 为 `size`/`size`/`page`；旧签名 `of(page,size)` 仍钳 50
       — 验证：`mvn test -Dtest=PagingTest` 红
-- [ ] 2.2 实现 `Paging.of(String,String,int maxSize)` 重载（旧签名委托到新值 50，类注释补一句
+- [x] 2.2 实现 `Paging.of(String,String,int maxSize)` 重载（旧签名委托到新值 50，类注释补一句
       "100 只有帖子列表读面在用"） — 验证：2.1 绿 + `CommentTest`/`FavoriteTest` 的分页用例不动仍绿
-- [ ] 2.3 先写红测试（并入 3.1 的 `PostsFeedTest` 聚合断言，或先建 `community/FeedAggregateTest`
+- [x] 2.3 先写红测试（并入 3.1 的 `PostsFeedTest` 聚合断言，或先建 `community/FeedAggregateTest`
       包内单测）：`CommentRepository`/`VoteRepository`/`FavoriteRepository` 各新增
       `IN (:ids) GROUP BY postId` 批量聚合，无记录的 id 在返回 map 里**缺席**（补 0 由服务层负责）
       — 验证：红
-- [ ] 2.4 实现三个批量聚合查询，并把与单帖版共用的谓词字面量抽成常量供两处引用
+- [x] 2.4 实现三个批量聚合查询，并把与单帖版共用的谓词字面量抽成常量供两处引用
       （`parentCommentId IS NULL AND deletedAt IS NULL`、`value = 'up'`）
       — 验证：2.3 绿 + `CommentTest`/`VoteTest`/`EngagementTest` 全绿（单帖口径未漂）
 
@@ -55,19 +55,28 @@
       `@JsonPropertyOrder` 钉键序） — 验证：3.1 全绿
 - [ ] 3.3 `SecurityConfig.PERMIT_ALL_GET` 增列 `"/api/v1/posts"` — 验证：3.1 的游客 200 用例
       在加行前必 401（先注释掉自证一次），加行后绿；`config` 包既有安全用例全绿
+      — 部分取证 2026-12-25：3.1 的红态（handler 尚未实现、安全项尚未登记那次实跑）8 例**全部**落在
+      401 `AUTH_REQUIRED` 而非 404，即"零尾段路径被 `anyRequest().authenticated()` 兜住、漏登记即游客 401"
+      已由那次红态天然取证，无须再注释一行自证；`config` 包既有用例与 3.1 的复跑仍待 MySQL 恢复。
 - [ ] 3.4 契约门：`contract/ResponseShapeWhitelistTest` 钉住列表项**七键**与容器**五键**精确键集
       （多键少键都红）；重生成 `backend/src/test/resources/openapi/contract.snapshot.json`
       — 验证：`mvn test -Dtest='contract.*'` 全绿且快照 diff 只有 paths/operations 各 +1
 
 ## 4. 前端 BFF
 
-- [ ] 4.1 先写红测试 `frontend/tests/posts-feed-bff.test.ts`：`GET /api/bff/posts` 登记为
+- [x] 4.1 先写红测试 `frontend/tests/posts-feed-bff.test.ts`：`GET /api/bff/posts` 登记为
       `auth:false`（游客可达、不带凭据也打上游）、零尾段路径映射到 `/api/v1/posts`、
       `page`/`size`/`cursor` 查询串**原样透传**（含 cursor 里的 `.` 与 base64url 字符不被改写）、
       后端 400/429 封套与 `Retry-After` 穿透 — 验证：`npm run test -- posts-feed-bff` 红
-- [ ] 4.2 建 `frontend/src/app/api/bff/posts/route.ts`（复用 `forward`），`frontend/src/lib/posts.ts`
+- [x] 4.2 建 `frontend/src/app/api/bff/posts/route.ts`（复用 `forward`），`frontend/src/lib/posts.ts`
       补 `PostFeedItem`/`PostFeedPage` 类型与 `fetchPostsFeed(page,size,cursor)` 纯函数
       — 验证：4.1 绿 + `npm run typecheck` + `npm run test` + `npx next build` 全绿
+      — 验证 2026-12-25：**红态**`npx vitest run posts` → 2 files failed（`posts-feed-bff.test.ts` 模块不存在；
+      `posts.test.ts` 内 `postsFeedQuery`/`fetchPostsFeed` 各 3 例 `is not a function`）。实现后同命令 23/23 绿；
+      `npm run test` 18 files / 208 例全绿；`npm run typecheck` 零错；`npx next build` 路由表新增
+      `ƒ /api/bff/posts`，与 `/api/bff/posts/[id]/{comments,engagement,favorite,vote}` 四条并存不冲突。
+      偏离登记：`fetchPostsFeed` 拆出一个可测的纯函数 `postsFeedQuery`（拼串）+ 一个 fetch 包装，
+      这样"cursor 存在即不发 page"能被纯函数用例钉住，而不必替 fetch 再造一层 stub。
 
 ## 9. 收尾
 

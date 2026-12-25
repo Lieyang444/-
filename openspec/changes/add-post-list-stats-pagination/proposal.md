@@ -74,4 +74,5 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现（2026-12-25 指令"提交并实现"；期间两次裁决：
+      排序/游标键改用 `publishedAt`、游标机制提到 `common/CursorService` 并让 guides 与 qa 一起收敛）
