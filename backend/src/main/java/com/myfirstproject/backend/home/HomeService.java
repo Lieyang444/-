@@ -170,8 +170,12 @@ public class HomeService {
         return blockOf(items);
     }
 
-    /** S4.1：正文前 160 码点 + 省略号；未超限原样（码点语义，代理对不切碎，A1）。 */
-    static String excerpt(String bodyMd) {
+    /**
+     * S4.1：正文前 160 码点 + 省略号；未超限原样（码点语义，代理对不切碎，A1）。
+     * public 是 add-community-engagement design D2 的复用点：「我的收藏」投影必须与
+     * 热帖流同一口径，否则同一帖在两个面上截出两个不同的摘要。
+     */
+    public static String excerpt(String bodyMd) {
         if (bodyMd == null) {
             return "";
         }
@@ -203,7 +207,7 @@ public class HomeService {
 
     // ===== 转换 helpers（guides 同法） =====
 
-    static LocalDateTime toLdt(Object v) {
+    public static LocalDateTime toLdt(Object v) {
         if (v instanceof java.sql.Timestamp ts) {
             return ts.toLocalDateTime();
         }
@@ -213,7 +217,7 @@ public class HomeService {
         return v == null ? null : LocalDateTime.parse(v.toString().replace(' ', 'T'));
     }
 
-    static String isoMillis(LocalDateTime utc) {
+    public static String isoMillis(LocalDateTime utc) {
         return ISO_MILLIS.format(utc.atZone(ZoneOffset.UTC));
     }
 }

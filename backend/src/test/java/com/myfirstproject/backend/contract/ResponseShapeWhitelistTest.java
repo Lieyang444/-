@@ -1,5 +1,6 @@
 package com.myfirstproject.backend.contract;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.UUID;
 
@@ -36,6 +37,16 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             {"exists", "cityCode", "entryDate", "docType", "paymentSetupStatus", "updatedAt"};
     private static final String[] POST_DTO_KEYS =
             {"id", "authorId", "title", "content", "coverImage", "tags", "status", "createdAt", "updatedAt"};
+
+    private static final String[] ENVELOPE_KEYS = {"code", "message", "data"};
+    private static final String[] PAGE_KEYS = {"list", "total", "page", "size"};
+    private static final String[] COMMENT_KEYS =
+            {"id", "postId", "parentCommentId", "content", "authorId", "createdAt", "updatedAt"};
+    private static final String[] FAVORITE_ITEM_KEYS =
+            {"postId", "title", "excerpt", "replyCount", "publishedAt", "favoritedAt"};
+    private static final String[] DETAIL_KEYS =
+            {"id", "title", "bodyMd", "cardSlug", "publishedAt", "replyCount", "authorType",
+                    "commentCount", "upCount", "downCount"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -164,5 +175,61 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(again.status()).as(again.body()).isEqualTo(200);
         assertThat(keys(json(again.body()))).containsExactly("code", "message", "data");
         assertThat(keys(json(again.body()).path("data"))).containsExactly("alreadyOnList");
+    }
+
+    /**
+     * add-community-engagement tasks 4.4：把本期所有新投影的<b>精确键集</b>钉进契约门——
+     * 覆盖评论投影、分页封套、投票/收藏写面、我的收藏投影、我的状态与详情十键。
+     * 任何"顺手多带一列"（比如把 createdAt、userId、verified 从表里漏出去）都会立刻变红。
+     */
+    @Test
+    @DisplayName("community engagement：评论/投票/收藏/我的状态/详情的精确键集")
+    void communityEngagementResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-engagement@x.com");
+        String postId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, status, replyCount, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, 'Shape', 'body', 'open', 88, ?, ?, ?)", postId, now, now, now);
+        String bearer = "Bearer " + s.accessToken();
+
+        Resp created = sendBody("POST", "/api/v1/posts/" + postId + "/comments", "{\"content\":\"hi\"}", AUTHORIZATION, bearer);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        assertThat(keys(json(created.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(created.body()).path("data"))).containsExactly(COMMENT_KEYS);
+        String commentId = json(created.body()).path("data").path("id").asString();
+
+        Resp reply = sendBody("POST", "/api/v1/posts/" + postId + "/comments",
+                "{\"content\":\"re\",\"parentCommentId\":\"" + commentId + "\"}", AUTHORIZATION, bearer);
+        assertThat(reply.status()).as(reply.body()).isEqualTo(201);
+        assertThat(keys(json(reply.body()).path("data"))).containsExactly(COMMENT_KEYS);
+
+        Resp topList = send("GET", "/api/v1/posts/" + postId + "/comments");
+        assertThat(keys(json(topList.body()).path("data"))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(topList.body()).path("data").path("list").get(0))).containsExactly(COMMENT_KEYS);
+
+        Resp replies = send("GET", "/api/v1/comments/" + commentId + "/replies");
+        assertThat(keys(json(replies.body()).path("data"))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(replies.body()).path("data").path("list").get(0))).containsExactly(COMMENT_KEYS);
+
+        Resp vote = sendBody("PUT", "/api/v1/posts/" + postId + "/vote", "{\"value\":\"up\"}", AUTHORIZATION, bearer);
+        assertThat(vote.status()).as(vote.body()).isEqualTo(200);
+        assertThat(keys(json(vote.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(vote.body()).path("data"))).containsExactly("value");
+
+        Resp favorite = send("POST", "/api/v1/posts/" + postId + "/favorite", AUTHORIZATION, bearer);
+        assertThat(favorite.status()).as(favorite.body()).isEqualTo(201);
+        assertThat(keys(json(favorite.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(favorite.body()).path("data"))).containsExactly("alreadyFavorited");
+
+        Resp mine = send("GET", "/api/v1/users/me/favorites", AUTHORIZATION, bearer);
+        assertThat(keys(json(mine.body()).path("data"))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(mine.body()).path("data").path("list").get(0))).containsExactly(FAVORITE_ITEM_KEYS);
+
+        Resp engagement = send("GET", "/api/v1/posts/" + postId + "/engagement", AUTHORIZATION, bearer);
+        assertThat(keys(json(engagement.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(engagement.body()).path("data"))).containsExactly("myVote", "favorited");
+
+        Resp detail = send("GET", "/api/v1/posts/" + postId);
+        assertThat(keys(json(detail.body()))).containsExactly(DETAIL_KEYS);
     }
 }

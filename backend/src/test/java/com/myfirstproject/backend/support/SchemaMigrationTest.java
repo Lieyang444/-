@@ -23,7 +23,7 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
     void migrationsAppliedFromEmptyDatabase() {
         // 号位 1/2/3/5/7/8/9/11/12/13：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -316,13 +316,14 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 UUID.randomUUID().toString(), "wait@x.com", now))
                 .isInstanceOf(DuplicateKeyException.class); // 大小写不同仍撞唯一键
 
-        // comments：扁平列集（§3.4 不预加 parentId）+ FK→posts/users + idx_comment_post(postId, createdAt)
+        // comments：V13 七列 + V14 两列（parentCommentId 在 userId 之后、deletedAt 在 updatedAt 之后）
+        // + FK→posts/users + idx_comment_post(postId, createdAt)。V13 原七列的列集/类型零变化。
         assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
                         + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comments' ORDER BY ORDINAL_POSITION"))
                 .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
                 .containsExactly("id:char(36):NO", "postId:char(36):NO", "userId:char(36):NO",
-                        "bodyMd:mediumtext:NO", "verified:tinyint(1):NO",
-                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO");
+                        "parentCommentId:char(36):YES", "bodyMd:mediumtext:NO", "verified:tinyint(1):NO",
+                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO", "deletedAt:datetime(3):YES");
         assertThat(jdbc.queryForList("SHOW INDEX FROM comments WHERE Key_name = 'idx_comment_post'"))
                 .as("评论流读键 (postId, createdAt)")
                 .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("postId", "createdAt");
@@ -360,5 +361,91 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)", postId, tagId);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)", postId, tagId))
                 .isInstanceOf(DuplicateKeyException.class); // 复合 PK 去重
+    }
+
+    /**
+     * add-community-engagement tasks 1.1：V14——comments 升级为可回复 + 可软删（自引用 FK +
+     * 回复读索引 + deletedAt），post_votes / post_favorites 两张复合 PK 关系表：
+     * "一人一票""一人一收藏"的事实源就是主键本身，不靠先查后写。spec community R4/R9/R10。
+     */
+    @Test
+    void commentThreadAndEngagementTablesSchemaInPlace() {
+        LocalDateTime now = LocalDateTime.now();
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "engagement@x.com");
+        String postId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, userId, authorType, publishedAt, createdAt, updatedAt)"
+                + " VALUES (?, 't', 'b', ?, 'user', ?, ?, ?)", postId, userId, now, now, now);
+        // 回复树读键：idx_comment_parent(parentCommentId, createdAt)——"按父查回复"分页走它
+        assertThat(jdbc.queryForList("SHOW INDEX FROM comments WHERE Key_name = 'idx_comment_parent'"))
+                .as("回复读键 (parentCommentId, createdAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("parentCommentId", "createdAt");
+        String topId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, 'top', ?, ?)", topId, postId, userId, now, now);
+        assertThat(jdbc.queryForObject("SELECT parentCommentId FROM comments WHERE id = ?", String.class, topId))
+                .as("漏列即 NULL = 顶层评论：线程形状不需要第二张表（D1）").isNull();
+        jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, parentCommentId, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, 'reply', ?, ?, ?)", UUID.randomUUID().toString(), postId, userId, topId, now, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO comments (id, postId, userId, bodyMd, parentCommentId, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, 'r', 'no-such-comment', ?, ?)", UUID.randomUUID().toString(), postId, userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_comment_parent：回复目标必须真存在
+        jdbc.update("UPDATE comments SET deletedAt = ? WHERE id = ?", now, topId);
+        assertThat(jdbc.queryForObject("SELECT deletedAt IS NOT NULL FROM comments WHERE id = ?", Boolean.class, topId))
+                .as("软删=打戳，行仍在（R8 不物理删）").isTrue();
+
+        // post_votes：复合 PK 本身就是"一人一票"的事实源，不靠先查后写（D3）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'post_votes' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("userId:char(36):NO", "postId:char(36):NO", "value:enum('up','down'):NO",
+                        "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM post_votes WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (userId, postId)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "postId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM post_votes WHERE Key_name = 'idx_vote_post'"))
+                .as("按帖实时聚合计数键").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("postId");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt)"
+                        + " VALUES ('no-such-user', ?, 'up', ?)", postId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_vote_user
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt)"
+                        + " VALUES (?, 'no-such-post', 'up', ?)", userId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_vote_post
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'up', ?)", userId, postId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt)"
+                        + " VALUES (?, ?, 'down', ?)", userId, postId, now))
+                .isInstanceOf(DuplicateKeyException.class); // 并发/重复提交都长不出第二行
+        assertThatThrownBy(() -> jdbc.update("UPDATE post_votes SET value = 'bogus'"
+                        + " WHERE userId = ? AND postId = ?", userId, postId))
+                .isInstanceOf(DataIntegrityViolationException.class); // ENUM 只认 up|down
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'down', ?)"
+                + " ON DUPLICATE KEY UPDATE value = VALUES(value)", userId, postId, now);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM post_votes WHERE userId = ? AND postId = ?",
+                Integer.class, userId, postId)).as("赞踩互斥切换仍是同一行").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT value FROM post_votes WHERE userId = ? AND postId = ?",
+                String.class, userId, postId)).isEqualTo("down");
+
+        // post_favorites：同样以复合 PK 为事实源；idx_fav_user 支撑"我的收藏"按收藏时刻倒序分页
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'post_favorites' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("userId:char(36):NO", "postId:char(36):NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM post_favorites WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (userId, postId)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "postId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM post_favorites WHERE Key_name = 'idx_fav_user'"))
+                .as("我的收藏读键 (userId, createdAt)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "createdAt");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt)"
+                        + " VALUES ('no-such-user', ?, ?)", postId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_fav_user
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt)"
+                        + " VALUES (?, 'no-such-post', ?)", userId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_fav_post
+        jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt) VALUES (?, ?, ?)", userId, postId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt) VALUES (?, ?, ?)",
+                userId, postId, now)).isInstanceOf(DuplicateKeyException.class); // 重复收藏撞 PK → 应用层映射 200
     }
 }

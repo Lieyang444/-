@@ -404,7 +404,8 @@ class HomeFeedTest extends AbstractIntegrationTest {
         JsonNode b = json(r.body());
         assertThat(b.propertyNames())
                 .containsExactlyInAnyOrder("id", "title", "bodyMd", "cardSlug",
-                        "publishedAt", "replyCount", "authorType");
+                        "publishedAt", "replyCount", "authorType",
+                        "commentCount", "upCount", "downCount");
         assertThat(b.path("id").asString()).isEqualTo(withCard);
         assertThat(b.path("bodyMd").asString()).isEqualTo("# md body"); // 渲染在前端，服务端原样
         assertThat(b.path("cardSlug").asString()).isEqualTo("detail-card");
@@ -430,6 +431,53 @@ class HomeFeedTest extends AbstractIntegrationTest {
         assertThat(json(a.body()).path("code").asString()).isEqualTo("POST_NOT_FOUND");
         assertThat(b.body()).isEqualTo(a.body()); // 三态字节一致，不泄露"存在但下线"
         assertThat(c.body()).isEqualTo(a.body());
+    }
+
+    /**
+     * add-community-engagement tasks 4.1：详情在原七键上恰增三个实时参与计数。
+     * commentCount 取"顶层未软删评论"，回复与已软删都不计；up/down 取明细分组；
+     * replyCount 是种子静态值（D4），故允许与 commentCount 明显不等。
+     */
+    @Test
+    void s5_4_detailAddsThreeLiveEngagementCountsWithoutTouchingReplyCount() throws Exception {
+        String[] users = new String[3];
+        for (int i = 0; i < users.length; i++) {
+            loginAs("home-count-" + i + "@x.com");
+            users[i] = sub;
+        }
+        String post = seedPost("Counts", "body", 88, "open", null);
+        String other = seedPost("Other", "body", 0, "open", null);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+        String top = UUID.randomUUID().toString();
+        String deleted = UUID.randomUUID().toString();
+        String reply = UUID.randomUUID().toString();
+        for (String id : new String[]{top, deleted, reply}) {
+            jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, parentCommentId, createdAt, updatedAt)"
+                            + " VALUES (?, ?, ?, 'c', ?, ?, ?)",
+                    id, post, users[0], reply.equals(id) ? top : null, now, now);
+        }
+        jdbc.update("UPDATE comments SET deletedAt = ? WHERE id = ?", now, deleted);
+
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'up', ?)",
+                users[0], post, now);
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'up', ?)",
+                users[1], post, now);
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'down', ?)",
+                users[2], post, now);
+        jdbc.update("INSERT INTO post_votes (userId, postId, value, createdAt) VALUES (?, ?, 'down', ?)",
+                users[0], other, now); // 别的帖的票不串进本帖
+
+        JsonNode b = json(send("GET", "/api/v1/posts/" + post).body());
+        assertThat(b.path("replyCount").asInt()).isEqualTo(88);
+        assertThat(b.path("commentCount").asLong()).isEqualTo(1); // 顶层未删一条；回复+已软删不计
+        assertThat(b.path("upCount").asLong()).isEqualTo(2);
+        assertThat(b.path("downCount").asLong()).isEqualTo(1);
+
+        JsonNode otherCounts = json(send("GET", "/api/v1/posts/" + other).body());
+        assertThat(otherCounts.path("commentCount").asLong()).isZero();
+        assertThat(otherCounts.path("upCount").asLong()).isZero();
+        assertThat(otherCounts.path("downCount").asLong()).isEqualTo(1);
     }
 
     // ================= R6 场景卡入口 =================

@@ -8,6 +8,8 @@ import java.util.OptionalLong;
 
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import com.myfirstproject.backend.community.CommentService;
+import com.myfirstproject.backend.community.VoteService;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,11 +31,22 @@ public class PostsController {
 
     private final JdbcTemplate jdbc;
     private final SlidingWindowRateLimiter readLimiter;
+    private final CommentService commentService;
+    private final VoteService voteService;
 
+    /**
+     * 三个实时计数<b>不另写一遍 SQL</b>，而是复用 community 的服务：{@code commentCount} 必须与
+     * R7 顶层列表逐条件同口径（parentCommentId IS NULL AND deletedAt IS NULL），up/down 必须与
+     * R9 明细表逐条件同口径。在 home 再抄一份 WHERE 迟早会漂，届时"详情说 3 条、列表只出 2 条"
+     * 只能靠对账发现（design D4；查询走 idx_comment_post / idx_vote_post）。
+     */
     public PostsController(JdbcTemplate jdbc,
-            @Qualifier("contentReadLimiter") SlidingWindowRateLimiter readLimiter) {
+            @Qualifier("contentReadLimiter") SlidingWindowRateLimiter readLimiter,
+            CommentService commentService, VoteService voteService) {
         this.jdbc = jdbc;
         this.readLimiter = readLimiter;
+        this.commentService = commentService;
+        this.voteService = voteService;
     }
 
     @GetMapping("/api/v1/posts/{id}")
@@ -63,6 +76,11 @@ public class PostsController {
         body.put("publishedAt", HomeService.isoMillis(HomeService.toLdt(row.get("publishedAt"))));
         body.put("replyCount", row.get("replyCount"));
         body.put("authorType", row.get("authorType"));
+        // add-community-engagement（home R5 改）：三个实时数，与静态 replyCount 并存（D4）
+        VoteService.Counts votes = voteService.counts(id);
+        body.put("commentCount", commentService.countTopLevel(id));
+        body.put("upCount", votes.upCount());
+        body.put("downCount", votes.downCount());
         res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
         return body;
     }

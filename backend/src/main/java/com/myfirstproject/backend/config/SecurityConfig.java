@@ -70,7 +70,11 @@ public class SecurityConfig {
             "/api/v1/home/sections", "/api/v1/posts/*",
             // spec 后端 CRUD（post 模块）：articles 公开读（GET-only）；写侧 POST/PUT/DELETE
             // 不在任何清单，由 anyRequest().authenticated() + AUTH_REQUIRED 入口点兜底。
-            "/api/v1/articles", "/api/v1/articles/*"
+            "/api/v1/articles", "/api/v1/articles/*",
+            // community R7：游客要能看评论和回复，所以两条读面匿名；「写侧」（POST 评论、
+            // DELETE 评论）刻意不在此列——注意 "/api/v1/posts/*" 按 Ant 语义匹配不到
+            // "/api/v1/posts/*/comments"，必须逐条列，否则写侧会被误放行或读侧被误挡。
+            "/api/v1/posts/*/comments", "/api/v1/comments/*/replies"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

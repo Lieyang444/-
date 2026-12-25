@@ -93,4 +93,19 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.waitlist-per-min:10}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== community spec R6–R10（add-community-engagement）：两个桶键都是 userId =====
+    // design D9：这三个面必须登录，凭证就是天然的键，比 IP 准（IP 在 NAT 后会误伤）。
+    // 评论是唯一能灌内容的面，所以阈值最低；投票/收藏是同一形状的轻量 upsert，共用一把桶。
+    @Bean
+    SlidingWindowRateLimiter commentLimiter(
+            @Value("${app.rate-limit.comment-per-min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter engagementLimiter(
+            @Value("${app.rate-limit.engagement-per-min:60}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

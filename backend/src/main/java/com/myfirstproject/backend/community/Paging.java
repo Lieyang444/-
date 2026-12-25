@@ -1,0 +1,60 @@
+package com.myfirstproject.backend.community;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.ApiException.FieldError;
+import org.springframework.http.HttpStatus;
+
+/**
+ * community 模块三个分页读面（顶层评论 / 回复 / 我的收藏）共用的页参数裁决。
+ *
+ * <p>口径与 articles 列表逐条同形：page 从 1 起，size 缺省 20、超上限<b>钳制</b>而非报错
+ * （客户端多要一点不该被打回，服务端自己有边界），非法值（非整数、小于 1）才走
+ * {@code VALIDATION_FAILED} 的 fieldErrors。三个读面共用一份，是为了让它们<b>将来也只能一起变</b>。
+ */
+final class Paging {
+
+    static final int DEFAULT_PAGE = 1;
+    static final int DEFAULT_PAGE_SIZE = 20;
+    static final int MAX_PAGE_SIZE = 50;
+
+    private Paging() {
+    }
+
+    record Window(int page, int size) {
+
+        /** 原生 SQL 的 OFFSET；JPA 侧用 {@code page - 1}。 */
+        int offset() {
+            return (page - 1) * size;
+        }
+    }
+
+    static Window of(String pageRaw, String sizeRaw) {
+        List<FieldError> errors = new ArrayList<>();
+        int page = intParam(pageRaw, DEFAULT_PAGE, "page", errors);
+        int size = intParam(sizeRaw, DEFAULT_PAGE_SIZE, "size", errors);
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.", errors);
+        }
+        return new Window(page, Math.min(size, MAX_PAGE_SIZE));
+    }
+
+    private static int intParam(String raw, int defaultValue, String field, List<FieldError> errors) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) {
+                errors.add(new FieldError(field, "Must be 1 or greater."));
+                return defaultValue;
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            errors.add(new FieldError(field, "Must be an integer."));
+            return defaultValue;
+        }
+    }
+}
