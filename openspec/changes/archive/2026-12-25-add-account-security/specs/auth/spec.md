@@ -36,7 +36,7 @@ BFF SHALL 提供 `POST /api/bff/auth/password/change` 薄壳，并在改密成�
 ### Requirement: R12 邮箱验证
 系统 SHALL 提供邮箱验证能力，使 `email_unverified` 态具备真实的生产者与出口（此前该态无任何入口）：新增 `email_verifications` 表存验证凭据，`users` 新增 `emailVerifiedAt DATETIME(3) NULL`。验证 token SHALL 由安全随机源生成，**数据库只存其单向哈希**，明文 SHALL 只在发送通道出现一次，TTL SHALL 为 30 分钟且 SHALL 一次性消费。
 
-端点：`POST /api/v1/auth/email-verification/send`（需认证）与 `POST /api/v1/auth/email-verification/verify`（body `{token}`）。send SHALL 幂等：账户已 `active` 且 `emailVerifiedAt` 非空时返回 204 且不重发；存在未过期有效 token 时 SHALL 复用同一 token 而非叠加新行；send SHALL 有独立限流桶。verify 成功 SHALL 把状态由 `email_unverified` 迁至 `active` 并写入 `emailVerifiedAt`；token 过期、已消费、不存在三种情形 SHALL 返回**同一** 400 `VERIFICATION_INVALID` 且响应体不可区分（防验证凭据探测）。
+端点：`POST /api/v1/auth/email-verification/send`（需认证）与 `POST /api/v1/auth/email-verification/verify`（body `{token}`）。send SHALL 幂等：`emailVerifiedAt` 非空时返回 204 且不重发；存在未过期且未消费的 token 时 SHALL 不新增凭据行、不重复触发发送通道并同样返回 204——"复用同一凭据"因"DB 只存单向摘要、明文不可回读"只能以这组可观察语义兑现（凭据行数不增长、TTL 不因重复请求被延长）；send SHALL 有独立限流桶。verify 成功 SHALL 把状态由 `email_unverified` 迁至 `active` 并写入 `emailVerifiedAt`；token 过期、已消费、不存在三种情形 SHALL 返回**同一** 400 `VERIFICATION_INVALID` 且响应体不可区分（防验证凭据探测）。
 
 注册策略 SHALL 由配置 `EMAIL_VERIFICATION_REQUIRED` 控制，**默认 `false`**：默认路径下注册即 `active`、立即签发 token（不回退已生效的 S1.1）。置 `true` 时注册 SHALL 返回 201 但**不签发 token**、状态置 `email_unverified`，并自动 send 一次；此时重复邮箱 SHALL 仍返回 409 `EMAIL_TAKEN`（不得因"待验证"降级为 201 假成功，以免该端点退化为账号存在性 oracle）。
 
@@ -46,9 +46,9 @@ BFF SHALL 提供 `POST /api/bff/auth/password/change` 薄壳，并在改密成�
 - **WHEN** `active` 且 `emailVerifiedAt` 非空的用户调用 send
 - **THEN** 返回 204，不新增 `email_verifications` 行，不触发发送通道
 
-#### Scenario: S12.2 有效期内复用同一凭据
+#### Scenario: S12.2 有效期内重复请求不叠加凭据（复用既有凭据）
 - **WHEN** 存在未过期未消费 token 时再次调用 send
-- **THEN** 返回 204 且复用既有凭据（该用户的有效行数不因重复请求增长）；TTL 不因重发被延长
+- **THEN** 返回 204，该用户"未过期且未消费"的凭据行数不增长、发送通道不被再次触发（明文不可回读，故不重发也不换发）；既有凭据的 `expiresAt` 不因重复请求被延长
 
 #### Scenario: S12.3 验证成功完成状态迁移
 - **WHEN** 以有效未过期未消费的 token 调 verify
@@ -62,6 +62,7 @@ BFF SHALL 提供 `POST /api/bff/auth/password/change` 薄壳，并在改密成�
 #### Scenario: S12.5 未验证账户被状态闸门拦住
 - **WHEN** 账户状态为 `email_unverified` 时调用 login / refresh / me 或任一受保护端点
 - **THEN** 一律 403 `EMAIL_UNVERIFIED`、不签发新 token（沿用 R9 既有映射，本 change 不改动该映射）；BFF 对 403 不触发静默刷新重放
+- **AND（实现期裁决，闸门唯一例外）** `POST /api/v1/auth/email-verification/send` 对 `email_unverified` 放行并返回 204：该态手上的 access 是注册时签的，若连"再要一封验证邮件"也被 403，则验证只有入口没有出口，前端的"重发"控件必然点不动。例外只此一态一路径——send 仍要求有效 access（不是匿名端点，不新增账号存在性探测面），`locked` 在该路径上仍返回 423、`deleted` 仍返回 401
 
 #### Scenario: S12.6 开关关闭时注册行为零变化
 - **WHEN** `EMAIL_VERIFICATION_REQUIRED=false`（默认）时注册新用户

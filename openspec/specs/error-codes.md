@@ -8,7 +8,7 @@
 | `BFF_CLIENT_REQUIRED` | 403 | BFF 写门；后端写门开关（REQUIRE_BFF_CLIENT=true 时） | 写请求缺 `x-bff-client: 1`（疑似非客户端发起） | revise-stack-nextjs |
 | `UPSTREAM_UNREACHABLE` | 502 | BFF | 后端进程不可达（网络/宕机） | revise-stack-nextjs |
 | `EMAIL_TAKEN` | 409 | 后端 register | 规范化后 email 已存在（S1.2；fieldErrors.field=email） | add-account-profile |
-| `INVALID_CREDENTIALS` | 401 | 后端 login | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2）；`deleted` 亦复用此同形（S9.3） | add-account-profile / add-auth-security-and-status |
+| `INVALID_CREDENTIALS` | 401 | 后端 login；后端 password/change | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2）；`deleted` 亦复用此同形（S9.3）；改密时旧密码不符返回**同一份**字节，不另立码（S11.2） | add-account-profile / add-auth-security-and-status / add-account-security |
 | `ACCOUNT_LOCKED` | 423 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `locked`，认证与受保护访问暂不可用（S9.2） | add-auth-security-and-status |
 | `EMAIL_UNVERIFIED` | 403 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `email_unverified`，需完成邮箱验证（S9.4） | add-auth-security-and-status |
 | `TOKEN_INVALID` | 401 | 后端 refresh | token 类型错配或 rt 过期（S3.3/S3.4） | add-account-profile |
@@ -16,7 +16,7 @@
 | `VALIDATION_FAILED` | 400 | 后端各写入口 | 字段业务校验失败，fieldErrors 指明字段（S1.3/S1.4/S6.4/S6.5/S6.6） | add-account-profile |
 | `MALFORMED_REQUEST` | 400 | 后端全局异常处理 | body 非合法 JSON 封套 | add-account-profile |
 | `UNKNOWN_FIELD` | 400 | 后端全局字段白名单 | body 含未登记字段（全局契约，S1.5/S6.7） | add-account-profile |
-| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4） | add-account-profile / add-home-feed |
+| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6） | add-account-profile / add-home-feed / add-account-security |
 | `METHOD_NOT_ALLOWED` | 405 | 后端路由 | 方法不提供（如 trip-profile 禁 PUT） | add-account-profile |
 | `NOT_FOUND` | 404 | 后端路由 | 路由不存在 | add-account-profile |
 | `FORBIDDEN` | 403 | 后端 AdminGateInterceptor | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1） | add-attraction-guides |
@@ -39,6 +39,7 @@
 | `ASK_RATE_LIMITED` | 429 | 后端 ask 桶（10/min/用户） | 超限附 `Retry-After`（R8.1；阈值 Bean 创建期冻结，见 change 登记） | add-ai-assistant |
 | `ASK_QUOTA_EXCEEDED` | 429 | 后端日配额（100/day，UTC 日切） | 超限附 `Retry-After`=距日切秒数（R8.2；判于分钟限流之后） | add-ai-assistant |
 | `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注） | add-ai-assistant |
+| `VERIFICATION_INVALID` | 400 | 后端 email-verification/verify；BFF 透传 | 过期/已消费/不存在（含形态不合法）三类同形，不透露属于哪一类（R12 S12.4）；前端文案键 `auth.err.VERIFICATION_INVALID` | add-account-security |
 
 > **SSE 流内侧码（add-ai-assistant，非 HTTP 封套）**：`/api/v1/ask` 响应恒 200 SSE，流内以
 > `error{code}`/`moderated{reasonCode}` 帧表达——`LLM_UNAVAILABLE`（供应商不可达/未配置）、

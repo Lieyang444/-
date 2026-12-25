@@ -52,4 +52,4 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现（2026-12-25，按 `changes/README.md` 的 apply 顺序批准 `add-account-security`）

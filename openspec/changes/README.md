@@ -6,14 +6,11 @@
 
 ## 进行中
 
-- `add-account-security/` — 改密（成功即吊销全部 refresh 族）+ 邮箱验证（补上 `email_unverified` 的**唯一缺失生产者**：`email_verifications` 表 + send/verify 端点 + `EMAIL_VERIFICATION_REQUIRED` 默认 false + 无 SMTP 下的日志发信通道，`V11`）（**待批准**；占 **R11/R12** + MODIFIED R9 S9.7 措辞）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
 
-> 上述两份均为**提案态**（未获批准）。按本文件规则「一次只推进一个 change」，
-> 建议 apply 顺序：`add-account-security`（其前端页范式与 `AuthForm` 已由 `add-auth-pages` 备好，
-> 且它解开 `email_unverified` 的悬空状态）→ `add-todo-list`（待 MVP 关系裁决）。
-> R 号位已预先分配（`add-account-security` 占 auth 的 R11·R12；R10 已随 `add-auth-pages` 归档占用；
-> `api-contract` 是**新能力**、自带 R1–R4，已随本 change 归档落地，不与其他 change 撞号），归档时不会互相冲突。
+> 该提案为**提案态**（未获批准）。R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
+> R11·R12 已随 `add-account-security` 归档占用；`api-contract` 是**新能力**、自带 R1–R4，
+> 已随其 change 归档落地，不与其他 change 撞号。
 
 > 后续项（本会话取证登记，未成文为 change）：`at`/`rt` 的 Cookie `Path` 是否放宽到 `/`。
 > 现状（`Path=/api/bff` 与 `/api/bff/auth`）意味着**页面路由在服务端看不到会话**，受保护页面的
@@ -40,6 +37,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-25-add-account-security/` — 改密 + 邮箱验证（R11 `POST /password/change`：旧密码校验复用 Argon2 + dummy 时间抹平、401 与登录侧**逐字节同形**、与 login 同爆破桶（键=email）、成功 204 并吊销全部 refresh 族，BFF `sessionEndOnSuccess` 清双 Cookie 且 401 不触发刷新重放；R12 `email_verifications`（**V11**，DB 只存 SHA-256 摘要、TTL 30min 一次性）+ send（幂等，三结果一律 204，桶=userId 5/15min）/ verify（匿名可达，三类无效同形 400 `VERIFICATION_INVALID`，桶=IP 30/min）+ `EMAIL_VERIFICATION_REQUIRED` 默认 false（true 时注册 201 **不签 token**、重复邮箱仍 409 不做探测 oracle）+ `MailSender` 双通道（默认日志通道、SMTP 有 `spring.mail.host` 才启用）+ 前端 `/settings/password`·`/verify-email`·`AccountWidget` 未验证提示条）（2026-12-25 完成：`check.sh` **`RESULT: PASS`**（backend mvn **246 tests** + tsc + vitest **105 passed**）+ 活体演练**两轮**经 :3000 BFF curl 取证（false 轮：send→日志取链接→verify→改密→旧凭据 401→新凭据 200→改密前 rt 重放 401 `REFRESH_REUSED`；true 轮：注册无 token→login 403→自动发信链接→verify→login 闭环）；行为已合入 specs/auth **ADDED R11/R12 + R9 S9.7 裁决更新**，`VERIFICATION_INVALID` 汇入 error-codes.md。**实现期裁决**：`JwtAuthFilter` 对 `email_unverified`×send 的唯一豁免（否则"重发"结构性点不动，已回写 S12.5）；4.3 判据由"send 探针"更正为 `me` 自身 403（send 非只读，探针会真发信烧额度）。已知限制：required=true 下链接丢失无自救路径（属找回密码，非目标）；springdoc 把 204 handler 记成 200 的既有灰带登记为后续项）
 
 - `archive/2026-12-25-add-openapi-contract/` — 后端接口面机器可读化（springdoc **3.3.1** ↔ Boot 4.2.1 实测定论：`mvn -B test` 203 全绿、不退版本；`/v3/api-docs(.yaml)` + Swagger UI 匿名可达；文档如实描述**后端自身**的 `bearerAccessJwt` 凭据 / 23 个写 operation 的 required `x-bff-client` / SSE 与错误封套形状；`SPRINGDOC_ENABLED` 一键关闭后三条路径 404）（2026-12-25 完成：契约套件 **18/18 绿**（快照 2 + 形状 9 + 开关 2 + 键集 5）、`sh scripts/check.sh` **`RESULT: PASS`**、全量 **221 tests / 0 failures / 5 skipped**；快照基线 `paths=34 operations=41` 与源码 41 个 mapping 注解逐一对上，人工审阅后提交。行为已合入新能力 **`specs/api-contract`** R1–R4。**实现期更正**：原设想的"响应 DTO 多一个字段 → 快照红"经实证不成立（37/41 handler 返 `Map`，springdoc 推不出字段 schema，快照看不见字段）→ 字段级门改为 `ResponseShapeWhitelistTest` 精确键集（新场景 **S3.3**），并顺手把文档里 `type: string` 的 JSON 请求体、`*/*` 媒体类型、SSE 200 挂 JSON、`StreamingResponseBody` 孤儿组件四处失真校正为线上实况；0.2/4.1 取证改在测试 JVM 内 `RANDOM_PORT` 完成，未重启被用户停用的服务进程）
 - `archive/2026-12-25-add-auth-pages/` — Auth 独立路由页（`/login`·`/register` 可深链、SSR 首屏出表单 + `next` 回跳的 open-redirect 白名单 + 表单实现收敛为单一 `AuthForm`（浮层变薄壳）+ `AccountWidget` 未登录态改真实链接 + `tests/e2e/auth.spec.ts` 9 例）（2026-12-25 完成：`check.sh` `RESULT: PASS`（backend mvn test + frontend tsc + vitest 79/79）+ 活体 curl 取证（匿名 `/login?next=/profile` 200 出表单、四种非法 `next` 均 200 无 `location:` 且 DOM 内 `next` 恒收敛为 `/`）；行为已合入 specs/auth **R10**（S10.1–S10.7）。**实现期更正**：会话裁决由提案所写"服务端 RSC"改为"客户端经 BFF 结算"——`at`/`rt` 的 `Path` 只覆盖 `/api/bff*`，页面路由收不到凭据；证据与推演见其 `design.md` 首节。9.1 浏览器 E2E 按项目纪律留用户执行）
