@@ -7,6 +7,7 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+- `add-community-placeholder/` — 旅游社区 P1 占位层（`/community` 落地页 + waitlist 邮箱收集 + `comments`/`post_tags` 建表预留；**提案态，待批准**）。复用 `add-home-feed` 已交付件——社区帖表即 V5 `posts`（非 V12 `articles`）、12 条 V6 种子、`GET /api/v1/posts/{id}` 详情端点、`posts/[id]` 只读页、AI 转帖置灰按钮；F2 详情落地为 `/posts/{id}`（非草案的 `/community/{post_id}`）。全新 capability `community`，delta 全 ADDED
 
 > 该提案为**提案态**（未获批准）。R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
 > R11·R12 已随 `add-account-security` 归档占用；`api-contract` 是**新能力**、自带 R1–R4，
