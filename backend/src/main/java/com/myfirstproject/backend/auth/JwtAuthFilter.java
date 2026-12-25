@@ -61,7 +61,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         AuthStatusGate.Rejection rejected = AuthStatusGate.rejectionFor(
                                 statusGate.statusOf(claims.sub()),
                                 "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
-                        if (rejected != null) {
+                        // R12 唯一例外：email_unverified 在 send 上放行。未验证账户手上的 access 是注册时签的，
+                        // 若闸门对所有端点一视同仁地 403，"再要一封验证邮件"也没法做——验证就没有出口了。
+                        // 豁免只这一态、只这一路径：send 仍要求有效 access（非匿名端点，不新增账号存在性探测面），
+                        // locked/deleted 照旧全拦（裁决回写 delta S12.5）。
+                        boolean resendAllowed = rejected != null
+                                && "EMAIL_UNVERIFIED".equals(rejected.code())
+                                && "/api/v1/auth/email-verification/send".equals(request.getRequestURI());
+                        if (rejected != null && !resendAllowed) {
                             rejectStatus(response, rejected);
                             return;
                         }

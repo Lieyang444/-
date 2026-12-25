@@ -49,6 +49,9 @@ public class SecurityConfig {
             // /auth/me 与 /users/** 不在名单内 = 必须 access 认证（入口点统一 AUTH_REQUIRED）
             "/api/v1/auth/register", "/api/v1/auth/login",
             "/api/v1/auth/refresh", "/api/v1/auth/logout",
+            // R12：待验证账户按 R9 拿不到任何会话（login/refresh/me 一律 403），所以 verify 必须匿名可达，
+            // 否则"完成验证"这件事没有入口。send 不在此列（它需要 access，且闸门之后才谈幂等）。
+            "/api/v1/auth/email-verification/verify",
             // 文档面（specs/api-contract R1）：描述的是接口形状而非数据，故匿名可达；
             // 开关关闭后这些路径没有 handler → 404 而非 401/403（R4 的"不透露存在"）。
             // /v3/api-docs 与 .yaml 不会被 "/v3/api-docs/**" 匹配（Ant 语义），必须逐个列。

@@ -35,6 +35,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
+        <!-- 邮箱验证（R12）的真实发信通道。Boot 4 的 MailSenderAutoConfiguration 只在
+             spring.mail.host 存在时才建 JavaMailSender，故默认无凭据=无该 bean，
+             MailConfig 据此回落到日志通道（见 mail/MailConfig 的分支）。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- Flyway：Boot 4 起自动配置独立成 spring-boot-flyway 模块；方言 mysql 需 flyway-mysql -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

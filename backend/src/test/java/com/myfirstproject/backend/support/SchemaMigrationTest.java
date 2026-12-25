@@ -21,8 +21,8 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9：V4/V6 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9");
+        // 号位 1/2/3/5/7/8/9/11：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9", "11");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -40,6 +40,58 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         }
         assertThatThrownBy(() -> jdbc.update("UPDATE users SET status = 'bogus' WHERE id = ?", userId))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /**
+     * add-account-security tasks 1.1：R12 的数据面——email_verifications 只存哈希（UNIQUE 即一把明文一行）、
+     * expiresAt NOT NULL（不允许无限期凭据）、consumedAt 可空承载一次性消费；users.emailVerifiedAt 紧跟 status。
+     */
+    @Test
+    void emailVerificationTableAndUserColumnInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'email_verifications'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "userId:char(36):NO", "tokenHash:char(64):NO",
+                        "expiresAt:datetime(3):NO", "consumedAt:datetime(3):YES", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM email_verifications WHERE Key_name = 'uq_ev_token'"))
+                .as("tokenHash UNIQUE")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("tokenHash");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM email_verifications WHERE Key_name = 'idx_user'"))
+                .as("按用户查有效凭据键 (userId, expiresAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("userId", "expiresAt");
+
+        int statusPos = jdbc.queryForObject("SELECT ORDINAL_POSITION FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'status'",
+                Integer.class);
+        assertThat(jdbc.queryForObject("SELECT ORDINAL_POSITION FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+                        + " AND COLUMN_NAME = 'emailVerifiedAt'", Integer.class))
+                .as("emailVerifiedAt 落在 status 之后").isEqualTo(statusPos + 1);
+        assertThat(jdbc.queryForObject("SELECT DATA_TYPE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+                        + " AND COLUMN_NAME = 'emailVerifiedAt'", String.class))
+                .isEqualTo("datetime");
+
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "ev@x.com");
+        LocalDateTime now = LocalDateTime.now();
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO email_verifications (id, userId, tokenHash, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(), "no-such-user", "h-unknown-user", now.plusMinutes(30), now))
+                .isInstanceOf(DataIntegrityViolationException.class); // FK→users
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO email_verifications (id, userId, tokenHash, expiresAt, createdAt) VALUES (?, ?, ?, NULL, ?)",
+                UUID.randomUUID().toString(), userId, "h-no-expiry", now))
+                .isInstanceOf(DataIntegrityViolationException.class); // expiresAt NOT NULL（显式 NULL 才走 1048/23000；漏列是 1364/HY000，不归完整性异常）
+        jdbc.update("INSERT INTO email_verifications (id, userId, tokenHash, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(), userId, "h-shared", now.plusMinutes(30), now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO email_verifications (id, userId, tokenHash, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(), userId, "h-shared", now.plusMinutes(30), now))
+                .isInstanceOf(DuplicateKeyException.class);
+        assertThat(jdbc.queryForObject("SELECT consumedAt IS NULL FROM email_verifications WHERE tokenHash = ?",
+                Boolean.class, "h-shared")).isTrue(); // 未消费即 NULL，消费动作由应用层写时间戳
     }
 
     @Test

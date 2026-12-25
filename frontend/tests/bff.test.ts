@@ -327,3 +327,128 @@ describe("add-auth-security-and-status R9：423/403 透传、不触发静默刷�
     expect(cookies.some((c) => c.startsWith("rt=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 });
+
+describe("add-account-security R11：改密成功即会话终结（sessionEndOnSuccess）", () => {
+  const change = (reply: () => Response, spyLog: string[]) =>
+    stubFetch(async (url, init) => {
+      spyLog.push(`${url} ${bearerOf(init)}`);
+      return reply();
+    });
+
+  it("204：清双 Cookie、body 为空、上游只打一次", async () => {
+    const calls: string[] = [];
+    change(() => new Response(null, { status: 204 }), calls);
+    const res = await forward(
+      makeReq("/api/bff/auth/password/change", {
+        method: "POST",
+        body: '{"currentPassword":"old-one-12345","newPassword":"new-one-12345"}',
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+        cookie: "at=GOOD; rt=RT",
+      }),
+      { path: "/api/v1/auth/password/change", auth: true, write: true, sessionEndOnSuccess: true },
+    );
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+    expect(calls).toHaveLength(1);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c) => c.startsWith("at=;") && c.includes("Path=/api/bff") && c.includes("Max-Age=0"))).toBe(true);
+    expect(cookies.some((c) => c.startsWith("rt=;") && c.includes("Path=/api/bff/auth") && c.includes("Max-Age=0"))).toBe(true);
+  });
+
+  it("401（旧密码不符）：原样透传 INVALID_CREDENTIALS，不触发静默刷新、不清 Cookie（会话还活着）", async () => {
+    const calls: string[] = [];
+    change(() => jsonRes({ code: "INVALID_CREDENTIALS", message: "Email or password is incorrect." }, 401), calls);
+    const res = await forward(
+      makeReq("/api/bff/auth/password/change", {
+        method: "POST",
+        body: '{"currentPassword":"typo","newPassword":"new-one-12345"}',
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+        cookie: "at=GOOD; rt=RT",
+      }),
+      { path: "/api/v1/auth/password/change", auth: true, write: true, sessionEndOnSuccess: true },
+    );
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { code: string }).code).toBe("INVALID_CREDENTIALS");
+    expect(calls).toHaveLength(1); // 没有第二次 refresh + 重放
+    expect(calls.some((c) => c.includes("/auth/refresh"))).toBe(false);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  it("429：Retry-After 与封套原样穿 BFF（改密与 login 同桶，限流语义不被 BFF 吞掉）", async () => {
+    const calls: string[] = [];
+    change(
+      () => jsonRes({ code: "RATE_LIMITED", message: "Too many requests. Please slow down." }, 429, { "retry-after": "300" }),
+      calls,
+    );
+    const res = await forward(
+      makeReq("/api/bff/auth/password/change", {
+        method: "POST",
+        body: "{}",
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+        cookie: "at=GOOD; rt=RT",
+      }),
+      { path: "/api/v1/auth/password/change", auth: true, write: true, sessionEndOnSuccess: true },
+    );
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("300");
+    expect(((await res.json()) as { code: string }).code).toBe("RATE_LIMITED");
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+});
+
+describe("add-account-security R12：验证链路的两个薄壳（send 需会话 / verify 匿名）", () => {
+  it("send 无 Cookie：BFF 直接 401 AUTH_REQUIRED，不打后端", async () => {
+    const spy = stubFetch(async () => new Response(null, { status: 204 }));
+    const res = await forward(
+      makeReq("/api/bff/auth/email-verification/send", {
+        method: "POST",
+        body: "{}",
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+      }),
+      { path: "/api/v1/auth/email-verification/send", auth: true, write: true },
+    );
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { code: string }).code).toBe("AUTH_REQUIRED");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("send 有会话：带 Bearer 与写门戳转发，204 原样回且不带任何 Cookie 变更", async () => {
+    const spy = stubFetch(async (url, init) => {
+      expect(url).toBe(`${BASE}/api/v1/auth/email-verification/send`);
+      expect(bearerOf(init)).toBe("Bearer GOOD");
+      expect(new Headers(init?.headers).get("x-bff-client")).toBe("1");
+      return new Response(null, { status: 204 });
+    });
+    const res = await forward(
+      makeReq("/api/bff/auth/email-verification/send", {
+        method: "POST",
+        body: "{}",
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+        cookie: "at=GOOD; rt=RT",
+      }),
+      { path: "/api/v1/auth/email-verification/send", auth: true, write: true },
+    );
+    expect(res.status).toBe(204);
+    expect(res.headers.getSetCookie()).toHaveLength(0); // 重发不是会话事件：Cookie 一动不动
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("verify 不带会话也转发（匿名出口），400 VERIFICATION_INVALID 与封套逐字透传", async () => {
+    const spy = stubFetch(async (url, init) => {
+      expect(url).toBe(`${BASE}/api/v1/auth/email-verification/verify`);
+      expect(bearerOf(init)).toBeNull(); // 没 Cookie 就不该编出 Authorization 头
+      return jsonRes({ code: "VERIFICATION_INVALID", message: "This verification link is no longer usable. Please request a new one." }, 400);
+    });
+    const res = await forward(
+      makeReq("/api/bff/auth/email-verification/verify", {
+        method: "POST",
+        body: '{"token":"deadbeef"}',
+        headers: { "x-bff-client": "1", "content-type": "application/json" },
+      }),
+      { path: "/api/v1/auth/email-verification/verify", write: true },
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe("VERIFICATION_INVALID");
+  });
+});

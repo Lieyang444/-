@@ -70,4 +70,19 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.ask-per-min:10}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== account R12：邮箱验证的两个独立桶 =====
+    // send 键=userId（已认证端点，成本是"发一封信"；重发是低频动作，5 次/15min 足够）
+    @Bean
+    SlidingWindowRateLimiter emailVerifySendLimiter(
+            @Value("${app.rate-limit.email-verify-send-per-15min:5}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(15), clock);
+    }
+
+    // verify 键=IP（匿名可达：待验证账户按 R9 没有会话，IP 是匿名侧唯一可用键；防拿随机票刷 DB）
+    @Bean
+    SlidingWindowRateLimiter emailVerifyLimiter(
+            @Value("${app.rate-limit.email-verify-per-min:30}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

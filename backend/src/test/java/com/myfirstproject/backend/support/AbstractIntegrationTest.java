@@ -71,6 +71,7 @@ public abstract class AbstractIntegrationTest {
         }
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 0");
         jdbc.update("DELETE FROM refresh_tokens");
+        jdbc.update("DELETE FROM email_verifications");   // add-account-security R12：验证凭据不跨用例残留（send 幂等判据）
         jdbc.update("DELETE FROM trip_profiles");
         jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM attraction_tags");

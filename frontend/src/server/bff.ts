@@ -22,6 +22,12 @@ export interface ForwardOpts {
   refreshRotate?: boolean;
   /** logout 特例：无论上游结果，清双 Cookie 返回 204 */
   logout?: boolean;
+  /**
+   * 会话在成功那一刻终结（R11 改密：后端 204 时已吊销全部 refresh 族）：
+   * 2xx → 清双 Cookie 并原样返回状态；401 则视为业务性拒绝（旧密码不符 = INVALID_CREDENTIALS），
+   * SHALL NOT 触发静默刷新重放——否则"打错一次旧密码"会白烧一次 rt 轮换、还让失败响应挂着新 Cookie。
+   */
+  sessionEndOnSuccess?: boolean;
 }
 
 const AT_MAX_AGE = 900; // 15min
@@ -170,7 +176,7 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
   }
 
   // —— at 被上游拒（过期/吊销）——
-  if (upstream.status === 401 && rt) {
+  if (upstream.status === 401 && rt && !opts.sessionEndOnSuccess) {
     if (opts.logout) {
       // logout 的 at 已死而 rt 存活：换 Bearer 重试（后端 S4.1 接受任一有效凭据）
       upstream = await call(rt);
@@ -191,6 +197,15 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
     h.append("set-cookie", CLEAR_COOKIES[0]);
     h.append("set-cookie", CLEAR_COOKIES[1]);
     return new Response(null, { status: 204, headers: h });
+  }
+
+  // —— 会话在成功即终结（R11 改密）：后端已吊销全族，浏览器侧 Cookie 不留尸体；状态原样回（204）——
+  if (opts.sessionEndOnSuccess && upstream.status >= 200 && upstream.status < 300) {
+    await upstream.body?.cancel().catch(() => {});
+    const h = new Headers();
+    h.append("set-cookie", CLEAR_COOKIES[0]);
+    h.append("set-cookie", CLEAR_COOKIES[1]);
+    return new Response(null, { status: upstream.status, headers: h });
   }
 
   // —— SSE 透传（不聚合、不缓存）——

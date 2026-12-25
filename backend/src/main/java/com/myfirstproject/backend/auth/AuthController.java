@@ -39,6 +39,13 @@ public class AuthController {
     /** register 与 login 共用同一白名单（S1.5：userId/role 之类越权注入由设计拒绝）。 */
     private static final Set<String> ALLOWED_FIELDS = Set.of("email", "password");
 
+    /** R11 改密白名单（S11.4：第三字段一律 UNKNOWN_FIELD，不给"多传一个字段会不会被忽略"留想象空间）。 */
+    private static final Set<String> CHANGE_PASSWORD_FIELDS = Set.of("currentPassword", "newPassword");
+
+    /** R12：send 不接受任何字段（空体/{} 即可）；verify 只认 token。 */
+    private static final Set<String> EMAIL_SEND_FIELDS = Set.of();
+    private static final Set<String> EMAIL_VERIFY_FIELDS = Set.of("token");
+
     /** 架构 §3.1：时间一律 ISO8601 毫秒 UTC，固定 SSS 位数（Instant.toString 会省略 .000）。 */
     private static final DateTimeFormatter ISO_MILLIS =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
@@ -46,15 +53,24 @@ public class AuthController {
     private final ObjectMapper om = JsonMapper.builder().build();
     private final AuthService authService;
     private final JwtService jwtService;
+    private final EmailVerificationService emailVerificationService;
     private final SlidingWindowRateLimiter registerIpLimiter;
+    private final SlidingWindowRateLimiter emailSendLimiter;
+    private final SlidingWindowRateLimiter emailVerifyLimiter;
     private final AuthStatusGate statusGate;
 
     public AuthController(AuthService authService, JwtService jwtService,
+                          EmailVerificationService emailVerificationService,
                           @Qualifier("registerIpLimiter") SlidingWindowRateLimiter registerIpLimiter,
+                          @Qualifier("emailVerifySendLimiter") SlidingWindowRateLimiter emailSendLimiter,
+                          @Qualifier("emailVerifyLimiter") SlidingWindowRateLimiter emailVerifyLimiter,
                           AuthStatusGate statusGate) {
         this.authService = authService;
         this.jwtService = jwtService;
+        this.emailVerificationService = emailVerificationService;
         this.registerIpLimiter = registerIpLimiter;
+        this.emailSendLimiter = emailSendLimiter;
+        this.emailVerifyLimiter = emailVerifyLimiter;
         this.statusGate = statusGate;
     }
 
@@ -140,6 +156,60 @@ public class AuthController {
         return body;
     }
 
+    /**
+     * R11 改密（S11.1–S11.6）判定序：限流 → MALFORMED/UNKNOWN_FIELD → 旧密码 → 新密码字段。
+     * 限流排在解析之前（spec R11 原文），键是 email 而非 sub——见 AuthService#assertChangeAllowed；
+     * access 认证与 R9 状态映射已在 JwtAuthFilter 完成（S11.6 四种拒绝都在此之前返回，密码零写入）。
+     * 成功恒 204：响应体不放任何凭据派生物，全族 refresh 已吊销，BFF 侧同时清 Cookie（tasks 2.5）。
+     */
+    @PostMapping("/password/change")
+    public ResponseEntity<Void> changePassword(@RequestBody String raw) {
+        String userId = AuthContext.require().sub();
+        authService.assertChangeAllowed(userId);
+        JsonNode body = parseBody(raw, CHANGE_PASSWORD_FIELDS);
+        authService.changePassword(userId, textField(body, "currentPassword"), textField(body, "newPassword"));
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * R12 send（需认证，S12.1/S12.2/S12.6）。判定序：桶（键=userId，与 login/register 桶互不相干）→
+     * MALFORMED/UNKNOWN_FIELD → 幂等判据。三种结果（首发 / 已验证 / 有效期内已有票）一律 204：
+     * 客户端无须分辨，也就不存在"哪种情况回什么"的探测面。链接只经发信通道出去，响应体里永远没有。
+     */
+    @PostMapping("/email-verification/send")
+    public ResponseEntity<Void> sendEmailVerification(@RequestBody(required = false) String raw) {
+        String userId = AuthContext.require().sub();
+        OptionalLong limited = emailSendLimiter.tryAcquire(userId);
+        if (limited.isPresent()) {
+            throw new RateLimitedException(limited.getAsLong());
+        }
+        // 空体按 {} 处理：这样"没字段"是合法的，而任何字段一律 UNKNOWN_FIELD
+        parseBody(raw == null || raw.isBlank() ? "{}" : raw, EMAIL_SEND_FIELDS);
+        emailVerificationService.requestSend(userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * R12 verify（匿名可达——待验证账户按 R9 拿不到任何会话，见 SecurityConfig.PERMIT_ALL）。
+     * 桶键=IP（匿名侧唯一可用键）。token 缺失/非字符串按 VALIDATION_FAILED（那是客户端漏字段，
+     * 不含任何关于票的信息）；票本身的问题一律 400 VERIFICATION_INVALID（S12.4 三类同形）。
+     */
+    @PostMapping("/email-verification/verify")
+    public ResponseEntity<Void> verifyEmail(@RequestBody String raw, HttpServletRequest request) {
+        OptionalLong limited = emailVerifyLimiter.tryAcquire(clientIp(request));
+        if (limited.isPresent()) {
+            throw new RateLimitedException(limited.getAsLong());
+        }
+        JsonNode body = parseBody(raw, EMAIL_VERIFY_FIELDS);
+        String token = textField(body, "token");
+        if (token == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.",
+                    List.of(new ApiException.FieldError("token", "This field is required.")));
+        }
+        emailVerificationService.consume(token);
+        return ResponseEntity.noContent().build();
+    }
+
     /** RFC 7235 大小写敏感前缀；非 Bearer 形态对本模块等价于"无凭据"。 */
     private static String bearerOrNull(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
@@ -156,6 +226,11 @@ public class AuthController {
 
     /** 限流之后的第一道：坏 JSON / 非对象 → 400 MALFORMED_REQUEST；未知字段 → 400 UNKNOWN_FIELD。 */
     private JsonNode parseCredentialBody(String raw) {
+        return parseBody(raw, ALLOWED_FIELDS);
+    }
+
+    /** 同一套"坏 JSON/未知字段各有其码"的裁决，白名单按端点传入（R1 与 R2 共用凭据对，R11 是另一对字段）。 */
+    private JsonNode parseBody(String raw, Set<String> allowedFields) {
         JsonNode node;
         try {
             node = om.readTree(raw);
@@ -166,7 +241,7 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Request body must be a JSON object.");
         }
         for (String name : node.propertyNames()) {
-            if (!ALLOWED_FIELDS.contains(name)) {
+            if (!allowedFields.contains(name)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "UNKNOWN_FIELD", "Field '" + name + "' is not accepted.",
                         List.of(new ApiException.FieldError(name, "This field is not accepted.")));
             }
@@ -187,7 +262,11 @@ public class AuthController {
         return value.asText();
     }
 
-    /** S1.1 响应形：{user:{id,email,createdAt},accessToken,refreshToken}，无 passwordHash/内部字段。 */
+    /**
+     * S1.1 响应形：{user:{id,email,createdAt},accessToken,refreshToken}，无 passwordHash/内部字段。
+     * R12 S12.7：{@code EMAIL_VERIFICATION_REQUIRED=true} 时注册不签 token——两个键必须整个缺席，
+     * 不能回 {@code null}（BFF 会把 "null" 落进 Cookie，且响应形状就不再是"没有会话"了）。
+     */
     private Map<String, Object> sessionJson(AuthService.IssuedSession s) {
         Map<String, Object> user = new LinkedHashMap<>();
         user.put("id", s.id());
@@ -195,8 +274,12 @@ public class AuthController {
         user.put("createdAt", ISO_MILLIS.format(s.createdAt()));
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("user", user);
-        body.put("accessToken", s.accessToken());
-        body.put("refreshToken", s.refreshToken());
+        if (s.accessToken() != null) {
+            body.put("accessToken", s.accessToken());
+        }
+        if (s.refreshToken() != null) {
+            body.put("refreshToken", s.refreshToken());
+        }
         return body;
     }
 

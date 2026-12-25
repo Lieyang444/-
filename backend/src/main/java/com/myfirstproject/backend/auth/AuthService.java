@@ -10,6 +10,7 @@ import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.RateLimitedException;
 import com.myfirstproject.backend.common.Uuid7;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +25,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthService {
 
-    /** 签发结果：user 对外三字段 + 双 token。createdAt 由调用方格式化。 */
+    /**
+     * 签发结果：user 对外三字段 + 双 token。createdAt 由调用方格式化。
+     * 两个 token 可为 null = "注册成功但没有会话"（R12 S12.7 待验证分支），调用方据此省略响应键。
+     */
     public record IssuedSession(String id, String email, Instant createdAt,
                                 String accessToken, String refreshToken) {}
 
@@ -39,33 +43,56 @@ public class AuthService {
     private final PasswordHasher hasher;
     private final JwtService jwt;
     private final SlidingWindowRateLimiter loginFailLimiter;
+    private final EmailVerificationService emailVerification;
+    private final boolean emailVerificationRequired;
 
     public AuthService(JdbcTemplate jdbc, PasswordHasher hasher, JwtService jwt,
-                       @Qualifier("loginFailLimiter") SlidingWindowRateLimiter loginFailLimiter) {
+                       @Qualifier("loginFailLimiter") SlidingWindowRateLimiter loginFailLimiter,
+                       EmailVerificationService emailVerification,
+                       @Value("${app.email-verification.required:false}") boolean emailVerificationRequired) {
         this.jdbc = jdbc;
         this.hasher = hasher;
         this.jwt = jwt;
         this.loginFailLimiter = loginFailLimiter;
+        this.emailVerification = emailVerification;
+        this.emailVerificationRequired = emailVerificationRequired;
     }
 
-    /** R1：email 规范化 → 校验 → Argon2id → 查重（并发撞 UNIQUE 由 DuplicateKey 兜底同封套）→ 开新族即登即登录（S1.1）。 */
+    /**
+     * R1：email 规范化 → 校验 → Argon2id → 查重（并发撞 UNIQUE 由 DuplicateKey 兜底同封套）→ 开新族即登即登录（S1.1）。
+     * {@code app.email-verification.required=true} 时走 R12 S12.7 分支：状态落 {@code email_unverified}、
+     * <b>不签 token</b>（待验证账户按 R9 也用不了，签了只是多一枚会被闸门拒的凭据）、自动发一次链接。
+     * 默认 false：与 S1.1 逐字节一致，既有注册测试零修改（S12.6）。
+     */
     public IssuedSession register(String rawEmail, String rawPassword) {
         String email = validateEmail(rawEmail);
         validatePassword(rawPassword);
         Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email);
         if (exists != null && exists > 0) {
-            throw emailTaken();
+            throw emailTaken();   // S12.7：待验证不是"可以假装注册成功"的理由——重复邮箱恒 409，不做存在性 oracle
         }
         String id = Uuid7.next();
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         String hash = hasher.hash(rawPassword);
+        String status = emailVerificationRequired ? UserStatus.EMAIL_UNVERIFIED.dbValue() : UserStatus.ACTIVE.dbValue();
         try {
-            jdbc.update("INSERT INTO users (id, email, passwordHash, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
-                    id, email, hash, Timestamp.from(now), Timestamp.from(now));
+            jdbc.update("INSERT INTO users (id, email, passwordHash, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+                    id, email, hash, status, Timestamp.from(now), Timestamp.from(now));
         } catch (DuplicateKeyException e) {
             throw emailTaken(); // 并发双注册：唯一索引裁决，S1.2 同封套
         }
-        return issueSession(new UserRow(id, email, null, now, UserStatus.ACTIVE));
+        if (!emailVerificationRequired) {
+            return issueSession(new UserRow(id, email, null, now, UserStatus.ACTIVE));
+        }
+        try {
+            emailVerification.issue(id);
+        } catch (RuntimeException e) {
+            // 补偿：发信失败不能留下"已注册但永远验证不了"的死行——没有会话就连 send 都调不动，
+            // 只能删掉让人重试注册。发信通道（默认日志通道）本身不抛，这条只在 SMTP 故障时生效。
+            jdbc.update("DELETE FROM users WHERE id = ?", id);
+            throw e;
+        }
+        return new IssuedSession(id, email, now, null, null);
     }
 
     /**
@@ -155,6 +182,57 @@ public class AuthService {
             throw new ApiException(rejected.status(), rejected.code(), rejected.message());
         }
         return new PublicUser(row.id(), row.email(), row.createdAt());
+    }
+
+    /**
+     * R11 改密的限流前置（spec R11 判定序第一项）：桶必须在 body 解析之前被问，而桶的键是 email
+     * ——与 login 同桶（爆破改密 = 爆破密码），access 只给 sub，故这里用一次 PK 点查换判定序成立。
+     * 改密是极低频操作，多这一次点查可接受；紧随其后的 changePassword 本就要点查取 passwordHash。
+     */
+    public void assertChangeAllowed(String userId) {
+        List<String> emails = jdbc.queryForList("SELECT email FROM users WHERE id = ?", String.class, userId);
+        if (emails.isEmpty()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
+        }
+        OptionalLong limited = loginFailLimiter.checkLimit(emails.get(0));
+        if (limited.isPresent()) {
+            throw new RateLimitedException(limited.getAsLong());
+        }
+    }
+
+    /**
+     * R11 改密（S11.1–S11.4）。判定序：旧密码 → 新密码字段（S11.3"双错"时给 401 不给 400）。
+     * 失败一律计入 login 桶；缺席的 currentPassword 走同一 invalidCredentials 出口并烧一次 dummy Argon2——
+     * 不新增错误字段名、不产生"你还没填旧密码"这种可区分信号（tasks 2.4 的与 S2.2 字节一致由此保证）。
+     * 成功：换 hash → 复用 logoutAllFor 吊销全部未吊销 refresh（S11.1 全端下线）→ 清失败计数（与登录成功同语义）。
+     * 密码明文不进日志/响应/错误 message（R8）：本方法抛出的封套只带字段名，从不带值。
+     */
+    public void changePassword(String userId, String currentPassword, String newPassword) {
+        record Row(String email, String passwordHash) {}
+        List<Row> rows = jdbc.query("SELECT email, passwordHash FROM users WHERE id = ?",
+                (rs, i) -> new Row(rs.getString("email"), rs.getString("passwordHash")), userId);
+        if (rows.isEmpty()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", AuthStatusGate.AUTH_REQUIRED_MSG);
+        }
+        Row user = rows.get(0);
+        if (currentPassword == null) {
+            hasher.dummyVerify("");
+            loginFailLimiter.record(user.email());
+            throw invalidCredentials();
+        }
+        if (!hasher.verify(currentPassword, user.passwordHash())) {
+            loginFailLimiter.record(user.email());
+            throw invalidCredentials();
+        }
+        validatePassword(newPassword);
+        if (newPassword.equals(currentPassword)) {
+            throw fieldInvalid(PASSWORD_FIELD, "New password must be different from the current one.");
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        jdbc.update("UPDATE users SET passwordHash = ?, updatedAt = ? WHERE id = ?",
+                hasher.hash(newPassword), Timestamp.from(now), userId);
+        logoutAllFor(userId);
+        loginFailLimiter.reset(user.email());
     }
 
     /** 一次登录 = 一个新 refresh 族（S2.6 多设备并行；族吊销在 R3/R4 语义里）。 */
