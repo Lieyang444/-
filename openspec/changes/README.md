@@ -7,6 +7,7 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+- `improve-guide-practical-info/` — 景点攻略实用信息补齐（MVP 模块二 F4 唯一未完整达成的 P0 验收：`transport` 结构化列 + 详情页 Getting there 表格 + 坐标/高德外链 + admin 补 `openHours`/`transport` 编辑）。**待批准**；实施需本机 MySQL 8.4（:3306）跑 `V9__transport.sql`。缺口来源见 `drafts/attraction-guides/spec.md` D17–D19
 
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
