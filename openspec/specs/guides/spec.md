@@ -54,7 +54,7 @@
 - **S5.2 创建景点**：合法 body → 201 含 `id`+`slug`（实现多回 `status:"draft"`，登记）；slug 重复 → 409 `SLUG_TAKEN`（admin 看真话，与公开侧防探测不冲突）。
 - **S5.3 攻略 1:1**：每个 attraction 仅一份生效 guide；对已有 guide 的景点再创建 → 409 `GUIDE_STATE_CONFLICT`；编辑走 PATCH。
 - **S5.4 状态机**：`draft→published`（过闸门）、`published→offline`、`offline→published`（重上架，重过闸门+重新索引）；其余迁移 → 409 `GUIDE_STATE_CONFLICT`（三资源共用）。
-- **S5.5 发布闸门**：转 published 时强制：`bodyMd` 非空、`sourceLinks` ≥1 条且全部 https URL、`lastVerifiedAt ≤ today`、缺省自动置当天（MVP F5）。不过 → 400 `PUBLISH_GATE_FAILED` + fieldErrors。写侧允许 `sourceLinks:[]` 存草稿（≥1 仅发布判——裁决记录）。
+- **S5.5 发布闸门**：转 published 时强制：`bodyMd` 非空、`sourceLinks` ≥1 条且全部 https URL、`lastVerifiedAt ≤ today`（列 NOT NULL；**缺省自动置当天发生在创建时**，发布只校验不刷新——见草案 D20）。不过 → 400 `PUBLISH_GATE_FAILED` + fieldErrors。写侧允许 `sourceLinks:[]` 存草稿（≥1 仅发布判——裁决记录）。
 - **S5.6 发布快照**：成功转 published 追加 `guide_revision_log`（append-only，无回滚 UI）。
 - **S5.7 已发布内容再 PATCH**：允许（热修），成功后同事务触发重索引（S7.1，outbox version+1），状态保持 published。
 - **S5.8 未知 id**：admin GET/PATCH → 404（统一 NOT_FOUND 码）。

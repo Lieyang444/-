@@ -1,9 +1,12 @@
 # Spec 草案: 模块二 景点攻略（详情页 / Before You Go / 城市标签浏览 / 实用信息卡 / 内容管理 / RAG 语料）
 
-> **状态：2026-12-25 apply 定稿**——产品草案（`MVP模块规格说明.md` §2）逐条比对现行实现后的对齐规格，
+> **状态：2026-12-25 apply 定稿（同日二次审计补 D17–D20）**——产品草案（`MVP模块规格说明.md` §2）逐条比对现行实现后的对齐规格，
 > §3 裁决 D1–D15 **全部为"维持现行契约"**，故本次 apply **零代码/零端点/零字段改动**（已实现功能不重复实现）；
 > apply 只做了三处文档校准：`docs/architecture.md` 技术选型行与 `openspec/project.md` 技术栈表去掉
 > "MySQL 原生 VECTOR / Spring AI"的未落地口径、`specs/guides/spec.md` 不做清单补登"checklist 的 AI 生成"。
+> **D17–D19 是本轮 F4 复验查出的确认缺口**（交通未结构化、实用信息未成表格、坐标与高德外链未落地），
+> 不在本稿里就地实现，已立 `changes/improve-guide-practical-info/` 待批准；**D20 是对首轮审计的纠错**（`lastVerifiedAt`
+> 缺省置当天其实已在创建路径实现，只是不在发布路径）。
 > 不新开事实源：已生效行为的唯一事实源仍是 `openspec/specs/guides/spec.md`（R1–R8），
 > 本稿把模块二草案逐条落到现行契约上，并把草案与落地的差异固化为 §3 的**草案口径裁决**（含理由），
 > 供后续扩展评审直接引用。
@@ -133,12 +136,19 @@
   本期无"AI 生成 checklist"端点，也不存在生成后待确认的中间态
 
 ### Requirement: A4 实用信息卡（草案 F4）
-系统 SHALL 让交通/开放时间/票价来自攻略与景点表的结构化列，禁止从正文解析。
+系统 SHALL 让开放时间/票价/证件/支付来自景点与攻略表的**结构化列**，禁止从正文解析。
+**交通到达方式是本条的已知缺口**：`attractions` 无交通列，地铁线/站名只写在 `bodyMd` 的「Getting in」段
+（D17），详情页亦无交通区块；渲染形态为 `<ul>`/`<p>` 而非表格（D18）。二者已立项 `changes/improve-guide-practical-info/`。
 
-#### Scenario: A4.1 结构化渲染
+#### Scenario: A4.1 结构化渲染（现行）
 - **WHEN** 详情页渲染
-- **THEN** `openHours`（≤7 项 `HH:mm`）、`ticketPriceNote`、`paymentNote`、`passportChannelNote` 直读列值成表格；
+- **THEN** `openHours`（≤7 项 `HH:mm`）、`ticketPriceNote`、`paymentNote`、`passportChannelNote` 直读列值；
   可空标量维持 null 并由前端可选链兜底；`sourceLinks` 仅渲染 `https://` 外链（外链代替内嵌地图）
+
+#### Scenario: A4.2 交通与坐标（缺口，未生效）
+- **WHEN** 游客想在详情页直接读到"坐几号线到哪一站"或复制坐标/打开高德网页版
+- **THEN** 现行走不到：交通只存在于正文，`lat`/`lng` 虽在 DTO 内但详情页不渲染、站内无高德外链（D17/D19）；
+  生效条件＝`changes/improve-guide-practical-info/` 获批准并归档
 
 ### Requirement: A5 内容管理与发布闸门（草案 F5）
 系统 SHALL 以 operator 门 ＋ 状态机 ＋ 发布闸门约束内容生产，并对已发布内容允许热修且自动重建索引。
@@ -187,7 +197,7 @@
 **已生效、无需重做**：模块二 F1–F5 与全局 RAG 验收全部落地（`specs/guides/spec.md` R1–R8），
 后端接口测试＋前端 vitest 全绿，且 3.3 已做过一次浏览器全链验收（注册运营→建景点→建首篇攻略→发布→DB/outbox 复核）。
 
-**草案口径裁决（2026-12-25，D1–D16 逐条固化；D1–D15 均维持现行实现，D16 为文档校准）**：
+**草案口径裁决（2026-12-25，D1–D20 逐条固化；D1–D15 维持现行实现、D16 文档校准、D17–D19 为确认缺口并已立项、D20 为审计纠错）**：
 
 | # | 草案口径 | 落地口径 | 裁决与理由 |
 |---|---|---|---|
@@ -207,6 +217,10 @@
 | D14 | "缺失来源链接时发布按钮禁用" | 前端预检禁用＋逐条提示，**且**服务端 `PUBLISH_GATE_FAILED` 兜底 | 双层不变：闸门是唯一权威，按钮禁用只是体验优化（3.3 实测两层各自生效） |
 | D15 | ">90 天展示 outdated 提示" | `stale` 服务端布尔（整 90 天不算过期），文案前端取词典 | 阈值单点判定，避免多端各算各的；文案与 i18n 归 A1 |
 | D16 | 文档同步 | **已闭合（2026-12-25 apply）** | `docs/architecture.md` 技术选型行与 `openspec/project.md` 技术栈表原写"MySQL 8.4 原生 VECTOR + Spring AI VectorStore"，与实装不符 → 校准为"同库 JSON 列 ＋ 应用层 cosine、RAG 客户端自研未引 Spring AI"；同文目录树的 `ai/` 包改为实存的 `embed/`＋`qa/`，`AI_*` 环境变量行同步去掉"Spring AI 接入"；`openspec/specs/qa/spec.md` S3.1 由"一期 SimpleVectorStore"改为"JSON 列 ＋ `RagSearchService.cosine`"（仅措辞，行为不变）；`project.md` 测试框架行由 TBD 补齐（JUnit5 ＋ vitest ＋ Playwright，E2E 不入自动门禁）；`specs/guides/spec.md` 不做清单补登"checklist 的 AI 生成"（D4） |
+| D17 | §2.1 第 4 项"交通到达方式（地铁线/站名英文）…纯结构化文本"＋ F4"数据来自结构化字段而非正文解析" | **未实现**：`attractions` 无交通列，地铁线/站名只写在 `bodyMd` 的「Getting in」段（34 篇种子均有），详情页无交通区块 | **确认缺口**（非"维持现行"）：R2 的 DTO 从未承诺该字段，属"草案有、契约无"，不是回归。补法见 `changes/improve-guide-practical-info/`——加 `transport` JSON 列而**不走正文解析**：正文解析会随措辞漂移，且会把同一信息重复喂进 RAG chunk 制造自引用 |
+| D18 | F4"交通/时间/票价按结构化表格展示" | 开放时间渲染 `<ul>`、票价是 `VARCHAR(200)` 单行；无票价表；admin 亦无 `openHours` 编辑入口（API 支持，UI 缺） | 数据侧结构化已达成、展示形态未成表格；同 change 收口。票价维持单行：多票种票价表要先定数据模型（成人/学生/夜场），超出本期且会让 `ticketPriceNote ≤200` 的既有契约破版 |
+| D19 | §2.1 第 1 项基础信息含坐标 ＋ Out-of-Scope"内嵌地图以复制地址＋打开高德网页版外链代替" | `lat`/`lng` 已入库并进 DTO（R2 S2.1），但详情页不渲染；站内无高德外链（`SourceLinks.tsx` 只复制来源链接） | 同 change 补展示层：坐标文本＋复制地址＋`https://uri.amap.com/marker?position=<lng>,<lat>` 纯静态外链，不引地图 SDK／key（守住 Out-of-Scope） |
+| D20 | F5"发布时 `last_verified_at` 默认置为当天" | **已实现，但落点在创建而非发布**：`POST /admin/guides` 缺省即落当天（`AdminContentService.java:235`），发布闸门只校验"非空且不晚于今天"（`:344-347`），列 `NOT NULL` 使"缺失"不可达 | 维持现行：默认发生在草稿创建，发布不再改写日期——发布时改写会覆盖运营手填的真实核实日。本条同时是**纠错登记**：只读 `publishGate` 会误判成"未实现"（2026-12-25 首轮审计即误判，现纠正） |
 
 **Out of Scope 对齐**：草案排除项（UGC 投稿、内嵌地图→外链代替、评分评论、版本回滚 UI、POI 爬虫）与实装一致；
 实装另登记本期不做：卡片多语言、过期自动下架、富文本编辑器。
@@ -218,10 +232,11 @@
 | F1 详情页四区块 + 404 + PV | R2（S2.1/S2.2/S2.3）、R4 | `GuidesQueryTest`、`GuidesPvTest`、`SchemaMigrationTest`；SSR HTML 断言（归档 tasks 3.1） |
 | F2 Before You Go ＋ 90 天提示 | R2 S2.4/S2.6、R6 | `GuidesQueryTest`、前端 `copy.test.ts` |
 | F3 城市/标签浏览 ＋ 空态 | R1（S1.1–S1.7） | `GuideCursorTest`、前端 `guides-bff.test.ts` |
-| F4 实用信息结构化 | R2 S2.1、R6 | `GuidesQueryTest`、`markdown.test.ts` |
+| F4 实用信息结构化 | R2 S2.1、R6 | **部分达成**：时间/票价/证件/支付已结构化并可测（`GuidesQueryTest`、`markdown.test.ts`）；交通无列、渲染非表格 → 缺口见 D17/D18，立项 `changes/improve-guide-practical-info/` |
 | F5 内容管理/闸门/≤1min | R5（S5.1–S5.8）、R7 S7.5 | `AdminGuidesTest`、`IndexPipelineRealtimeTest`；3.3 浏览器全链验收记录 |
 | 全局 RAG 一致性 | R7（S7.1–S7.5） | `IndexPipelineTest`、`IndexChunkerTest`、`IndexPipelineRealtimeTest`、`VectorSearchBenchmarkTest`（D5 延迟护栏） |
 | 全局防线 | R8 | `R8ContentRateLimitTest` |
 
-> 本稿是**对齐与裁决记录**，不改变任何已生效行为；若需推翻 D1–D16 中任一条（尤其是 D4 AI checklist、
+> 本稿是**对齐与裁决记录**，不改变任何已生效行为；若需推翻 D1–D20 中任一条（尤其是 D4 AI checklist、
 > D5 向量存储、D3 标签体系），按 `openspec/AGENTS.md` 立 change 后实施，禁止直接改 `specs/guides/spec.md`。
+> 例外是 D17–D19：它们是缺口而非裁决，载体已建好（`changes/improve-guide-practical-info/`），只待批准与实施。
