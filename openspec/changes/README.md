@@ -20,6 +20,13 @@
 > 须另立 change 改 `specs/bff-credentials` 并重做 CSRF 三方对照——取证与推演见
 > `archive/2026-12-25-add-auth-pages/design.md`。
 
+> 后续项（`add-auth-pages` 浏览器运行登记，未成文为 change）：`useState(detectLocale)` 的水合首帧隐患。
+> `AuthForm` 已改为首帧恒取 `FALLBACK`、挂载后再升级语言；同一写法还散在另外 14 个客户端组件里
+> （`AccountWidget`·`AuthModal`·`HeroCta` 是点击后才挂载、不出 SSR 文本，属安全；`GuideList`·`FilterBar`·
+> `ProfileForm`·`AskPanel` 等随页面 SSR 出帧，zh 浏览器上 SSR 文本与首帧失配 → React 重建子树并连带
+> 丢掉事件绑定，就是"表单点不动"那条机理）。正解是统一收一个 `useLocale()`，但要逐个甄别
+> "是否出 SSR 文本"，属跨模块重构 → 另立 change，本会话不动手。
+
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
 
