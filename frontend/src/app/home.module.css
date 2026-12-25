@@ -58,6 +58,12 @@
   text-align: center;
   text-transform: uppercase;
   letter-spacing: 0.01em;
+  /* 装饰性大字，纯文本无交互 → 与 .watermark 同一条纪律：不许吞命中测试。
+     line-height 0.92 小于字体自然行高，147px 字号下其行内文本盒向上溢出约 40px，
+     盖住 .mastRow 下半部：宽屏（≥约 700px）上点"退出登录/登录/注册"的落点会被
+     判给这个 h1，React onClick 根本不触发（auth E2E WT-AUTH-08 实测：无 body 的
+     POST /auth/logout 从未发出，窄屏因字号小不重叠，所以只在 desktop 复现）。 */
+  pointer-events: none;
 }
 
 .strip {
