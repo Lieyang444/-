@@ -21,8 +21,9 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
-        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion()).containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12");
+        // 号位 1/2/3/5/7/8/9/11/12/13：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -292,5 +293,72 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 .isEqualTo("draft"); // 创建默认态（spec R1）
         assertThatThrownBy(() -> jdbc.update("UPDATE articles SET status = 'archived' WHERE id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class); // ENUM 只认 draft|published
+    }
+
+    /**
+     * add-community-placeholder tasks 1.1：V13 三表数据面——
+     * community_waitlist（email UNIQUE 大小写不敏感）、comments（FK→posts/users + idx_comment_post）、
+     * post_tags（复合 PK + FK + idx_tag）。spec R4：本期预建，下期启用评论/打标无需 ALTER。
+     */
+    @Test
+    void communityWaitlistCommentsAndPostTagsSchemaInPlace() {
+        // community_waitlist：仅存 email，UNIQUE(email) 且 0900_ai_ci 大小写不敏感（去重靠 collation，非应用层比较）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'community_waitlist' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "email:varchar(254):NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM community_waitlist WHERE Key_name = 'uq_waitlist_email'"))
+                .as("email UNIQUE").extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("email");
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO community_waitlist (id, email, createdAt) VALUES (?, ?, ?)",
+                UUID.randomUUID().toString(), "Wait@X.com", now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO community_waitlist (id, email, createdAt) VALUES (?, ?, ?)",
+                UUID.randomUUID().toString(), "wait@x.com", now))
+                .isInstanceOf(DuplicateKeyException.class); // 大小写不同仍撞唯一键
+
+        // comments：扁平列集（§3.4 不预加 parentId）+ FK→posts/users + idx_comment_post(postId, createdAt)
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comments' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "postId:char(36):NO", "userId:char(36):NO",
+                        "bodyMd:mediumtext:NO", "verified:tinyint(1):NO",
+                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM comments WHERE Key_name = 'idx_comment_post'"))
+                .as("评论流读键 (postId, createdAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("postId", "createdAt");
+
+        // post_tags：复合 PK(postId, tagId) + FK→posts/tags + idx_pt_tag
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'post_tags' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("postId:char(36):NO", "tagId:char(36):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM post_tags WHERE Key_name = 'idx_pt_tag'"))
+                .as("按标签反查帖键").extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("tagId");
+
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "community@x.com");
+        String postId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, userId, authorType, publishedAt, createdAt, updatedAt)"
+                + " VALUES (?, 't', 'b', ?, 'user', ?, ?, ?)", postId, userId, now, now, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-post', ?, 'c', ?, ?)", UUID.randomUUID().toString(), userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_comment_post
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, createdAt, updatedAt)"
+                        + " VALUES (?, ?, 'no-such-user', 'c', ?, ?)", UUID.randomUUID().toString(), postId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_comment_user
+        jdbc.update("INSERT INTO comments (id, postId, userId, bodyMd, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, 'c', ?, ?)", UUID.randomUUID().toString(), postId, userId, now, now);
+        assertThat(jdbc.queryForObject("SELECT verified FROM comments WHERE postId = ?", Integer.class, postId))
+                .as("verified 默认 0（未审核）").isEqualTo(0);
+
+        String tagId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO tags (id, name, slug) VALUES (?, 'Community', 'community')", tagId);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)",
+                "no-such-post", tagId)).isInstanceOf(DataIntegrityViolationException.class); // fk_pt_post
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)",
+                postId, "no-such-tag")).isInstanceOf(DataIntegrityViolationException.class); // fk_pt_tag
+        jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)", postId, tagId);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO post_tags (postId, tagId) VALUES (?, ?)", postId, tagId))
+                .isInstanceOf(DuplicateKeyException.class); // 复合 PK 去重
     }
 }

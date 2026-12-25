@@ -70,6 +70,7 @@ app:
     ask-per-min: 10              # qa S1.6 ask/用户/分
     email-verify-send-per-15min: 5   # R12 send/用户/15min（重发是低频动作；桶按 userId 计，与 login 桶互不影响）
     email-verify-per-min: 30         # R12 verify/IP/分（匿名可达端点的随机票刷量护栏）
+    waitlist-per-min: 10             # community R2 waitlist/IP/分（本期唯一匿名写面，键=IP）
   # 邮箱验证（R12）。required=true：注册返回 201 但不签 token、状态 email_unverified 并自动发一次链接；
   # 默认 false = 注册即 active（S12.6，不回退已生效的 S1.1）。开关在构造期注入，改它要重启（启动期语义）。
   # link-base 只进发信通道（默认=日志），验证链接永不出现在响应体里。

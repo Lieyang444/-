@@ -85,4 +85,12 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.email-verify-per-min:30}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== community spec R2：waitlist 键=IP（本期唯一匿名写面，与 emailVerify 同判例） =====
+    // 阈值压到 10/min：正常人手点一次用不到十分之一，而脚本刷名单在写库之前就被挡。
+    @Bean
+    SlidingWindowRateLimiter waitlistLimiter(
+            @Value("${app.rate-limit.waitlist-per-min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

@@ -147,4 +147,22 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(keys(data)).containsExactly("list", "total", "page", "size");
         assertThat(keys(data.path("list").get(0))).containsExactly(POST_DTO_KEYS);
     }
+
+    /**
+     * community spec R2：waitlist 是本期唯一的匿名写面——正因为任何人都能打进来，
+     * 它的响应形状更要钉死（多一个字段就是多一条对外可探测的线上面），email 一律不回显。
+     */
+    @Test
+    @DisplayName("community R2：waitlist 首次/重复响应键集恰好 = {code,message,data{alreadyOnList}}")
+    void waitlistResponseShapeIsFixed() throws Exception {
+        Resp first = sendBody("POST", "/api/v1/community/waitlist", "{\"email\":\"shape-waitlist@x.com\"}");
+        assertThat(first.status()).as(first.body()).isEqualTo(201);
+        assertThat(keys(json(first.body()))).containsExactly("code", "message", "data");
+        assertThat(keys(json(first.body()).path("data"))).containsExactly("alreadyOnList");
+
+        Resp again = sendBody("POST", "/api/v1/community/waitlist", "{\"email\":\"shape-waitlist@x.com\"}");
+        assertThat(again.status()).as(again.body()).isEqualTo(200);
+        assertThat(keys(json(again.body()))).containsExactly("code", "message", "data");
+        assertThat(keys(json(again.body()).path("data"))).containsExactly("alreadyOnList");
+    }
 }
