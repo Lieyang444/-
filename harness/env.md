@@ -22,7 +22,7 @@
 | 前端端口 | 3000（Next.js；2026-12-24 用户指定切回 3000 并实测空闲——历史上 3000/3001 曾被占才迁 3002；原 Vite :5173 随 revise-stack-nextjs 废弃，代码迁移见该 change tasks §3） |
 | 数据库名 | `myfirstproject`（开发）/ `myfirstproject_test`（接口测试固定用，基类 clean→migrate 自重建）。本机 MySQL 8.4 root/123456，JDBC `createDatabaseIfNotExist=true` 首启自动建库 |
 | 测试依赖 | **后端接口测试需本机 MySQL(3306) 运行**（Flyway 真实迁移；无 Docker，不用 Testcontainers）。测试库与开发库分离，基座每用例清表 |
-| 必需环境变量 | 见 `.env.example`：后端 `SERVER_PORT` / `DB_URL` / `DB_USER` / `DB_PASSWORD` / `JWT_SECRET`（生产必注入；全部有本地默认值，可不设；`REQUIRE_BFF_CLIENT` 生产置 true、`CORS_ALLOWED_ORIGIN` 仅本地直连联调时设；`AI_*`/`MODERATION_*` 随 add-ai-assistant 启用）+ 前端 `PORT` / `BACKEND_API_BASE` |
+| 必需环境变量 | 见 `.env.example`：后端 `SERVER_PORT` / `DB_URL` / `DB_USER` / `DB_PASSWORD` / `JWT_SECRET`（生产必注入；全部有本地默认值，可不设；`REQUIRE_BFF_CLIENT` 生产置 true、`CORS_ALLOWED_ORIGIN` 仅本地直连联调时设；`SPRINGDOC_ENABLED` 默认 true、**生产置 false**（关文档与 Swagger UI，契约测试本身不依赖开关，`OpenApiDisabledTest` 负责 S4.1/S4.2）；`AI_*`/`MODERATION_*` 随 add-ai-assistant 启用）+ 前端 `PORT` / `BACKEND_API_BASE` |
 
 ## 约定
 

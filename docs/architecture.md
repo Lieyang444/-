@@ -78,6 +78,7 @@ my-first-project/
 - 动作即方法：`GET` 列表/详情、`POST` 创建、`PATCH` 部分更新、`PUT` 全量替换（本期不用）、`DELETE` 删除。
 - 非资源型端点用动作名词：`/api/v1/auth/login`、`/api/v1/ask`。
 - 浏览器可见的对外路径一律 `/api/bff/*`（Next route handler），BFF 与 `/api/v1` 一一对应，不加业务逻辑。
+- **后端接口面的机器可读形 = `GET /v3/api-docs`（OpenAPI 3，另有 `.yaml` 与 `/swagger-ui.html`）**，由 controller 自动导出；**BFF 不在文档内**（`/api/bff/*` 是 `bff.ts` 路由表的薄壳，形状归 `specs/bff-credentials`，出第二份文档就是第二个会漂移的事实源）。文档描述的是**后端**调用形状：凭据是 `Authorization: Bearer`（后端拒收 Cookie），写端点需 `x-bff-client: 1`。契约由 `contract/OpenApiContractSnapshotTest` 快照守整体面、`ResponseShapeWhitelistTest` 键集守响应字段——见 `specs/api-contract`。
 - 幂等性：`GET/DELETE` 必须幂等；`PATCH` 靠 `version` 乐观锁收敛；`POST` 默认不幂等（防重发是前端职责，见 todo spec 非目标）。
 
 ### 3.2 状态码语义（服务端强制）
@@ -179,7 +180,7 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 | 部署 | nginx → Next 容器（唯一公网入口） | 容器仅内网，随 Next 的 BFF 契约被访问 |
 | 回滚 | 回滚镜像 tag | 回滚镜像 tag |
 | 发布顺序 | **后端先发**（新端点先可用），前端后发 | 后端必须向后兼容当前线上前端一整个版本 |
-| 契约测试 | mocks/handlers 与 typed 定义同源自 spec | 接口测试断言 code/字段/状态码，与 spec Scenario 一一对应 |
+| 契约测试 | mocks/handlers 与 typed 定义同源自 spec | 接口测试断言 code/字段/状态码，与 spec Scenario 一一对应；另有 OpenAPI 快照守接口面（`specs/api-contract`） |
 | 漂移防线 | code review 清单固定项：`spec ↔ TS interface ↔ Java DTO` 三方对照 | 同左 |
 
 依赖版本锁定：前端 lockfile 提交；后端 `pom.xml` 固定版本 + `mvn dependency:tree` 进评审。
@@ -192,6 +193,7 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | 后端 | 本地默认 MySQL 8.4 :3306，凭据只进 `.env`（不入库） |
 | `JWT_SECRET` | 后端 | ≥256bit；本地占位值仅限 dev profile |
 | `CORS_ALLOWED_ORIGIN` | 后端 | 默认关闭；仅本地直连 :8090 自测时按需开 dev-profile |
+| `SPRINGDOC_ENABLED` | 后端 | OpenAPI 文档与 Swagger UI 总开关，默认 `true`；**生产置 `false`** → 三条文档路径 404（不透露存在），业务端点不受影响（`specs/api-contract` R4） |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | 自研 OpenAI 兼容 HTTP 客户端接入（未引 Spring AI）；行为契约在 `specs/qa/spec.md` |
 | `MODERATION_BASE_URL` / `MODERATION_API_KEY` | 后端 | A4 内容安全接口；**fail-closed** |
 | `BACKEND_API_BASE` | 前端（server runtime） | Next→后端内网地址；禁止 `NEXT_PUBLIC_` 前缀 |
