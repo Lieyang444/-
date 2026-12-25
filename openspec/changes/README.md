@@ -7,6 +7,7 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+- `add-community-engagement/` — 帖子详情页三个后端参与面：评论（`parentCommentId` 可空即顶层/回复、顶层分页 + 回复分页、作者软删除）、投票（`PUT/DELETE /posts/{id}/vote`，一人一票、赞踩互斥、实时聚合不在 `posts` 加列）、收藏（`POST/DELETE /posts/{id}/favorite` 幂等 + `GET /users/me/favorites` 分页并剔除 offline）。**提案态，待批准**。含 **V14 ALTER `comments`**（加 `parentCommentId`/`deletedAt` + 自引用 FK 与回复索引）→ 归档 spec `community` R4 的"下期无需 ALTER"承诺由本 change 的 MODIFIED R4 更正；`specs/home` R5 详情响应 +`commentCount`/`upCount`/`downCount`（`replyCount` 保持 V6 静态种子值，热帖榜排序零变化）。**本期后端 only**，前端 `posts/[id]` 与 BFF 接线不在范围内
 
 > `add-todo-list` 仍为**提案态**（未获批准）。R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
 > R11·R12 已随 `add-account-security` 归档占用；`api-contract` 是**新能力**、自带 R1–R4，
