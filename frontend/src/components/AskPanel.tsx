@@ -280,7 +280,10 @@ export function AskPanel() {
                   <button type="button" disabled title={tt("ask.communitySoon")}>
                     {tt("ask.communityCta")}
                   </button>{" "}
-                  <span style={{ color: "#8a8a8e" }}>({tt("ask.communitySoon")})</span>
+                  <span style={{ color: "#8a8a8e" }}>
+                    ({tt("ask.communitySoon")}){" "}
+                    <a href="/community">{tt("ask.communityLink")}</a>
+                  </span>
                 </p>
               ) : null}
               {m.retry ? (

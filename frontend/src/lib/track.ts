@@ -22,6 +22,8 @@ export const TRACK_EVENTS = [
   "ai_image_upload",
   // add-posts-frontend（A5 命名法 域_动作）：
   "article_publish",
+  // add-community-placeholder（community spec R2，proposal 登记名逐字）：
+  "community_waitlist_join",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 
