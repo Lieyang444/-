@@ -24,11 +24,11 @@
 | 项 | 选型 | 备注 |
 |---|---|---|
 | 语言/运行时 | Java 21（本机 JDK 25） | A3 定了 Spring 系 |
-| 后端 | Spring Boot + Spring Security + JWT + **Spring AI（RAG）**，端口 **8090**（仅内网） | A3；架构见 `docs/architecture.md` |
+| 后端 | Spring Boot + Spring Security + JWT，端口 **8090**（仅内网） | A3；RAG 走自研 OpenAI 兼容 HTTP 客户端（`embed/OpenAiEmbeddingClient`、`qa/OpenAiLlmChatClient`），**未引 Spring AI**（2026-12-25 按 `drafts/attraction-guides` D5 校准） |
 | 前端 | **Next.js（App Router + TS）SSR + ISR + PWA**，dev :3002 + 字典文件（en 默认 / zh 辅助） | A1、A2；v2 修订（revise-stack-nextjs，2026-12-24） |
-| 数据库 | MySQL 8.4 本机 :3306，utf8mb4 + **原生 VECTOR**（RAG 向量存储） | 迁移用 Flyway（随首个后端 change 引入）；向量维度随 add-ai-assistant 定 |
+| 数据库 | MySQL 8.4 本机 :3306，utf8mb4；RAG 向量与业务同库：`doc_embeddings.embedding` 为 **JSON 列** ＋ 应用层 cosine（`RagSearchService`） | 迁移用 Flyway；向量维度随 `AI_EMBED_MODEL`（不钉死在 schema）；"不引新中间件"达成，规模化换 ANN 索引须另立 change |
 | 通信 | RESTful `/api/v1`，JSON 驼峰，游标分页；跨域与鉴权方案 | 见 `docs/architecture.md` §3–§4 |
-| 测试框架 | TBD | 定稿前 `scripts/check.sh` 只做占位校验 |
+| 测试框架 | 后端 JUnit5 接口测试（`mvn test`，需本机 MySQL）；前端 vitest 单测 ＋ Playwright 浏览器 E2E（`frontend/tests/e2e/`） | 单一入口 `scripts/check.sh` 只收 mvn/typecheck/vitest；**浏览器 E2E 不入自动门禁**（用户 2026-12-24 指令，手工 `npm run test:e2e` 触发） |
 | 内容安全 | 阿里云/腾讯云天盾类接口 | A4，接口适配层随含 UGC 的 change 落地 |
 
 ## Project Conventions

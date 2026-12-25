@@ -54,7 +54,9 @@
 ### R3 RAG 检索与引用卡
 
 - **S3.1 检索**：每问对 `doc_embeddings` 做向量检索，`topK=5`、相似度阈值 `0.5`；
-  返回按分数降序。检索在应用层完成（一期 SimpleVectorStore，见 proposal 裁决①）。
+  返回按分数降序。检索在应用层完成（`doc_embeddings.embedding` 为 JSON 列，`RagSearchService.cosine`
+  逐条算相似度；未引 Spring AI `SimpleVectorStore`，也未用 MySQL 原生 VECTOR——2026-12-25 按
+  `drafts/attraction-guides` D5 校准措辞，行为不变）。
 - **S3.2 引用卡**：`citations` 事件 = `[{sourceType, sourceId, title, slug, score}]`，
   ≤5 条且**按文档去重**（同文档多 chunk 只留最高分）；`sourceType ∈ {guide, card}`；
   无命中 → `citations: []`（空数组，不发 null）。

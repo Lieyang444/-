@@ -13,7 +13,7 @@
 | 通信风格 | RESTful（HTTP/JSON），**不用 GraphQL** | 资源边界清晰、缓存/安全语义成熟、错误封装已定型；模块数量撑不起 GraphQL 的收益 |
 | API 版本 | 路径前缀 `/api/v1` | 破坏性变更才升 `/api/v2`，加字段不算 |
 | 前端形态 | **Next.js（App Router + TS）SSR + ISR + PWA**，本机端口 **3000** | 攻略/场景卡/首页是公开内容页：SEO 与移动端 LCP ≤ 2.5s 需要服务端渲染；PWA 壳层保离线（v2 修订） |
-| 后端 | Spring Boot + Security + JWT + **Spring AI（RAG）**，端口 **8090**（仅内网监听） | 避开 8080/8081；向量存储采 MySQL 8.4 原生 VECTOR + Spring AI VectorStore，不引新中间件 |
+| 后端 | Spring Boot + Security + JWT，端口 **8090**（仅内网监听）；RAG 为自研 OpenAI 兼容 HTTP 客户端（嵌入 `embed/OpenAiEmbeddingClient`、对话 `qa/OpenAiLlmChatClient`） | 避开 8080/8081；向量与业务同库——`doc_embeddings.embedding` 为 JSON 列、相似度在应用层 cosine，不引新中间件也不引新依赖（2026-12-25 校准：未用 MySQL 原生 VECTOR，亦未引 Spring AI；证据 `V3__content.sql`、`RagSearchService`、`VectorSearchBenchmarkTest` P95<50ms，见 `openspec/drafts/attraction-guides/spec.md` D5） |
 | 通信拓扑 | 浏览器只与 Next 同源通信；Next 双角色：RSC 服务端取数 + **BFF**（`/api/bff/*`）；后端仅内网 | token 不进浏览器 JS；SSE/写操作统一收口；公网入口唯一 |
 | 跨域策略 | **三环境零 CORS**；CORS 白名单仅保留为后端自测直连的可选 dev-profile 开关 | 同源在"浏览器只找 Next" topology 下天然成立 |
 | Token 存放 | accessToken/refreshToken 均由 BFF 写 **HttpOnly Cookie**（`Path=/api/bff` 与 `/api/bff/auth`）；BFF 转 `Authorization: Bearer` | SSR 服务端必须可读凭据，"access 只存内存"不再可行；后端拒收 Cookie 凭据 → CSRF 面归零 |
@@ -47,7 +47,8 @@ my-first-project/
 │   │   ├── common/        # ApiException、错误码、统一错误体、traceId
 │   │   ├── config/        # SecurityConfig、Jackson（驼峰/UTC）
 │   │   ├── auth/          # A3：注册/登录/refresh 轮换
-│   │   ├── ai/            # Spring AI：RAG 管道、SSE、审核前置
+│   │   ├── embed/         # 自研 OpenAI 兼容嵌入客户端（无 Spring AI 依赖）
+│   │   ├── qa/            # RAG 管道、SSE、审核前置、自研对话客户端
 │   │   └── <module>/      # 每个模块一个包：api/ service/ repo/
 │   ├── src/main/resources/{application.yml, db/migration/}
 │   └── src/test/java/     # 单测 + 接口测试（对照 spec Scenario）
@@ -191,7 +192,7 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | 后端 | 本地默认 MySQL 8.4 :3306，凭据只进 `.env`（不入库） |
 | `JWT_SECRET` | 后端 | ≥256bit；本地占位值仅限 dev profile |
 | `CORS_ALLOWED_ORIGIN` | 后端 | 默认关闭；仅本地直连 :8090 自测时按需开 dev-profile |
-| `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | Spring AI 接入（OpenAI 兼容端点）；行为契约在 add-ai-assistant spec |
+| `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | 自研 OpenAI 兼容 HTTP 客户端接入（未引 Spring AI）；行为契约在 `specs/qa/spec.md` |
 | `MODERATION_BASE_URL` / `MODERATION_API_KEY` | 后端 | A4 内容安全接口；**fail-closed** |
 | `BACKEND_API_BASE` | 前端（server runtime） | Next→后端内网地址；禁止 `NEXT_PUBLIC_` 前缀 |
 | `PORT=3000` | 前端 | Next 监听端口（2026-12-24 起切回 3000，实测空闲；历史上曾因 3000/3001 被占迁 3002） |

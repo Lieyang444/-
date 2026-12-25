@@ -10,7 +10,9 @@
 ⑤admin CRUD（cities/tags/attractions/guides/scene_cards） ⑥状态机+发布闸门+修订日志
 ⑦RAG 索引管道（outbox→切块→嵌入→原子换版） ⑧PV 异步记录（visitor 日去重）。
 **明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、POI 爬虫、
-卡片多语言、过期自动下架、富文本编辑器。
+卡片多语言、过期自动下架、富文本编辑器、行前 checklist 的 AI 生成（`checklist` 由运营手填，
+发布闸门不校验其非空，无"生成待确认"中间态——2026-12-25 校准产品草案 §2.1 第 2 项，见
+`drafts/attraction-guides/spec.md` D4）。
 **依赖现状：** operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布（S7.4）。**被依赖：** add-ai-assistant（语料）、add-home-feed（榜单/推荐读 `page_view_stats`）。
 
 ## Requirements
