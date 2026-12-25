@@ -8,11 +8,13 @@ import com.myfirstproject.backend.common.ApiException.FieldError;
 import org.springframework.http.HttpStatus;
 
 /**
- * community 模块三个分页读面（顶层评论 / 回复 / 我的收藏）共用的页参数裁决。
+ * community 模块四个分页读面（顶层评论 / 回复 / 我的收藏 / 帖子列表）共用的页参数裁决。
  *
  * <p>口径与 articles 列表逐条同形：page 从 1 起，size 缺省 20、超上限<b>钳制</b>而非报错
  * （客户端多要一点不该被打回，服务端自己有边界），非法值（非整数、小于 1）才走
- * {@code VALIDATION_FAILED} 的 fieldErrors。三个读面共用一份，是为了让它们<b>将来也只能一起变</b>。
+ * {@code VALIDATION_FAILED} 的 fieldErrors。四个读面共用一份，是为了让它们<b>将来也只能一起变</b>；
+ * 唯一的差别是上限由调用方给出（见 {@link #of(String, String, int)}），50 是三面的既有契约、
+ * 100 只有帖子列表读面（community R12）在传。
  */
 final class Paging {
 
