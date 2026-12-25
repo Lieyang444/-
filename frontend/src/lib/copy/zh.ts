@@ -21,6 +21,8 @@ export const zh: Record<CopyKey, string> = {
   "auth.switchToLogin": "已有账户？直接登录",
   "auth.close": "关闭",
   "auth.signedInAs": "已登录：{email}",
+  "auth.loginSubtitle": "登录后即可保存行程档案并向助手提问。",
+  "auth.registerSubtitle": "用邮箱注册，密码长度 8-72 位。",
   "auth.err.INVALID_CREDENTIALS": "邮箱或密码不正确。",
   "auth.err.EMAIL_TAKEN": "该邮箱已注册。",
   "auth.err.RATE_LIMITED": "尝试次数过多，请稍后再试。",

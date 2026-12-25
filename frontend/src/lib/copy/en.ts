@@ -20,6 +20,8 @@ export const en = {
   "auth.switchToLogin": "Already have an account? Sign in",
   "auth.close": "Close",
   "auth.signedInAs": "Signed in as {email}",
+  "auth.loginSubtitle": "Sign in to keep your trip profile and ask questions.",
+  "auth.registerSubtitle": "Create an account with your email and a password of 8-72 characters.",
   "auth.err.INVALID_CREDENTIALS": "Incorrect email or password.",
   "auth.err.EMAIL_TAKEN": "That email is already registered.",
   "auth.err.RATE_LIMITED": "Too many attempts. Please try again in a bit.",

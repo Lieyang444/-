@@ -1,18 +1,18 @@
 "use client";
 // 账户挂件：会话唯一入口。me 经 BFF（at 死则 BFF 单飞刷新重放，这里只看到最终 200/401）。
+// add-auth-pages 3.5：未登录态改为指向 /login 与 /register 的真实链接（可深链、可后退、
+// 首屏即在 HTML 里）；即时转化仍走浮层——HeroCta / AskPanel 直接挂 AuthModal，两者共用 AuthForm。
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "../lib/api";
 import { detectLocale, t } from "../lib/copy";
 import { fetchMe, type Me } from "../lib/session";
 import { track } from "../lib/track";
-import { AuthModal, type AuthMode } from "./AuthModal";
 
 export function AccountWidget({ className }: { className?: string } = {}) {
   const [locale] = useState(detectLocale);
   const [me, setMe] = useState<Me | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [modal, setModal] = useState<AuthMode | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -48,20 +48,10 @@ export function AccountWidget({ className }: { className?: string } = {}) {
         </>
       ) : (
         <>
-          <button type="button" onClick={() => setModal("login")}>{tt("auth.signIn")}</button>
-          <button type="button" onClick={() => setModal("register")}>{tt("auth.signUp")}</button>
+          <Link href="/login">{tt("auth.signIn")}</Link>
+          <Link href="/register">{tt("auth.signUp")}</Link>
         </>
       )}
-      {modal ? (
-        <AuthModal
-          initialMode={modal}
-          onClose={() => setModal(null)}
-          onAuthed={() => {
-            setModal(null);
-            void reload();
-          }}
-        />
-      ) : null}
     </span>
   );
 }

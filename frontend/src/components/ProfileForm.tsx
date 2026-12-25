@@ -2,6 +2,7 @@
 // 行程档案表单（tasks 3.3；契约见 spec S6）。空选择 = 不触碰该列（显式 null/缺 key 均为 no-op），
 // 四列无"清空"产品语义（MVP 声明，见 TripProfileService 注释）。
 import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "../lib/api";
 import { detectLocale, t } from "../lib/copy";
 import type { CopyKey } from "../lib/copy/en";
@@ -24,6 +25,7 @@ interface Profile {
 }
 
 export function ProfileForm() {
+  const router = useRouter();
   const [locale] = useState(detectLocale);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [cityCode, setCityCode] = useState("");
@@ -35,21 +37,34 @@ export function ProfileForm() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         const me = await fetchMe();
-        setSignedIn(me != null);
-        if (!me) return;
+        if (!alive) return;
+        if (!me) {
+          // 未登录：/profile 不该停在空壳上，带回跳上下文送去登录页（S10.3）。
+          // 判定只能在客户端：at/rt 的 Cookie Path 只覆盖 /api/bff*，页面路由上服务端看不到会话。
+          setSignedIn(false);
+          router.replace("/login?next=/profile");
+          return;
+        }
+        setSignedIn(true);
         const p = await apiFetch<Profile>("/users/me/trip-profile");
+        if (!alive) return;
         setCityCode(p.cityCode ?? "");
         setEntryDate(p.entryDate ?? "");
         setDocType(p.docType ?? "");
         setPayment(p.paymentSetupStatus ?? "");
       } catch {
-        setSignedIn(false);
+        // 非 401（上游故障等）不跳转：留在 needAuth 文案上，别把一次网络抖动变成登出。
+        if (alive) setSignedIn(false);
       }
     })();
-  }, []);
+    return () => {
+      alive = false;
+    };
+  }, [router]);
 
   const tt = (key: CopyKey, vars?: Record<string, string | number>) => t(key, vars, locale);
 
