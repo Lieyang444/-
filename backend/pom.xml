@@ -59,6 +59,13 @@
             <artifactId>bcprov-jdk18on</artifactId>
             <version>1.84</version>
         </dependency>
+        <!-- springdoc：Boot 4 必须用 3.x 线（2.x 只到 Boot 3.x）。接口面 = /v3/api-docs，
+             契约快照由 OpenApiContractTest 守；生产用 SPRINGDOC_ENABLED=false 关闭（specs/api-contract R1/R4）。 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.3.1</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

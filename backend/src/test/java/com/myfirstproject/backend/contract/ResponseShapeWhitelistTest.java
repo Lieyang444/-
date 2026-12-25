@@ -1,0 +1,124 @@
+package com.myfirstproject.backend.contract;
+
+import java.util.ArrayList;
+import java.util.UUID;
+
+import com.myfirstproject.backend.support.AbstractIntegrationTest;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 响应字段白名单（R8）的<b>精确键集</b>门——补契约快照够不到的那一层。
+ *
+ * 为什么需要它（add-openapi-contract 实现期取证）：本仓库 41 个 handler 里 37 个返回
+ * {@code Map<String,Object>}、12 个收 {@code @RequestBody String}，springdoc 从签名推不出字段级
+ * schema（响应只能是自由对象、请求体甚至被标成 string）。于是 {@link OpenApiContractSnapshotTest}
+ * 比的是"端点/方法/状态码/封套"这一层，<b>多放一个响应字段它看不见</b>；而 AuthResponseBoundaryTest
+ * 是禁用词扫描（password_hash/salt/verification_code），同样挡不住"多放一个普通字段"。
+ *
+ * 所以字段白名单必须由实际响应来钉：这里对含凭据/身份/运营面的端点逐个断言<b>键集恰好等于</b>白名单
+ * （containsExactly：多一个红、少一个也红）。新增字段是允许的，但必须同时改这里——改这里就是
+ * "有人看过并批准了这个字段"的凭据。
+ */
+class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
+
+    private static final String PASSWORD = "correct-horse-9";
+    private static final String ME = "/api/v1/auth/me";
+    private static final String PROFILE = "/api/v1/users/me/trip-profile";
+    private static final String AUTHORIZATION = "authorization";
+
+    private static final String[] SESSION_KEYS = {"user", "accessToken", "refreshToken"};
+    private static final String[] PUBLIC_USER_KEYS = {"id", "email", "createdAt"};
+    private static final String[] TRIP_PROFILE_KEYS =
+            {"exists", "cityCode", "entryDate", "docType", "paymentSetupStatus", "updatedAt"};
+
+    /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
+    private record Session(String userId, String accessToken, String refreshToken) {}
+
+    private Session register(String email) throws Exception {
+        Resp r = sendBody("POST", "/api/v1/auth/register",
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}");
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        JsonNode n = json(r.body());
+        return new Session(n.path("user").path("id").asString(),
+                n.path("accessToken").asString(), n.path("refreshToken").asString());
+    }
+
+    private static Iterable<String> keys(JsonNode node) {
+        return () -> new ArrayList<>(node.propertyNames()).iterator();
+    }
+
+    @Test
+    @DisplayName("S3.1 注册/登录响应键集恰好 = {user{id,email,createdAt}, accessToken, refreshToken}")
+    void registerAndLoginExposeExactlyTheWhitelist() throws Exception {
+        register("shape-register@x.com");
+        Resp register = sendBody("POST", "/api/v1/auth/register",
+                "{\"email\":\"shape-register2@x.com\",\"password\":\"" + PASSWORD + "\"}");
+        assertThat(register.status()).as(register.body()).isEqualTo(201);
+        JsonNode registerBody = json(register.body());
+        assertThat(keys(registerBody)).containsExactly(SESSION_KEYS);
+        assertThat(keys(registerBody.path("user"))).containsExactly(PUBLIC_USER_KEYS);
+
+        Resp login = sendBody("POST", "/api/v1/auth/login",
+                "{\"email\":\"shape-register@x.com\",\"password\":\"" + PASSWORD + "\"}");
+        assertThat(login.status()).as(login.body()).isEqualTo(200);
+        JsonNode loginBody = json(login.body());
+        assertThat(keys(loginBody)).containsExactly(SESSION_KEYS);
+        assertThat(keys(loginBody.path("user"))).containsExactly(PUBLIC_USER_KEYS);
+    }
+
+    @Test
+    @DisplayName("S3.1 refresh 只回两个 token，不把 user 对象顺带放出来")
+    void refreshReturnsTokensOnly() throws Exception {
+        Session s = register("shape-refresh@x.com");
+        Resp r = send("POST", "/api/v1/auth/refresh", AUTHORIZATION, "Bearer " + s.refreshToken());
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        assertThat(keys(json(r.body()))).containsExactly("accessToken", "refreshToken");
+    }
+
+    @Test
+    @DisplayName("S3.1 me 恰好 {id,email,createdAt}：status/role 一类状态字段不在白名单内")
+    void meExposesExactlyIdEmailCreatedAt() throws Exception {
+        Session s = register("shape-me@x.com");
+        Resp r = send("GET", ME, AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        assertThat(keys(json(r.body()))).containsExactly(PUBLIC_USER_KEYS);
+    }
+
+    @Test
+    @DisplayName("S3.1 trip-profile GET/PATCH 键集恰好（未建档与已建档同一形状）")
+    void tripProfileShapeIsFixedInBothStates() throws Exception {
+        Session s = register("shape-profile@x.com");
+        Resp empty = send("GET", PROFILE, AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(empty.status()).as(empty.body()).isEqualTo(200);
+        assertThat(keys(json(empty.body()))).containsExactly(TRIP_PROFILE_KEYS);
+
+        Resp patched = sendBody("PATCH", PROFILE, "{\"cityCode\":\"CN-SH\",\"docType\":\"passport\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(patched.status()).as(patched.body()).isEqualTo(200);
+        assertThat(keys(json(patched.body()))).containsExactly(TRIP_PROFILE_KEYS);
+    }
+
+    @Test
+    @DisplayName("S3.1 admin 列表项键集恰好（运营面最容易把内部列直接吐出来）")
+    void adminAttractionItemExposesExactlyWhitelistedColumns() throws Exception {
+        Session s = register("shape-admin@x.com");
+        setAdminUserIds(s.userId());
+
+        Resp created = sendBody("POST", "/api/v1/admin/attractions",
+                "{\"slug\":\"shape-" + UUID.randomUUID().toString().substring(0, 8)
+                        + "\",\"nameEn\":\"Shape\",\"cityCode\":\"CN-SH\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+
+        Resp list = send("GET", "/api/v1/admin/attractions", AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        JsonNode items = json(list.body()).path("items");
+        assertThat(items.isArray()).as(list.body()).isTrue();
+        assertThat(keys(items.get(0)))
+                .containsExactly("id", "slug", "nameEn", "cityCode", "status", "updatedAt");
+    }
+}

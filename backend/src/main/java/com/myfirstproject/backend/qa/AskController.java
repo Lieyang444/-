@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.http.HttpServletRequest;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +27,11 @@ public class AskController {
         this.ask = ask;
     }
 
+    @Operation(summary = "提问（流式回答）",
+            description = "成功走 text/event-stream（meta/delta/citations/done/error 帧 + ping 注释帧）；"
+                    + "SSE 开启之前的失败（校验、限流、配额、审核拒绝）以 application/json 错误封套返回——"
+                    + "两种 media type 都是实况，不是文档拼凑。事件字段定义的事实源是 openspec/specs/qa，"
+                    + "本描述不复制一份（复制就会漂移）。")
     @PostMapping(value = "/api/v1/ask", produces = {"text/event-stream", "application/json"})
     public ResponseEntity<StreamingResponseBody> ask(HttpServletRequest req,
                                                      jakarta.servlet.http.HttpServletResponse resp) throws IOException {

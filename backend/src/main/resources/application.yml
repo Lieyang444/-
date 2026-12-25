@@ -24,6 +24,20 @@ spring:
     # 防止 dev 设置并入 test 后种子行污染测试库行数断言。
     locations: classpath:db/migration,classpath:db/seed
 
+# 后端接口面文档（specs/api-contract R1/R4）：一个开关同时管文档端点与 Swagger UI。
+# 置 false 时三条路径 404（不是 401/403——不透露文档端点存在），业务端点行为不受影响；
+# 生产必须 SPRINGDOC_ENABLED=false。文档描述的是接口形状，凭据/写门判定只作用于 /api/v1/**，
+# 故这些路径不消耗限流桶也不走写门（路径前缀不同）。
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+
 app:
   # CORS 默认关闭（architecture.md §4.1 全零 CORS）：仅本地直连 :8090 自测时设 CORS_ALLOWED_ORIGIN 按需开；生产永不设置
   cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:}
@@ -43,6 +57,16 @@ app:
   # 列表游标 HMAC（guides S1.5 条件绑定+15min 过期）与 PV 匿名 hash 盐（S4.2）——生产必须 env 注入
   cursor-secret: ${CURSOR_SECRET:dev-only-insecure-cursor-secret}
   pv-salt: ${PV_SALT:dev-only-insecure-pv-salt}
+  # OpenAPI info/servers（specs/api-contract R1：由配置给出，不硬编码主机名或端口）。
+  # server-url 默认跟着 SERVER_PORT 走，契约快照已把 servers 规范化掉，改端口不会假红。
+  openapi:
+    title: my-first-project backend API
+    version: ${APP_VERSION:0.0.0-local}
+    description: >-
+      后端自身的接口面（BFF 不在文档内）。凭据是 Authorization: Bearer <access>——后端在
+      /api/v1/** 上拒收 Cookie，at/rt 的 Cookie 语义只属于 BFF（specs/bff-credentials）。
+      错误一律 {code,message,fieldErrors?,traceId?} 封套，code 取值域见 specs/error-codes.md。
+    server-url: ${OPENAPI_SERVER_URL:http://localhost:${SERVER_PORT:8090}}
   # operator 白名单（guides S5.1）：逗号分隔的 JWT sub（用户 id）。Gate 每请求现读 Environment，
   # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
   admin:

@@ -21,6 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.util.AntPathMatcher;
 
 /**
  * 安全配置（architecture.md §4 v2）：无状态、csrf 关闭（后端只接受 Header 凭据）、
@@ -36,6 +37,50 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    /**
+     * 匿名可达（全方法）——<b>这条清单是"哪些端点不需要 Bearer"的唯一事实源</b>：
+     * OpenApiConfig 据此决定文档里哪些 operation 挂 bearer 安全要求，改这里就同时改文档，
+     * 不存在第二份清单会漂移。
+     */
+    static final String[] PERMIT_ALL = {
+            "/api/v1/health", "/error",
+            // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS/TOKEN_INVALID 封套出现）；
+            // /auth/me 与 /users/** 不在名单内 = 必须 access 认证（入口点统一 AUTH_REQUIRED）
+            "/api/v1/auth/register", "/api/v1/auth/login",
+            "/api/v1/auth/refresh", "/api/v1/auth/logout",
+            // 文档面（specs/api-contract R1）：描述的是接口形状而非数据，故匿名可达；
+            // 开关关闭后这些路径没有 handler → 404 而非 401/403（R4 的"不透露存在"）。
+            // /v3/api-docs 与 .yaml 不会被 "/v3/api-docs/**" 匹配（Ant 语义），必须逐个列。
+            "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**",
+            "/swagger-ui.html", "/swagger-ui/**"
+    };
+
+    /** 公开读（guides spec §1 / home spec S1.1/S5.1）：游客匿名直连，仅 GET；写侧 /api/v1/admin/** 仍走认证+operator 门。 */
+    static final String[] PERMIT_ALL_GET = {
+            "/api/v1/attractions", "/api/v1/attractions/*",
+            "/api/v1/scene-cards", "/api/v1/scene-cards/*",
+            "/api/v1/tags",
+            "/api/v1/home/sections", "/api/v1/posts/*"
+    };
+
+    /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */
+    static boolean isAnonymous(String path, String httpMethod) {
+        AntPathMatcher matcher = new AntPathMatcher();
+        for (String pattern : PERMIT_ALL) {
+            if (matcher.match(pattern, path)) {
+                return true;
+            }
+        }
+        if ("GET".equalsIgnoreCase(httpMethod)) {
+            for (String pattern : PERMIT_ALL_GET) {
+                if (matcher.match(pattern, path)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     @Value("${app.cors-allowed-origin:}")
     private String corsAllowedOrigin;
@@ -63,17 +108,9 @@ public class SecurityConfig {
                 // 已提交的响应抛 AccessDenied 掐断流。首次 REQUEST 已完整认证，ASYNC 仅是容器回收调用。
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/v1/health", "/error").permitAll()
-                // 凭据端点匿名可达（认证语义在业务层：401 只以 INVALID_CREDENTIALS/TOKEN_INVALID 封套出现）；
-                // /auth/me 与 /users/** 不在名单内 = 必须 access 认证（入口点统一 AUTH_REQUIRED）
-                .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
-                                 "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                .requestMatchers(PERMIT_ALL).permitAll()
                 // 公开读（guides spec §1：游客匿名直连，RSC/ISR；写侧 /api/v1/admin/** 仍走认证+operator 门）
-                .requestMatchers(HttpMethod.GET, "/api/v1/attractions", "/api/v1/attractions/*",
-                                 "/api/v1/scene-cards", "/api/v1/scene-cards/*",
-                                 "/api/v1/tags",
-                                 // home spec S1.1/S5.1：聚合首页 + 帖子只读详情（游客匿名）
-                                 "/api/v1/home/sections", "/api/v1/posts/*").permitAll()
+                .requestMatchers(HttpMethod.GET, PERMIT_ALL_GET).permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(401);
