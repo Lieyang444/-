@@ -17,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.CursorService;
 import com.myfirstproject.backend.common.RateLimitedException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
@@ -38,11 +39,11 @@ public class GuidesService {
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
     private final JdbcTemplate jdbc;
-    private final GuideCursorService cursors;
+    private final CursorService cursors;
     private final SlidingWindowRateLimiter readLimiter;
     private final PvService pv;
 
-    public GuidesService(JdbcTemplate jdbc, GuideCursorService cursors,
+    public GuidesService(JdbcTemplate jdbc, CursorService cursors,
             @Qualifier("contentReadLimiter") SlidingWindowRateLimiter readLimiter, PvService pv) {
         this.jdbc = jdbc;
         this.cursors = cursors;
@@ -94,12 +95,12 @@ public class GuidesService {
             args.add(tagId);
         }
         if (cursor != null && !cursor.isEmpty()) {
-            GuideCursorService.CursorPoint p = cursors.parse(cityOrNull, tagOrNull, cursor);
+            CursorService.CursorPoint p = cursors.parse(cityOrNull, tagOrNull, cursor);
             sql.append(" AND (g.publishedAt < ? OR (g.publishedAt = ? AND g.id < ?))");
             // 绑定 LocalDateTime（对象路径原样写墙钟）；勿换 Timestamp——setTimestamp 会按
             // JVM 默认时区↔connectionTimeZone 换算，与写入路径不对称（踩坑登记，第二页清空即此症）。
-            args.add(p.publishedAt());
-            args.add(p.publishedAt());
+            args.add(p.sortKey());
+            args.add(p.sortKey());
             args.add(p.id());
         }
         sql.append(" ORDER BY g.publishedAt DESC, g.id DESC LIMIT ").append(PAGE_SIZE + 1);

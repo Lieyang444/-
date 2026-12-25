@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.CursorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -30,9 +31,9 @@ public class ChatHistoryService {
     private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
 
     private final JdbcTemplate jdbc;
-    private final ChatCursorService cursors;
+    private final CursorService cursors;
 
-    public ChatHistoryService(JdbcTemplate jdbc, ChatCursorService cursors) {
+    public ChatHistoryService(JdbcTemplate jdbc, CursorService cursors) {
         this.jdbc = jdbc;
         this.cursors = cursors;
     }
@@ -40,7 +41,7 @@ public class ChatHistoryService {
     // ---- S8.1 会话列表（updatedAt DESC, id DESC） ----
 
     public Map<String, Object> listSessions(String userId, String cursor) {
-        ChatCursorService.CursorPoint after =
+        CursorService.CursorPoint after =
                 cursor == null ? null : cursors.parse(userId, "s", cursor);
         StringBuilder sql = new StringBuilder(
                 "SELECT id, title, createdAt, updatedAt FROM chat_sessions WHERE userId = ?");
@@ -68,7 +69,7 @@ public class ChatHistoryService {
 
     public Map<String, Object> listMessages(String userId, String sessionId, String cursor) {
         requireSession(userId, sessionId);
-        ChatCursorService.CursorPoint after =
+        CursorService.CursorPoint after =
                 cursor == null ? null : cursors.parse(userId, "m", cursor);
         StringBuilder sql = new StringBuilder("SELECT cm.id, cm.role, cm.content, cm.citations, cm.truncated,"
                 + " cm.moderated, cm.imageId, cm.solvedStatus, cm.unsolvedReason, cm.createdAt"
