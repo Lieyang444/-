@@ -17,6 +17,11 @@ target/
 .cache/
 coverage/
 
+# Playwright E2E 产物（失败留证：截图/trace/video + HTML 报告）
+test-results/
+playwright-report/
+playwright/.cache/
+
 # 编辑器 / 系统
 .idea/
 .vscode/
