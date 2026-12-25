@@ -8,7 +8,7 @@
 
 | Capability | 文件 | 最近更新 |
 |---|---|---|
-| auth | `auth/spec.md` | 2026-12-24（合流自 add-account-profile、add-auth-security-and-status） |
+| auth | `auth/spec.md` | 2026-12-25（合流自 add-account-profile、add-auth-security-and-status、add-auth-pages） |
 | bff-credentials | `bff-credentials/spec.md` | 2026-12-24（合流自 revise-stack-nextjs） |
 | guides | `guides/spec.md` | 2026-12-25（合流自 add-attraction-guides、improve-guide-practical-info：R2 S2.7 交通结构化 ＋ R6 `transport` 行） |
 | home | `home/spec.md` | 2026-12-24（合流自 add-home-feed） |
@@ -20,7 +20,7 @@
 
 | 草案 | 文件 | 对齐对象 |
 |---|---|---|
-| Auth 注册/登录/Token 验证的调用方视角 API 速查 | `../drafts/auth-api/spec.md` | `auth/spec.md` R1–R9 ＋ `bff-credentials/spec.md`（已定稿，开放问题全部闭合） |
+| Auth 注册/登录/Token 验证的调用方视角 API 速查 | `../drafts/auth-api/spec.md` | `auth/spec.md` R1–R10 ＋ `bff-credentials/spec.md`（已定稿，开放问题全部闭合） |
 | 模块二「景点攻略」产品草案逐条对齐 ＋ 草案口径裁决 D1–D20 | `../drafts/attraction-guides/spec.md` | `guides/spec.md` R1–R8（含 RAG 索引侧，检索/引用侧见 `qa/spec.md`）（已 apply 定稿：D1–D15 维持现行契约、零代码改动，D16 文档校准已闭合；D17–D19 为 F4 确认缺口 → **2026-12-25 经 `../changes/archive/2026-12-25-improve-guide-practical-info/` 实现并闭合**，本稿 A4/A4.2 已改为已生效口径；D20 为审计纠错） |
 
 > `drafts/` 只放"草案→现行实现"的对齐与裁决记录；改行为一律走 `changes/`。

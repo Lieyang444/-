@@ -6,14 +6,19 @@
 
 ## 进行中
 
-- `add-auth-pages/` — Auth 独立路由页（`/login`·`/register` 可深链 + `next` 回跳与 open-redirect 白名单 + `/profile` 服务端跳转 + 表单实现收敛为单一 `AuthForm` + auth 浏览器 E2E，按纪律不入自动门禁）（**待批准**；后端零改动，占 specs/auth **R10**）
 - `add-account-security/` — 改密（成功即吊销全部 refresh 族）+ 邮箱验证（补上 `email_unverified` 的**唯一缺失生产者**：`email_verifications` 表 + send/verify 端点 + `EMAIL_VERIFICATION_REQUIRED` 默认 false + 无 SMTP 下的日志发信通道，`V11`）（**待批准**；占 **R11/R12** + MODIFIED R9 S9.7 措辞）
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
 
-> 上述三份均为**提案态**（未获批准，`src/` 零改动）。按本文件规则「一次只推进一个 change」，
-> 建议 apply 顺序：`add-auth-pages`（无后端改动、解开 E2E 与页面范式）→ `add-account-security`
-> （其前端依赖前者的页范式与 `AuthForm`）→ `add-todo-list`（待 MVP 关系裁决）。
-> R 号位已预先分配（R10 / R11·R12），归档时不会互相撞号。
+> 上述两份均为**提案态**（未获批准）。按本文件规则「一次只推进一个 change」，
+> 建议 apply 顺序：`add-account-security`（其前端页范式与 `AuthForm` 已由 `add-auth-pages` 备好，
+> 且它解开 `email_unverified` 的悬空状态）→ `add-todo-list`（待 MVP 关系裁决）。
+> R 号位已预先分配（R11·R12；R10 已随 `add-auth-pages` 归档占用），归档时不会互相撞号。
+
+> 后续项（本会话取证登记，未成文为 change）：`at`/`rt` 的 Cookie `Path` 是否放宽到 `/`。
+> 现状（`Path=/api/bff` 与 `/api/bff/auth`）意味着**页面路由在服务端看不到会话**，受保护页面的
+> 会话裁决只能落在客户端（已钉进 `specs/auth` R10）。若将来需要服务端重定向/Edge 校验，
+> 须另立 change 改 `specs/bff-credentials` 并重做 CSRF 三方对照——取证与推演见
+> `archive/2026-12-25-add-auth-pages/design.md`。
 
 > 另：`drafts/` 下两份对齐稿（`auth-api`、`attraction-guides`）已 apply 定稿，不占"进行中"位；
 > 改行为一律另立 change（登记项见 `openspec/specs/README.md` 的草案表）。
@@ -22,6 +27,7 @@
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
 
+- `archive/2026-12-25-add-auth-pages/` — Auth 独立路由页（`/login`·`/register` 可深链、SSR 首屏出表单 + `next` 回跳的 open-redirect 白名单 + 表单实现收敛为单一 `AuthForm`（浮层变薄壳）+ `AccountWidget` 未登录态改真实链接 + `tests/e2e/auth.spec.ts` 9 例）（2026-12-25 完成：`check.sh` `RESULT: PASS`（backend mvn test + frontend tsc + vitest 79/79）+ 活体 curl 取证（匿名 `/login?next=/profile` 200 出表单、四种非法 `next` 均 200 无 `location:` 且 DOM 内 `next` 恒收敛为 `/`）；行为已合入 specs/auth **R10**（S10.1–S10.7）。**实现期更正**：会话裁决由提案所写"服务端 RSC"改为"客户端经 BFF 结算"——`at`/`rt` 的 `Path` 只覆盖 `/api/bff*`，页面路由收不到凭据；证据与推演见其 `design.md` 首节。9.1 浏览器 E2E 按项目纪律留用户执行）
 - `archive/2026-12-25-improve-guide-practical-info/` — 景点攻略实用信息补齐（MVP 模块二 F4 收口：`attractions.transport` JSON 列（`V9`）+ 详情页 Getting there/开放时间两张表 + 坐标/复制地址/高德外链 + admin `openHours`·`transport` 编辑面板 + 34 篇种子人工回填（`db/seed/V10`））（2026-12-25 完成：后端 35/35 定向绿 + `check.sh` PASS + dev 库 v10 实测 DTO 带值；行为已合入 specs/guides（R2 S2.7 ＋ R6 `transport` 行），闭合 `drafts/attraction-guides/spec.md` D17–D19。9.2 浏览器走查按项目纪律留用户执行）
 - `archive/2026-12-24-add-auth-security-and-status/` — auth 响应安全边界（禁 `password_hash`/`salt`/`verification_code`）+ 用户四态 200/423/401/403 状态机（2026-12-24 完成：后端全量测试 + 前端 74/74 + check.sh PASS；R7 修改、R8/R9 合入 specs/auth，2 新码汇入 error-codes.md）
 - `archive/2026-12-24-add-project-scaffold/` — 前后端分离骨架（2026-12-24 完成：双包编译/测试/构建全绿 + 冒烟 200/401）

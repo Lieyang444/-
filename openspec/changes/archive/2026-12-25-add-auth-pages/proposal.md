@@ -16,9 +16,14 @@
 - 新增 `app/login/page.tsx` 与 `app/register/page.tsx`：**RSC 壳**（服务端读会话）+ 客户端表单；首屏 HTML 即含表单节点。
 - 表单实现**单一化**：把 `AuthModal` 的字段/提交/错误码文案/埋点抽成 `components/AuthForm.tsx`，浮层与页面都渲染它——不允许出现两套 auth 提交逻辑（浮层保留，见「非目标」）。
 - **redirect-back**：`/login?next=/profile` 登录后回原页。`next` 只接受同源根相对路径（必须以单个 `/` 开头，拒绝 `//host`、`/\host`、绝对 URL 与空值），非法即回落 `/`。
-- **服务端会话裁决**（在 RSC 里判定，不靠客户端二次跳转）：
-  - 已登录访问 `/login`、`/register` → `redirect(next 合法值 ?? "/")`；
-  - 未登录访问 `/profile` → `redirect("/login?next=/profile")`。
+- **会话-页面相互裁决**（实现期更正，2026-12-25）：**由客户端经 BFF 结算后跳转**，不在 RSC 里判定——
+  - 已登录访问 `/login`、`/register` → 表单挂载即 `fetchMe()`，命中会话则 `replace(next 合法值 ?? "/")`；
+  - 未登录访问 `/profile` → `replace("/login?next=/profile")`。
+  - **为什么不在服务端判**：`at` 的 `Path=/api/bff`、`rt` 的 `Path=/api/bff/auth`（`specs/bff-credentials`
+    已归档契约），浏览器对 `/login`·`/profile` 这类页面路由**不送任何 Cookie**——实测：同一 jar
+    打 `/api/bff/auth/me` 送出 `rt`+`at`，打 `/profile` 时请求里连 `Cookie:` 头都没有。
+    RSC 因此**看不到会话**。要做到真·服务端 307，必须先放宽 Cookie `Path`，那是安全相关的契约变更，
+    须另立 change 改 `specs/bff-credentials`，不在本次范围内夹带。裁决记录见 `design.md`。
 - 入口改指 URL：`AccountWidget` 未登录态由"两个按钮挂浮层"改为 `<Link href="/login">` / `<Link href="/register?next=…">`；`HeroCta`、`AskPanel` 的即时转化浮层**保留**（同一 `AuthForm`）。
 - 新增 `frontend/tests/e2e/auth.spec.ts`：注册（随机邮箱）→ 登出 → 重新登录 → `/profile` 显示该邮箱 → 登出回落匿名 → `/profile` 未登录跳 `/login?next=/profile`。**按项目纪律不入 `scripts/check.sh`**，交用户手动跑。
 
