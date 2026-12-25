@@ -39,6 +39,12 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
+  }
+  // 写门按**方法**判定，不按有没有 body：logout 是无 body 的 POST，按 body 挂头会漏 →
+  // BFF 直接 403 BFF_CLIENT_REQUIRED、不调后端、不清 Cookie（WT-AUTH-08 活体实测：
+  // 点"退出登录"后 /auth/me 仍 200，凭据与后端会话都活着，UI 却已显示未登录）。
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
     headers.set("x-bff-client", "1");
   }
   const res = await fetch(`/api/bff${path}`, { ...init, headers });

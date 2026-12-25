@@ -30,10 +30,14 @@ export function AccountWidget({ className }: { className?: string } = {}) {
   async function signOut() {
     try {
       await apiFetch("/auth/logout", { method: "POST" });
-    } finally {
-      track("auth_logout");
-      setMe(null);
+    } catch {
+      // 登出没成就不装作登出：凭据可能还在（写门/上游失败），此时清 me 就是假登出。
+      // 回读一次 me，让 UI 回到事实态——宁可用不上按钮，不能骗用户会话已死。
+      await reload();
+      return;
     }
+    track("auth_logout"); // A5：事件语义是"真的登出了"，失败不计数
+    setMe(null);
   }
 
   if (!loaded) return null;

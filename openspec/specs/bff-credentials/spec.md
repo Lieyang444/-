@@ -36,11 +36,16 @@ BFF SHALL 将 `at` 转为 `Authorization: Bearer` 打后端，并恒带 `x-bff-c
 - **THEN** 响应透传 REFRESH_REUSED 且双 Cookie 被清空（Max-Age=0）
 
 ### Requirement: BFF 写门
-BFF 的写路由（register/login/refresh/logout 及后续所有写通道）SHALL 要求请求头 `x-bff-client: 1`，缺失时 SHALL 直接返回 403 `BFF_CLIENT_REQUIRED` 且不打后端。
+BFF 的写路由（register/login/refresh/logout 及后续所有写通道）SHALL 要求请求头 `x-bff-client: 1`，缺失时 SHALL 直接返回 403 `BFF_CLIENT_REQUIRED` 且不打后端。浏览器侧唯一 fetch 封装（`frontend/src/lib/api.ts`）SHALL 对一切非安全方法（POST/PUT/PATCH/DELETE）恒带该头——**判定按方法，不按 body 是否存在**；写请求失败 SHALL NOT 被调用方当作成功。
 
 #### Scenario: 跨站表单伪造写请求
 - **WHEN** POST /api/bff/auth/login 未携带 x-bff-client 头
 - **THEN** 403 BFF_CLIENT_REQUIRED，上游零调用
+
+#### Scenario: 无 body 的写请求同样要过门（客户端侧）
+- **WHEN** 前端发起无 body 的 POST（`logout` 正是这个形状）
+- **THEN** `apiFetch` 仍带 `x-bff-client: 1`，请求过写门并落到真正清双 Cookie 的分支；登出失败时挂件 SHALL 回读会话而不是把界面切成未登录
+- **AND** 实测反例（add-auth-pages WT-AUTH-08 抓到）：头按 body 挂载时该请求得 403、Cookie 未清，`/api/bff/auth/me` 仍返回 200，而挂件已显示"未登录"——假登出
 
 ### Requirement: 错误语义透传
 BFF SHALL 原样透传上游状态码、错误封套与 `content-type`/`x-trace-id`/`retry-after` 头；上游网络不可达时 SHALL 返回 502 `UPSTREAM_UNREACHABLE`。
