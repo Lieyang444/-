@@ -228,7 +228,8 @@
 
 #### Scenario: S10.1 匿名可深链且首屏有表单
 - **WHEN** 匿名浏览器 `GET /login?next=/profile`
-- **THEN** 返回 200，且未执行任何 JS 前的 HTML 源码中即可找到邮箱输入框与密码输入框（服务端渲染，非客户端挂载产物）；页面文案取 A1 字典（服务端主语言 en，zh 客户端水合）
+- **THEN** 返回 200，且未执行任何 JS 前的 HTML 源码中即可找到邮箱输入框与密码输入框（服务端渲染，非客户端挂载产物）；页面文案取 A1 字典，且**首帧语言 SHALL 恒取默认 `en`**，挂载后才按 `navigator.language` 升级为 zh
+- **AND** 首帧不得直接采用浏览器语言：服务端出的是 en，首帧若出 zh 则 SSR 文本与水合文本失配，React 会重建整棵子树并连带丢掉表单的 `onSubmit`（zh 浏览器下点"登录"毫无反应、POST 从不发出，add-auth-pages 实测）
 
 #### Scenario: S10.2 已登录访问认证页被跳回
 - **WHEN** 持有效会话（`at`，或 `at` 已死但 `rt` 可刷新）的浏览器打开 `/login?next=/ask` 或 `/register`

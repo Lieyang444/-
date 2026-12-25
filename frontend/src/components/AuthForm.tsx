@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "../lib/api";
-import { detectLocale, t } from "../lib/copy";
+import { detectLocale, FALLBACK, t, type Locale } from "../lib/copy";
 import type { CopyKey } from "../lib/copy/en";
 import { errCopyKey, fetchMe } from "../lib/session";
 import { track } from "../lib/track";
@@ -40,7 +40,11 @@ export function AuthForm({
   nextForSwitch = null,
 }: Props) {
   const router = useRouter();
-  const [locale] = useState(detectLocale);
+  // 首帧恒取 FALLBACK（与 SSR 出的文本一致），挂载后才升级为浏览器语言。
+  // 若在首帧就用 detectLocale()：zh 浏览器上服务端出的是 en、首帧要出 zh → hydration 失配，
+  // React 整棵重建子树，表单 onSubmit 一起丢掉（zh 用户点登录没反应）——add-auth-pages 实测。
+  const [locale, setLocale] = useState<Locale>(FALLBACK);
+  useEffect(() => setLocale(detectLocale()), []);
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
