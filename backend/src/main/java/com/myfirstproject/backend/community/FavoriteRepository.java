@@ -1,6 +1,9 @@
 package com.myfirstproject.backend.community;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -38,4 +41,18 @@ public interface FavoriteRepository extends JpaRepository<PostFavoriteEntity, Us
 
     /** engagement 端点的 favorited 判据（单点主键查，不拉列表）。 */
     boolean existsByUserIdAndPostId(String userId, String postId);
+
+    /**
+     * 按帖批量聚合收藏数（列表 R12 / S12.9）：数的是<b>这个帖被多少人收藏</b>，与
+     * {@link #existsByUserIdAndPostId} 的"我收没收藏"是两个问题，别复用。
+     * 无收藏的 postId 不出行（{@link PostCount#orZero} 补 0）。走 fk_fav_post 自建索引。
+     */
+    @Query(value = "SELECT postId AS postId, COUNT(*) AS cnt FROM post_favorites"
+            + " WHERE postId IN (:postIds) GROUP BY postId", nativeQuery = true)
+    List<PostCount> selectCounts(@Param("postIds") Collection<String> postIds);
+
+    /** 空集合直接给空 map：{@code IN ()} 是 MySQL 语法错误，而"本页没有帖"是合法状态。 */
+    default Map<String, Long> countByPostIds(Collection<String> postIds) {
+        return postIds.isEmpty() ? Map.of() : PostCount.asMap(selectCounts(postIds));
+    }
 }

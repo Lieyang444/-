@@ -32,13 +32,21 @@ final class Paging {
     }
 
     static Window of(String pageRaw, String sizeRaw) {
+        return of(pageRaw, sizeRaw, MAX_PAGE_SIZE);
+    }
+
+    /**
+     * 上限由<b>调用方</b>传入：帖子列表读面（community R12）要 100，评论/回复/我的收藏仍是 50。
+     * 放宽哪一面是一条契约决定，不该由共用常量替三个已归档契约做，所以 100 只有 R12 在传。
+     */
+    static Window of(String pageRaw, String sizeRaw, int maxSize) {
         List<FieldError> errors = new ArrayList<>();
         int page = intParam(pageRaw, DEFAULT_PAGE, "page", errors);
         int size = intParam(sizeRaw, DEFAULT_PAGE_SIZE, "size", errors);
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.", errors);
         }
-        return new Window(page, Math.min(size, MAX_PAGE_SIZE));
+        return new Window(page, Math.min(size, maxSize));
     }
 
     private static int intParam(String raw, int defaultValue, String field, List<FieldError> errors) {

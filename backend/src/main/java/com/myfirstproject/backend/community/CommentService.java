@@ -98,10 +98,14 @@ public class CommentService {
         entity.setDeletedAt(Instant.now());
     }
 
-    /** 详情聚合的 commentCount（home R5）：与 R7 顶层列表逐条件同口径，两个数才可对照。 */
+    /**
+     * 详情聚合的 commentCount（home R5）：与 R7 顶层列表逐条件同口径，两个数才可对照。
+     * 走批量聚合的 {@code IN (一个 id)} 而不是另写一条 COUNT——多一次集合包装，少一份 WHERE，
+     * 而"列表与详情的评论数不一致"这类 bug 恰恰只能由两份定义的存在而诞生。
+     */
     @Transactional(readOnly = true)
     public long countTopLevel(String postId) {
-        return comments.countByPostIdAndParentCommentIdIsNullAndDeletedAtIsNull(postId);
+        return PostCount.orZero(comments.countTopLevelByPostIds(List.of(postId)), postId);
     }
 
     private static CommentResponse.Data toData(CommentEntity entity) {

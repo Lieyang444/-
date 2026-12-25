@@ -55,7 +55,7 @@ public class VoteService {
         long up = 0;
         long down = 0;
         for (VoteRepository.VoteTally row : votes.tally(postId)) {
-            if ("up".equals(row.getValue())) {
+            if (VoteRepository.VALUE_UP.equals(row.getValue())) {
                 up = row.getCnt();
             } else if ("down".equals(row.getValue())) {
                 down = row.getCnt();
