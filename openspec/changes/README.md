@@ -7,6 +7,13 @@
 ## 进行中
 
 - `add-todo-list/` — Todo 单用户私有待办清单（spec v2 已并入评审修订，待批准；与 MVP 的关系待用户裁决）
+- `add-post-list-sorting/` — 帖子列表可选排序（需求清单第 3 条的落地：`GET /api/v1/posts` 加
+  `sort=publishedAt(缺省)|upCount|commentCount`，方向恒 DESC、破平位恒 `publishedAt DESC, id DESC`；
+  排序基数=展示值=详情计数同一谓词常量单源，聚合走派生表 **零迁移零物化列**；**游标限默认排序**，
+  聚合排序 × 游标 → 400 `INVALID_CURSOR` 不降级、聚合排序只 offset 且 `nextCursor` 恒 `null`；
+  非法 sort 走 `VALIDATION_FAILED field=sort`；缺省路径 SQL 与游标绑定槽一字不改、在途游标不作废；
+  **零迁移、零新错误码、零新配置、零新依赖，响应形状零漂移**——契约门只应多看见 `sort` 一个参数）
+  **提案态待批准**
 
 > 后续项（`add-post-list-stats-pagination` 取证登记，未成文为 change）：**articles 的参与面**。
 > 需求原文把三个计数挂在 `PostListResponse`（即 `/api/v1/articles` 列表）上，但
@@ -20,7 +27,7 @@
 > 已随其 change 归档落地，不与其他 change 撞号；`community` 同为**新能力**、自带 R1–R5，
 > 已随 `add-community-placeholder` 归档落地，R6–R10 已随 `add-community-engagement` 归档占用、
 > **R11** 已随 `add-post-engagement-ui` 归档占用、**R12** 已随 `add-post-list-stats-pagination`
-> 归档占用
+> 归档占用、**R13** 由进行中的 `add-post-list-sorting` 拟占用（批准后生效）
 > （号位与该能力内已有条款无关，跨能力不撞号）。
 
 > 后续项（本会话取证登记，未成文为 change）：`at`/`rt` 的 Cookie `Path` 是否放宽到 `/`。
