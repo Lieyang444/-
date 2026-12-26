@@ -1,0 +1,12 @@
+perf user: 01a2b0fd-f3bb-7a9f-8216-7acfac9588f1
+seed: 10000 rows in 0.3s
+[all] n=1000 warmup=100 p50=40.5ms p95=51.4ms p99=56.0ms max=57.7ms mean=41.8ms -> P95 PASS (<200ms)
+[active] n=1000 warmup=100 p50=4.4ms p95=6.1ms p99=7.4ms max=9.8ms mean=4.6ms -> P95 PASS (<200ms)
+
+EXPLAIN active (期望 key=idx_user_done_created):
+1	SIMPLE	todo	NULL	ref	idx_user_done_created	idx_user_done_created	145	const,const	5021	100.00	Using where; Backward index scan
+
+EXPLAIN all (期望走 idx_user_done_created 的 (userId,…) 前缀):
+1	SIMPLE	todo	NULL	ref	idx_user_done_created	idx_user_done_created	144	const	5021	100.00	Using index condition; Using filesort
+
+cleanup: residue=0

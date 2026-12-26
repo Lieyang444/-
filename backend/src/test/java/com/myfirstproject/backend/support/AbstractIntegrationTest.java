@@ -92,6 +92,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM post_favorites");
         jdbc.update("DELETE FROM comments");       // V14 自引用 FK 后须整体删（父行仍被子行引用）
         jdbc.update("DELETE FROM community_waitlist");
+        jdbc.update("DELETE FROM todo");   // add-todo-list V15：私有待办不跨用例残留（配额 5000 与 keyset 翻页都数行）
         jdbc.update("DELETE FROM chat_messages");
         jdbc.update("DELETE FROM chat_images");
         jdbc.update("DELETE FROM chat_sessions");

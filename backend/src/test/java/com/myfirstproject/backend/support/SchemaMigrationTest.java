@@ -21,9 +21,9 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -447,5 +447,38 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt) VALUES (?, ?, ?)", userId, postId, now);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO post_favorites (userId, postId, createdAt) VALUES (?, ?, ?)",
                 userId, postId, now)).isInstanceOf(DuplicateKeyException.class); // 重复收藏撞 PK → 应用层映射 200
+    }
+
+    /**
+     * add-todo-list tasks 1.1：V15 的 todo 表——spec §3.2 列型逐格钉（含 INT UNSIGNED 的
+     * version 与 DATETIME(3) 毫秒），idx_user_done_created 覆盖三过滤+排序+破平，FK→users。
+     */
+    @Test
+    void todoTableSchemaInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todo' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "userId:char(36):NO", "title:varchar(200):NO",
+                        "notes:varchar(2000):YES", "done:tinyint(1):NO", "version:int unsigned:NO",
+                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM todo WHERE Key_name = 'idx_user_done_created'"))
+                .as("过滤+排序+破平四段键 (userId, done, createdAt, id)")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "done", "createdAt", "id");
+
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "todo-schema@x.com");
+        LocalDateTime now = LocalDateTime.now();
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO todo (id, userId, title, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-user', 't', ?, ?)", UUID.randomUUID().toString(), now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_todo_user
+        String id = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO todo (id, userId, title, createdAt, updatedAt) VALUES (?, ?, 't', ?, ?)",
+                id, userId, now, now);
+        assertThat(jdbc.queryForMap("SELECT done, version FROM todo WHERE id = ?", id))
+                .as("done 默认 0、version 默认 0（spec §3.2 DEFAULT；tinyint(1)→Boolean、INT UNSIGNED→Long）")
+                .containsEntry("done", false).containsEntry("version", 0L);
+        assertThat(jdbc.queryForObject("SELECT notes FROM todo WHERE id = ?", String.class, id))
+                .as("notes 缺省即 NULL（\"无备注\"与\"空备注\"的区分位）").isNull();
     }
 }

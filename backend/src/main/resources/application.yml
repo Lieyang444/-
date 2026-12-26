@@ -73,6 +73,8 @@ app:
     waitlist-per-min: 10             # community R2 waitlist/IP/分（本期唯一匿名写面，键=IP）
     comment-per-min: 10              # community R6 评论/用户/分（评论是唯一能灌内容的面，键=userId）
     engagement-per-min: 60           # community R9/R10 投票+收藏共用/用户/分（两个轻量 upsert，防脚本刷）
+    todo-write-per-min: 30           # todo B8 写/用户/分（todo 专属桶，与 auth 面预算隔离，design D6）
+    todo-read-per-min: 120           # todo B2 读/用户/分
   # 邮箱验证（R12）。required=true：注册返回 201 但不签 token、状态 email_unverified 并自动发一次链接；
   # 默认 false = 注册即 active（S12.6，不回退已生效的 S1.1）。开关在构造期注入，改它要重启（启动期语义）。
   # link-base 只进发信通道（默认=日志），验证链接永不出现在响应体里。

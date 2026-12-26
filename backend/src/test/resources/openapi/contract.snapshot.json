@@ -379,6 +379,75 @@
         },
         "type" : "object"
       },
+      "TodoListEnvelope" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TodoListPage"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TodoListPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TodoView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TodoSingleResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TodoView"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TodoView" : {
+        "properties" : {
+          "createdAt" : {
+            "type" : "string"
+          },
+          "done" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "Vote" : {
         "properties" : {
           "code" : {
@@ -1200,7 +1269,7 @@
     },
     "/api/v1/admin/recommend-slots" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -1859,7 +1928,7 @@
     },
     "/api/v1/articles" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -1900,7 +1969,7 @@
         "tags" : [ "post-controller" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "parameters" : [ {
           "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
           "in" : "header",
@@ -2230,7 +2299,7 @@
     },
     "/api/v1/attractions" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "city",
@@ -3174,7 +3243,7 @@
     },
     "/api/v1/comments/{id}" : {
       "delete" : {
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3407,7 +3476,7 @@
     },
     "/api/v1/posts" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -3502,7 +3571,7 @@
     },
     "/api/v1/posts/{id}/comments" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3550,7 +3619,7 @@
         "tags" : [ "comment-controller" ]
       },
       "post" : {
-        "operationId" : "create",
+        "operationId" : "create_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4029,6 +4098,346 @@
           }
         },
         "tags" : [ "guides-controller" ]
+      }
+    },
+    "/api/v1/todos" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoListEnvelope"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "todo-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "parameters" : [ {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : true,
+                "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSingleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "请求体不可用：MALFORMED_JSON / UNKNOWN_FIELD / 字段校验失败（fieldErrors 给字段级原因）。"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "todo-controller" ]
+      }
+    },
+    "/api/v1/todos/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "todo-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSingleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "todo-controller" ]
+      },
+      "patch" : {
+        "operationId" : "patch_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
+          "in" : "header",
+          "name" : "x-bff-client",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "1" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : true,
+                "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSingleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "请求体不可用：MALFORMED_JSON / UNKNOWN_FIELD / 字段校验失败（fieldErrors 给字段级原因）。"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "未认证或凭据无效：AUTH_REQUIRED；凭据端点以 INVALID_CREDENTIALS / TOKEN_INVALID 出现。"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "security" : [ {
+          "bearerAccessJwt" : [ ]
+        } ],
+        "tags" : [ "todo-controller" ]
       }
     },
     "/api/v1/users/me/favorites" : {

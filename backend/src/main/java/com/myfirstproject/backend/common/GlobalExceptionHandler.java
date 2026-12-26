@@ -45,6 +45,9 @@ public class GlobalExceptionHandler {
             }
             body.put("fieldErrors", fields);
         }
+        if (ex.data() != null) {
+            body.put("data", ex.data());   // 附加数据槽（todo 409 的 current 快照；其余错误恒 null 不出键）
+        }
         return ResponseEntity.status(ex.status()).body(body);
     }
 

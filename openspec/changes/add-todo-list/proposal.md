@@ -30,4 +30,8 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+      ——2026-12-26 用户指令"提交并实现"：批准实现，且与 MVP 关系的裁决 = 照做。
+      批准期重写 tasks.md（v1 地基四项复用先行 change 已落成）并新增 design.md，
+      对 spec v2 的三处落点偏离（`/api/v1` 前缀、游标复用 CursorService、UUIDv7）
+      与其余裁决见 `design.md` D1–D16。

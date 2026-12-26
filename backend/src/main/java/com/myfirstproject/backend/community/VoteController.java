@@ -5,6 +5,7 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import com.myfirstproject.backend.common.BodyFields;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;

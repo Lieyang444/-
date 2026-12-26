@@ -108,4 +108,18 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.engagement-per-min:60}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== todo spec B8：两把 todo 专属桶，键 u:userId（design D6）=====
+    // 不借 R7 的 authWrite/read 全局桶——todo 的预算与 auth 面隔离，互相挤占是误伤源。
+    @Bean
+    SlidingWindowRateLimiter todoWriteLimiter(
+            @Value("${app.rate-limit.todo-write-per-min:30}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter todoReadLimiter(
+            @Value("${app.rate-limit.todo-read-per-min:120}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

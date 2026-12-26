@@ -31,6 +31,9 @@
 | `comment_post` | 顶层评论创建成功（用后端回的 `id`） | `postId`、`commentId` | add-post-engagement-ui |
 | `comment_reply` | 回复创建成功 | `postId`、`commentId`、`parentCommentId` | add-post-engagement-ui |
 | `comment_delete` | 删除自己评论成功（204 之后） | `postId`、`commentId` | add-post-engagement-ui |
+| `todo_create` | 待办创建成功（201 之后，用后端回的对象上行） | — | add-todo-list |
+| `todo_toggle` | 完成态翻转被后端确认（200 之后；幂等无操作与 409 不计数） | `done`（`true`=已完成，一事件两态） | add-todo-list |
+| `todo_delete` | 删除成功（204 之后；并发撞 404「已被删」视同达成但不计数） | — | add-todo-list |
 
 > 口径：埋点只在**服务端确认成功后**触发，失败态不计（`auth_login_fail` 是唯一例外，用于观测登录失败码分布）。
 > `community_waitlist_join` 用 `already_on_list` 区分「新入表」与「重复提交」，因此本事件只统计意图、不统计行数增量。

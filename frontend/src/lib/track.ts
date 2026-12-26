@@ -30,6 +30,10 @@ export const TRACK_EVENTS = [
   "comment_post",
   "comment_reply",
   "comment_delete",
+  // add-todo-list 4.3（proposal 登记名逐字，与参与面同律：只在服务端确认后触发）：
+  "todo_create",
+  "todo_toggle",
+  "todo_delete",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 

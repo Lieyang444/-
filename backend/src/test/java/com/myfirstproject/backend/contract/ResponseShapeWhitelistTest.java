@@ -260,4 +260,37 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(data.path("nextCursor").isNull()).as(r.body()).isTrue();
         assertThat(keys(data.path("list").get(0))).containsExactly(POST_FEED_ITEM_KEYS);
     }
+
+    /**
+     * add-todo-list tasks 3.2：Todo 三面投影的精确键集。userId 是"表里有、契约永无"的字段——
+     * 它只从 JWT 来（spec §1），任何"调试时顺手带回 userId"都会在这里变红；409 的
+     * {@code data.current} 必须是<b>同一个七键形状</b>（D9），不能漂出第二种 Todo 形状。
+     */
+    @Test
+    @DisplayName("todo：TodoView 恰七键 / 列表容器恰两键 / 409 的 data.current 同七键")
+    void todoResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-todo@x.com");
+        String bearer = "Bearer " + s.accessToken();
+        String[] todoKeys = {"id", "title", "notes", "done", "version", "createdAt", "updatedAt"};
+
+        Resp created = sendBody("POST", "/api/v1/todos", "{\"title\":\"Shape\"}", AUTHORIZATION, bearer);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        assertThat(keys(json(created.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(created.body()).path("data"))).containsExactly(todoKeys);
+        String id = json(created.body()).path("data").path("id").asString();
+
+        Resp page = send("GET", "/api/v1/todos", AUTHORIZATION, bearer);
+        assertThat(page.status()).as(page.body()).isEqualTo(200);
+        assertThat(keys(json(page.body()).path("data"))).containsExactly("items", "nextCursor");
+        assertThat(keys(json(page.body()).path("data").path("items").get(0))).containsExactly(todoKeys);
+
+        Resp conflict = sendBody("PATCH", "/api/v1/todos/" + id, "{\"done\":true,\"version\":999}",
+                AUTHORIZATION, bearer);
+        assertThat(conflict.status()).as(conflict.body()).isEqualTo(409);
+        JsonNode body = json(conflict.body());
+        assertThat(keys(body)).containsExactly("code", "message", "data");
+        assertThat(keys(body.path("data"))).containsExactly("current");
+        assertThat(keys(body.path("data").path("current"))).containsExactly(todoKeys);
+        assertThat(body.path("data").path("current").path("userId").isMissingNode()).as(conflict.body()).isTrue();
+    }
 }
