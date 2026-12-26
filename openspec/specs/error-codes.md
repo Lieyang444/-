@@ -40,8 +40,8 @@
 | `ASK_QUOTA_EXCEEDED` | 429 | 后端日配额（100/day，UTC 日切） | 超限附 `Retry-After`=距日切秒数（R8.2；判于分钟限流之后） | add-ai-assistant |
 | `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注） | add-ai-assistant |
 | `VERIFICATION_INVALID` | 400 | 后端 email-verification/verify；BFF 透传 | 过期/已消费/不存在（含形态不合法）三类同形，不透露属于哪一类（R12 S12.4）；前端文案键 `auth.err.VERIFICATION_INVALID` | add-account-security |
-| `ARTICLE_NOT_FOUND` | 404 | 后端 articles 公开读 / 更新 / 删除 | 公开读时 draft 与不存在字节同形（防探测，同 home S5.2 机理）；写侧仅"资源不存在"取此码，非作者取 403 `FORBIDDEN` | spec-backend-crud |
-| `COMMENT_NOT_FOUND` | 404 | 后端 DELETE `/api/v1/comments/{id}` | 不存在、非法 id 形状、已软删三态同形（R8；软删只打 `deletedAt`，不物理删行） | add-community-engagement |
+| `ARTICLE_NOT_FOUND` | 404 | 后端 articles 公开读 / 更新 / 删除；参与面七端点（GET+POST `/articles/{id}/comments`、PUT+DELETE `/articles/{id}/vote`、POST+DELETE `/articles/{id}/favorite`、GET `/articles/{id}/engagement`） | 公开读时 draft 与不存在字节同形（防探测，同 home S5.2 机理）；写侧仅"资源不存在"取此码，非作者取 403 `FORBIDDEN`；参与面判定序为限流→体解析→门（与 posts 实序同形，门先于字段校验），三态字节同形（add-article-engagement R1）。`GET /article-comments/{id}/replies` 与 `DELETE /article-comments/{id}` 刻意不过文章门（回复轨独立可读、软删按评论自身裁决），故不产此码 | spec-backend-crud |
+| `COMMENT_NOT_FOUND` | 404 | 后端 DELETE `/api/v1/comments/{id}`；DELETE `/api/v1/article-comments/{id}` | 不存在、非法 id 形状、已软删三态同形（R8；软删只打 `deletedAt`，不物理删行）；articles 侧同判词同状态码，码本身不新增（add-article-engagement R4） | add-community-engagement |
 | `INVALID_TODO_ID` | 400 | 后端 todo 三面（单查/PATCH/DELETE 的 id 形状闸） | id 非小写十六进制 UUID 形态即拒（大写/重排/补长一律拒，D3 口径），先于归属判定、三面同一判词；形态错是客户端错误，不复用 404 防探测面 | add-todo-list |
 | `TODO_NOT_FOUND` | 404 | 后端 todo 单查/PATCH/DELETE | 不存在与他人资源字节一致（防探测），固定判词不回显 id（D9）；DELETE 幂等面同此码 | add-todo-list |
 | `VERSION_CONFLICT` | 409 | 后端 todo PATCH 乐观锁 | 提交 version ≠ 当前值，响应附 `data.current` 服务端快照（恰 7 键，无 userId）供核对重试；白名单字段全等当前值的幂等更新不触发本码、不涨 version（D12） | add-todo-list |
