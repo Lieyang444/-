@@ -90,30 +90,40 @@ export interface PostFeedPage {
 
 export const POSTS_FEED_PATH = "/posts";
 
+/** R13 排序取值 = 后端响应字段名 = 后端 S13.7 白名单同一词表（design D1），不另起第三套名。 */
+export type PostFeedSort = "publishedAt" | "upCount" | "commentCount";
+
 /**
  * 分页查询串（纯函数，页面与测试共用一份拼串）。
  * cursor 存在就不再发 page —— 后端 S12.7 以 cursor 为准，多发一个 page 只是让人误以为它生效。
  * 游标逐字符原样进查询串：URLSearchParams 对 base64url 的 `-` `_` 与分隔符 `.` 都不做编码，
  * 而 base64url 里永远不会出现会被当成空格的 `+`，所以这里不存在"二次编码毁游标"的口子。
+ * sort 缺省即不发（缺省裁决权在后端）；聚合排序 × 游标是后端的 400 组合（S13.5），
+ * 这里不预判也不改写——拼串器一旦开始"体贴"地删参数，前后端就各有一套组合语义了。
  */
-export function postsFeedQuery(q: { page?: number | null; size?: number; cursor?: string | null } = {}): string {
+export function postsFeedQuery(
+  q: { page?: number | null; size?: number; cursor?: string | null; sort?: PostFeedSort | null } = {},
+): string {
   const params = new URLSearchParams();
   if (!q.cursor && q.page != null) params.set("page", String(q.page));
   if (q.size != null) params.set("size", String(q.size));
   if (q.cursor) params.set("cursor", q.cursor);
+  if (q.sort) params.set("sort", q.sort);
   const search = params.toString();
   return search ? `?${search}` : "";
 }
 
 /**
- * 列表读面唯一出口：offset 模式 `fetchPostsFeed(2, 20)`，续页 `fetchPostsFeed(null, 20, nextCursor)`。
+ * 列表读面唯一出口：offset 模式 `fetchPostsFeed(2, 20)`，续页 `fetchPostsFeed(null, 20, nextCursor)`，
+ * 排序 `fetchPostsFeed(1, 20, null, "upCount")`（聚合排序续页的工具是 page，不是游标，S13.6）。
  * 坏游标/超限非法值都以 ApiError 原样上抛——"过期即回第一页重取"是消费方的处置，这里不代它决定。
  */
 export async function fetchPostsFeed(
   page?: number | null,
   size?: number,
   cursor?: string | null,
+  sort?: PostFeedSort | null,
 ): Promise<PostFeedPage> {
-  const json = await apiFetch<unknown>(POSTS_FEED_PATH + postsFeedQuery({ page, size, cursor }));
+  const json = await apiFetch<unknown>(POSTS_FEED_PATH + postsFeedQuery({ page, size, cursor, sort }));
   return parseResponse<PostFeedPage>(json);
 }

@@ -34,18 +34,22 @@ public class PostsFeedController {
         this.readLimiter = readLimiter;
     }
 
-    /** 参数一律收原始串：钳制与 fieldErrors 的裁决全在 {@link Paging}，这里不重复一套。 */
+    /**
+     * 参数一律收原始串：page/size 的钳制与 fieldErrors 裁决全在 {@link Paging}，
+     * sort 的白名单裁决在 {@link PostsFeedService}（design D1：校验与取数同一处），这里不重复一套。
+     */
     @GetMapping("/api/v1/posts")
     public PostsFeedResponse.Page list(@RequestParam(name = "page", required = false) String page,
                                        @RequestParam(name = "size", required = false) String size,
                                        @RequestParam(name = "cursor", required = false) String cursor,
+                                       @RequestParam(name = "sort", required = false) String sort,
                                        HttpServletRequest req, HttpServletResponse res) {
         Optional<String> sub = AuthContext.optional().map(c -> c.sub());
         OptionalLong retry = readLimiter.tryAcquire(sub.isPresent() ? "u:" + sub.get() : "ip:" + clientIp(req));
         if (retry.isPresent()) {
             throw new RateLimitedException(retry.getAsLong());
         }
-        PostsFeedResponse.Data data = feed.load(page, size, cursor);
+        PostsFeedResponse.Data data = feed.load(page, size, cursor, sort);
         res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
         return new PostsFeedResponse.Page(data);
     }

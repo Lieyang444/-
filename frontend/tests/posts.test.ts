@@ -165,6 +165,15 @@ describe("postsFeedQuery（分页查询串纯函数）", () => {
     expect(postsFeedQuery({ cursor: FEED_CURSOR, size: 5 })).toBe(`?size=5&cursor=${FEED_CURSOR}`);
     expect(postsFeedQuery({ page: 3, cursor: FEED_CURSOR, size: 5 })).toBe(`?size=5&cursor=${FEED_CURSOR}`);
   });
+
+  it("sort（R13）：缺省不发 sort= 空参数；显式必发；拼位确定 page→size→cursor→sort", () => {
+    expect(postsFeedQuery({ page: 2, size: 20 })).toBe("?page=2&size=20");
+    expect(postsFeedQuery({ sort: "upCount" })).toBe("?sort=upCount");
+    expect(postsFeedQuery({ page: 1, size: 5, sort: "commentCount" })).toBe("?page=1&size=5&sort=commentCount");
+    expect(postsFeedQuery({ cursor: FEED_CURSOR, size: 5, sort: "publishedAt" })).toBe(
+      `?size=5&cursor=${FEED_CURSOR}&sort=publishedAt`,
+    );
+  });
 });
 
 describe("fetchPostsFeed（列表读面唯一出口：GET /api/bff/posts + 封套拆解）", () => {
@@ -202,6 +211,12 @@ describe("fetchPostsFeed（列表读面唯一出口：GET /api/bff/posts + 封�
     const out = await fetchPostsFeed(null, 5, FEED_CURSOR);
     expect(feedCalls).toEqual([`/api/bff/posts?size=5&cursor=${FEED_CURSOR}`]);
     expect(out.page).toBeNull(); // 响应自己声明"本次不是 offset 模式"
+  });
+
+  it("sort 透传：fetchPostsFeed(1, 5, null, \"upCount\") 的查询串带上 sort=upCount（R13）", async () => {
+    stubFeed({ code: "OK", message: "success", data: FEED_PAGE });
+    await fetchPostsFeed(1, 5, null, "upCount");
+    expect(feedCalls).toEqual(["/api/bff/posts?page=1&size=5&sort=upCount"]);
   });
 
   it("坏游标：400 INVALID_CURSOR 以 ApiError 上抛，不静默回第一页", async () => {

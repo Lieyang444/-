@@ -122,6 +122,16 @@ describe("分页查询串逐字符透传（BFF 不解释分页）", () => {
     expect(((await res.json()) as { data: { page: number | null } }).data.page).toBeNull();
   });
 
+  it("sort 透传：?sort=upCount&size=5 原样打到上游（R13 design D6：给「零改动」发一张可回看的门票）", async () => {
+    const spy = stubFetch(async (url) => {
+      expect(url).toBe(`${BASE}/api/v1/posts?sort=upCount&size=5`);
+      return jsonRes({ code: "OK", message: "success", data: { ...PAGE, size: 5, nextCursor: null } });
+    });
+    const res = await GET(makeReq("/posts?sort=upCount&size=5"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(200);
+  });
+
   it("cursor 与 page 同时给：BFF 不裁决谁优先（裁决权在后端 S12.7），两个参数都原样递上去", async () => {
     const spy = stubFetch(async (url) => {
       expect(url).toBe(`${BASE}/api/v1/posts?cursor=${CURSOR}&page=3&size=5`);

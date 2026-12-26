@@ -112,6 +112,14 @@ public class CursorService {
         return v == null ? "" : v;
     }
 
+    /**
+     * INVALID_CURSOR 的统一构造口（R13）：模块外也要拒游标时走这里——判词文案单源，
+     * 如帖子列表"聚合排序 × 游标"组合拒绝（community R13 S13.5）与四成因同一判词的前提不破。
+     */
+    public static ApiException invalidCursor() {
+        return invalid();
+    }
+
     private static ApiException invalid() {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", INVALID_MESSAGE);
     }

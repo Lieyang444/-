@@ -321,6 +321,124 @@ class PostsFeedTest extends AbstractIntegrationTest {
         }
     }
 
+    // ===== R13 add-post-list-sorting：sort 三取值 =====
+
+    @Test
+    @DisplayName("S13.2 sort=upCount：票数降序、无票沉底、破平确定，且展示值即排序基数")
+    void upCountSortOrdersByVotesWithDeterministicTieBreak() throws Exception {
+        String a = post("a", T0.plusHours(1));   // 2 票 → 首位
+        String b = post("b", T0.plusHours(3));   // 1 票，publishedAt 较新 → D 前
+        String c = post("c", T0.plusHours(9));   // 无票但最新发布 → 按 0 沉底，不插队
+        String d = post("d", T0.plusHours(2));   // 1 票，与 B 同票破平
+        List<String> users = List.of(user(), user(), user());
+        vote(a, users.get(0), "up");
+        vote(a, users.get(1), "up");
+        vote(b, users.get(0), "up");
+        vote(d, users.get(2), "up");
+
+        JsonNode data = page("sort=upCount&size=20").path("data");
+        assertThat(ids(data)).containsExactly(a, b, d, c);
+        // "按 2 排却显示 1" 是聚合序最丢人的错：序与展示必须出自同一份谓词
+        List<Integer> shown = new ArrayList<>();
+        data.path("list").forEach(item -> shown.add(item.path("upCount").asInt()));
+        assertThat(shown).containsExactly(2, 1, 1, 0);
+        assertThat(data.path("total").asLong()).isEqualTo(4);
+        assertThat(data.path("nextCursor").isNull()).as("聚合排序不发游标").isTrue();
+    }
+
+    @Test
+    @DisplayName("S13.3 sort=commentCount：顶层未删才计、回复不计——与 S12.2 同口径")
+    void commentCountSortUsesTopLevelUndeletedPredicate() throws Exception {
+        String busy = post("busy", T0.plusHours(1));
+        String quiet = post("quiet", T0.plusHours(9));   // 最新发布但仅 1 评论 → 沉底
+        List<String> users = List.of(user(), user(), user(), user(), user());
+        String kept = comment(busy, users.get(0));
+        comment(busy, users.get(1));                     // 第二条顶层，保留
+        comment(busy, users.get(2), null, true);         // 第三条顶层，软删 → 排序也不该数它
+        comment(busy, users.get(3), kept, false);        // 挂在保留评论下的两条回复
+        comment(busy, users.get(4), kept, false);        // → 都不进排序基数
+        comment(quiet, users.get(0));
+
+        JsonNode data = page("sort=commentCount").path("data");
+        assertThat(ids(data)).containsExactly(busy, quiet);
+        assertThat(data.path("list").get(0).path("commentCount").asInt()).isEqualTo(2);
+        assertThat(data.path("list").get(1).path("commentCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("S13.4 offline 剔除与 total 三排序同形（排序参数不是权限开关）")
+    void offlineExclusionAndTotalAreIdenticalAcrossSorts() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            post("s" + i, T0.plusHours(i));
+        }
+        String offline = post("gone", "offline", T0.plusHours(9), "body");
+
+        for (String query : List.of("", "sort=publishedAt", "sort=upCount", "sort=commentCount")) {
+            JsonNode data = page(query).path("data");
+            assertThat(data.path("total").asLong()).as(query).isEqualTo(4);
+            assertThat(ids(data)).as(query).doesNotContain(offline);
+        }
+    }
+
+    @Test
+    @DisplayName("S13.5 聚合排序 × 合法游标 → INVALID_CURSOR 同一文案；缺省序下同游标仍可用")
+    void aggregateSortRejectsCursorWithoutDegradation() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            post("g" + i, T0.plusHours(i));
+        }
+        String cursor = page("size=2").path("data").path("nextCursor").asString();
+        assertThat(cursor).isNotBlank();
+
+        for (String sort : List.of("upCount", "commentCount")) {
+            Resp r = send("GET", FEED + "?sort=" + sort + "&cursor=" + cursor + "&size=2");
+            assertThat(r.status()).as(sort + " -> " + r.body()).isEqualTo(400);
+            JsonNode body = json(r.body());
+            // 与 S12.6 四成因同一判词：用法错误不伪装成数据结束，也不静默降级成第一页
+            assertThat(body.path("code").asString()).isEqualTo("INVALID_CURSOR");
+            assertThat(body.path("message").asString()).isEqualTo("Cursor is invalid or expired.");
+            assertThat(body.path("data").isMissingNode()).isTrue();
+        }
+        // 拒绝组合不许烧掉游标：缺省序下同一枚照样续页（部署不作废在途游标的另一半）
+        JsonNode viaCursor = page("cursor=" + cursor + "&size=2").path("data");
+        assertThat(ids(viaCursor)).hasSize(2);
+        // 显式 sort=publishedAt 就是默认排序：游标位同样有效
+        assertThat(ids(page("sort=publishedAt&cursor=" + cursor + "&size=2").path("data")))
+                .isEqualTo(ids(viaCursor));
+    }
+
+    @Test
+    @DisplayName("S13.6 聚合排序 offset 页：nextCursor 恒 null 而 total/page 是真值")
+    void aggregateSortNeverEmitsCursorEvenWithMorePages() throws Exception {
+        for (int i = 0; i < 7; i++) {
+            post("n" + i, T0.plusHours(i));
+        }
+        JsonNode data = page("sort=commentCount&page=1&size=5").path("data");
+        assertThat(data.path("list")).hasSize(5);
+        assertThat(data.path("total").asLong()).as("库内明显不止 5 条，total 不许缩水").isEqualTo(7);
+        assertThat(data.path("page").asInt()).isEqualTo(1);
+        // null 在此是"本排序无游标位"，不是"到底"——但键必须在，不许缺
+        assertThat(data.path("nextCursor").isNull()).isTrue();
+        assertThat(data.path("nextCursor").isMissingNode()).isFalse();
+    }
+
+    @Test
+    @DisplayName("S13.7 非法 sort 值 → VALIDATION_FAILED field=sort（不回落默认）；size 钳制三排序一致")
+    void invalidSortIsValidationFailureNotSilentDefault() throws Exception {
+        post("only", T0);
+
+        for (String sort : List.of("views", "", "upCount%20desc")) {
+            Resp r = send("GET", FEED + "?sort=" + sort);
+            assertThat(r.status()).as("sort=[" + sort + "] -> " + r.body()).isEqualTo(400);
+            JsonNode body = json(r.body());
+            assertThat(body.path("code").asString()).isEqualTo("VALIDATION_FAILED");
+            assertThat(body.path("fieldErrors").get(0).path("field").asString()).isEqualTo("sort");
+        }
+
+        // 缺省 20 / 钳 100 在聚合排序下同口径，不因新参数路径各钳一套
+        assertThat(page("sort=upCount&size=500").path("data").path("size").asInt()).isEqualTo(100);
+        assertThat(page("sort=commentCount").path("data").path("size").asInt()).isEqualTo(20);
+    }
+
     // ===== 明细种子（直插，三张表的口径由 FeedAggregateTest 另钉） =====
 
     private String comment(String postId, String userId) {
