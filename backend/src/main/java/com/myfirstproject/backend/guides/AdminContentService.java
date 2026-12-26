@@ -881,6 +881,93 @@ public class AdminContentService {
         return ids;
     }
 
+    // ===== R9 景点图集（add-attraction-images；整组替换，design D3：控制器分诊 → 存在性 → 条目校验） =====
+
+    /** GET 回显：含运营身份（id/sortOrder），公开面不回显这两键（design D4）。 */
+    public Map<String, Object> listImages(String attractionId) {
+        single("SELECT id FROM attractions WHERE id = ?", attractionId); // S9.3 存在性先行
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", jdbc.queryForList(
+                "SELECT id, url, alt, sortOrder FROM attraction_images WHERE attractionId = ? ORDER BY sortOrder",
+                attractionId));
+        return out;
+    }
+
+    /**
+     * PUT 整组替换（S9.2）：服务端按数组序重排 0..n-1、全删全插单事务——幂等是<b>集合收敛</b>，
+     * id 每次重生成（非复用位）。条内未知键随取随丢（openHours/transport 元素同cope：
+     * 只读声明的 url/alt 两键，多余键无落点即无泄面）。
+     */
+    @Transactional
+    public Map<String, Object> replaceImages(String attractionId, JsonNode body) {
+        single("SELECT id FROM attractions WHERE id = ?", attractionId); // 存在性先于条目校验（S9.3）
+        List<FieldError> errs = new ArrayList<>();
+        JsonNode items = body.get("items");
+        if (items == null || !items.isArray()) {
+            errs.add(new FieldError("items", "Must be an array of image objects."));
+            throw invalid(errs);
+        }
+        if (items.size() > 10) {
+            errs.add(new FieldError("items", "At most 10 images are accepted.", "TOO_MANY_IMAGES"));
+        }
+        List<Object[]> rows = new ArrayList<>(); // [url, alt|null]
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < items.size(); i++) {
+            JsonNode it = items.get(i);
+            if (!it.isObject()) {
+                errs.add(new FieldError("items", "Each image must be an object."));
+                continue;
+            }
+            String f = "items[" + i + "]";
+            for (String name : it.propertyNames()) {
+                if (!"url".equals(name) && !"alt".equals(name)) {
+                    errs.add(new FieldError(f, "Field '" + name + "' has no place in an image item."));
+                }
+            }
+            String url = null;
+            JsonNode urlN = it.get("url");
+            if (urlN == null || !urlN.isTextual()) {
+                errs.add(new FieldError(f + ".url", "This field is required and must be a string."));
+            } else {
+                url = urlN.asText();
+                if (!url.startsWith("https://")) { // sourceLinks 同判法：前缀大小写敏感
+                    errs.add(new FieldError(f + ".url", "Image url must start with https://.", "INVALID_IMAGE_URL"));
+                } else if (url.codePointCount(0, url.length()) > 500) {
+                    errs.add(new FieldError(f + ".url", "Length or format is out of bounds."));
+                } else if (!seen.add(url)) {
+                    errs.add(new FieldError(f + ".url", "The same url appears twice in one group.",
+                            "DUPLICATE_IMAGE_URL"));
+                }
+            }
+            String alt = null;
+            JsonNode altN = it.get("alt");
+            if (altN != null && !altN.isNull()) {
+                if (!altN.isTextual()) {
+                    errs.add(new FieldError(f + ".alt", "This field must be a string."));
+                } else {
+                    alt = altN.asText().replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", ""); // textOrErr 同 strip 口径
+                    if (alt.codePointCount(0, alt.length()) > 200) {
+                        errs.add(new FieldError(f + ".alt", "Length or format is out of bounds."));
+                    }
+                }
+            }
+            if (url != null) {
+                rows.add(new Object[]{url, alt}); // 任何 errs 都会先 throw——半写不可达（无 errs 才落库）
+            }
+        }
+        if (!errs.isEmpty()) {
+            throw invalid(errs); // 多违例一次报全（S9.4）
+        }
+        jdbc.update("DELETE FROM attraction_images WHERE attractionId = ?", attractionId);
+        LocalDateTime now = nowTs();
+        for (int i = 0; i < rows.size(); i++) {
+            jdbc.update("INSERT INTO attraction_images (id, attractionId, url, alt, sortOrder, createdAt)"
+                            + " VALUES (?, ?, ?, ?, ?, ?)",
+                    Uuid7.next(), attractionId, rows.get(i)[0], rows.get(i)[1], i, now);
+        }
+        return listImages(attractionId); // 回显与 GET 同一查询——字节同源
+    }
+
     // ===== 封套 / 形态助手 =====
 
     private Map<String, Object> single(String sql, Object... args) {

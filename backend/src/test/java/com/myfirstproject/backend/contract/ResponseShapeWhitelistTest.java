@@ -138,6 +138,34 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
                 .containsExactly("id", "slug", "nameEn", "cityCode", "status", "updatedAt");
     }
 
+    /** R9 图集 admin 面（add-attraction-images）：运营身份 id/sortOrder 只在这里出现，公开面裁剪归 S2.8 钉。 */
+    @Test
+    @DisplayName("R9 图集 admin 面键集恰好：{items} × {id,url,alt,sortOrder}")
+    void attractionImagesAdminExposesExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-images@x.com");
+        setAdminUserIds(s.userId());
+        Resp created = sendBody("POST", "/api/v1/admin/attractions",
+                "{\"slug\":\"shape-img-" + UUID.randomUUID().toString().substring(0, 8)
+                        + "\",\"nameEn\":\"Shape\",\"cityCode\":\"CN-SH\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String attrId = json(created.body()).path("id").asString();
+
+        Resp put = sendBody("PUT", "/api/v1/admin/attractions/" + attrId + "/images",
+                "{\"items\":[{\"url\":\"https://cdn.test/a.jpg\"}]}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(put.status()).as(put.body()).isEqualTo(200);
+        assertThat(keys(json(put.body()))).containsExactly("items");
+        assertThat(keys(json(put.body()).path("items").get(0)))
+                .as("alt 键恒在（null=前端兜底位，键本身不外泄为缺省）").containsExactly("id", "url", "alt", "sortOrder");
+
+        Resp get = send("GET", "/api/v1/admin/attractions/" + attrId + "/images",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(get.status()).as(get.body()).isEqualTo(200);
+        assertThat(keys(json(get.body()).path("items").get(0)))
+                .containsExactly("id", "url", "alt", "sortOrder");
+    }
+
     /** spec 后端 CRUD（post 模块）：成功封套 {code,message,data} + PostDTO 九键恰好——Entity 永不上线的凭据。 */
     @Test
     @DisplayName("spec CRUD：articles 详情/列表键集恰好（{code,message,data} 封套 + PostDTO 白名单）")

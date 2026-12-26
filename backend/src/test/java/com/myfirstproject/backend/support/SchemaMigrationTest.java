@@ -21,9 +21,9 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15：V4/V6/V10 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16：V4/V6/V10/V17 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -480,5 +480,48 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 .containsEntry("done", false).containsEntry("version", 0L);
         assertThat(jdbc.queryForObject("SELECT notes FROM todo WHERE id = ?", String.class, id))
                 .as("notes 缺省即 NULL（\"无备注\"与\"空备注\"的区分位）").isNull();
+    }
+
+    /**
+     * add-attraction-images tasks 1.1：V16 的 attraction_images——design D1 URL 行表形状
+     * （url 非空 ≤500 与 coverUrl 同宽、alt 可空 ≤200、sortOrder SMALLINT），
+     * uk_img_attr_url 钉组内去重、idx_img_attr_order 覆盖公开读 (attractionId, sortOrder)，FK→attractions。
+     */
+    @Test
+    void attractionImagesTableSchemaInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_images' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "attractionId:char(36):NO", "url:varchar(500):NO",
+                        "alt:varchar(200):YES", "sortOrder:smallint:NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_images WHERE Key_name = 'uk_img_attr_url'"))
+                .as("组内 url 去重只有行表 UNIQUE 能钉（design D1）")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("attractionId", "url");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_images WHERE Key_name = 'idx_img_attr_order'"))
+                .as("公开读覆盖前缀 (attractionId, sortOrder)")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("attractionId", "sortOrder");
+
+        String attrId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                        + " VALUES (?, 'Schema Attr', 'schema-attr-img', 'CN-BJ', 'draft', ?, ?)",
+                attrId, now, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_images (id, attractionId, url, sortOrder, createdAt)"
+                        + " VALUES (?, 'no-such-attr', 'https://cdn.test/a.jpg', 0, ?)",
+                UUID.randomUUID().toString(), now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_img_attr
+        String imgId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attraction_images (id, attractionId, url, sortOrder, createdAt)"
+                        + " VALUES (?, ?, 'https://cdn.test/a.jpg', 0, ?)", imgId, attrId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_images (id, attractionId, url, sortOrder, createdAt)"
+                        + " VALUES (?, ?, 'https://cdn.test/a.jpg', 1, ?)",
+                UUID.randomUUID().toString(), attrId, now))
+                .isInstanceOf(DuplicateKeyException.class); // uk_img_attr_url：同景点同 url
+        assertThat(jdbc.queryForObject("SELECT alt FROM attraction_images WHERE id = ?", String.class, imgId))
+                .as("alt 缺省即 NULL=前端兜底位（design D8）").isNull();
+        jdbc.update("DELETE FROM attraction_images WHERE id = ?", imgId);
+        jdbc.update("DELETE FROM attractions WHERE id = ?", attrId);
     }
 }

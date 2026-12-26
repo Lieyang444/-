@@ -174,6 +174,10 @@ public class GuidesService {
         attr.put("transport", parseJsonArrayOrEmpty(row.get("transport"))); // S2.7：NULL→[]，前端 .length 直读
         attr.put("ticketPriceNote", row.get("ticketPriceNote"));
         attr.put("coverUrl", row.get("coverUrl"));
+        // S2.8：图集恒数组（无图 []，S2.6 口径延伸）、sortOrder 升序；公开面不回显 id/sortOrder（D4）。
+        attr.put("images", jdbc.queryForList(
+                "SELECT url, alt FROM attraction_images WHERE attractionId = ? ORDER BY sortOrder",
+                row.get("attrId")));
 
         Map<String, Object> guide = new LinkedHashMap<>();
         guide.put("bodyMd", row.get("bodyMd"));

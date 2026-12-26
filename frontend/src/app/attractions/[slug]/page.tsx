@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { backendUrl } from "../../../server/backend";
 import { mdToHtml } from "../../../lib/markdown";
+import { galleryImages } from "../../../lib/gallery";
 import { t } from "../../../lib/copy";
 import type { CopyKey } from "../../../lib/copy/en";
 import { en } from "../../../lib/copy/en";
@@ -38,6 +39,8 @@ interface DetailDto {
     transport: TransportItem[];
     ticketPriceNote: string | null;
     coverUrl: string | null;
+    // S2.8 图集读面：恒数组、sortOrder 升序；alt 可空（前端兜底 nameEn）
+    images: { url: string; alt: string | null }[];
   };
   guide: {
     bodyMd: string;
@@ -84,6 +87,7 @@ export default async function AttractionPage({
   if (!data) notFound();
   const { attraction: a, guide: g } = data;
   const hasGeo = a.lat !== null && a.lng !== null; // 坐标缺失则坐标行与外链整块不渲染（不做占位）
+  const gallery = galleryImages(a.images, a.nameEn); // https 闸＋alt 兜底收敛在这里（lib/gallery）
   return (
     <main>
       <ViewTracker event="guide_view" props={{ slug }} />
@@ -117,6 +121,26 @@ export default async function AttractionPage({
       {a.coverUrl && /^https:\/\//i.test(a.coverUrl) && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={a.coverUrl} alt={a.nameEn} />
+      )}
+      {gallery.length > 0 && (
+        // S2.8：横滑 strip、屏外图懒载；图集是展示面增强，零新增埋点（design D8）
+        <section aria-label={t("guide.gallery", undefined, "en")}>
+          <h2>{t("guide.gallery", undefined, "en")}</h2>
+          <div style={{ display: "flex", gap: "0.75rem", overflowX: "auto" }}>
+            {gallery.map((img, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={`${img.url}-${i}`}
+                src={img.url}
+                alt={img.alt}
+                loading="lazy"
+                width={320}
+                height={200}
+                style={{ flex: "0 0 auto", objectFit: "cover" }}
+              />
+            ))}
+          </div>
+        </section>
       )}
       {a.transport.length > 0 && (
         <section>

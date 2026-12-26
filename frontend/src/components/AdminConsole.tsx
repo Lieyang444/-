@@ -51,6 +51,12 @@ interface AttrDetail {
   transport: unknown[] | null;
   guide: GuideDto | null;
 }
+interface AdminImageRow {
+  id: string;
+  url: string;
+  alt: string | null;
+  sortOrder: number;
+}
 interface CardDto {
   id: string;
   slug: string;
@@ -172,6 +178,8 @@ export function AdminConsole() {
   });
   // 景点实用信息编辑（improve-guide-practical-info tasks 3.3）：JSON 文本，形态同 sourceLinks
   const [pForm, setPForm] = useState<{ openHours: string; transport: string } | null>(null);
+  // 图集行编辑（add-attraction-images tasks 4.3）：保存串 PUT images 整组替换（R9 S9.2）
+  const [imgForm, setImgForm] = useState<{ url: string; alt: string }[] | null>(null);
 
   function errKeyOf(e: unknown): CopyKey {
     if (e instanceof ApiError) {
@@ -258,6 +266,8 @@ export function AdminConsole() {
       setAttrDetail(d);
       setGForm(d.guide ? listForm(d.guide) : EMPTY_GUIDE_FORM);
       setPForm(practicalForm(d));
+      const imgs = await apiFetch<{ items: AdminImageRow[] }>(`/admin/attractions/${row.id}/images`);
+      setImgForm(imgs.items.map((r) => ({ url: r.url, alt: r.alt ?? "" })));
     });
     setErrKey(null);
   }
@@ -277,6 +287,18 @@ export function AdminConsole() {
       setAttrDetail(d);
       setPForm(practicalForm(d));
       await refresh();
+    });
+  }
+
+  /** 图集整组替换（R9 S9.2）：全量 PUT，服务端重排 sortOrder；响应即回显，直接回填编辑态。 */
+  async function saveImages() {
+    if (!attrDetail || !imgForm) return;
+    await act(async () => {
+      const d = await apiFetch<{ items: AdminImageRow[] }>(`/admin/attractions/${attrDetail.id}/images`, {
+        method: "PUT",
+        body: JSON.stringify({ items: imgForm.map((r) => ({ url: r.url, alt: r.alt || null })) }),
+      });
+      setImgForm(d.items.map((r) => ({ url: r.url, alt: r.alt ?? "" })));
     });
   }
 
@@ -495,6 +517,49 @@ export function AdminConsole() {
               <button type="button" disabled={busy || pFormBad} onClick={() => void savePractical()}>
                 {tt("admin.action.save")}
               </button>
+            </section>
+          )}
+
+          {attrDetail && imgForm && (
+            // 图集行编辑：无本地预检——url/alt/条数/去重的权威判定全在后端 R9 S9.4（400 fieldErrors 现形）
+            <section>
+              <h2>
+                {tt("admin.editImages")} · <code>{attrDetail.slug}</code>
+              </h2>
+              {imgForm.map((row, i) => (
+                <Fragment key={i}>
+                  <label>
+                    {tt("admin.field.imageUrl")}{" "}
+                    <input
+                      value={row.url}
+                      onChange={(e) => setImgForm(imgForm.map((r, j) => (j === i ? { ...r, url: e.target.value } : r)))}
+                    />
+                  </label>{" "}
+                  <label>
+                    {tt("admin.field.imageAlt")}{" "}
+                    <input
+                      value={row.alt}
+                      onChange={(e) => setImgForm(imgForm.map((r, j) => (j === i ? { ...r, alt: e.target.value } : r)))}
+                    />
+                  </label>{" "}
+                  <button type="button" disabled={busy} onClick={() => setImgForm(imgForm.filter((_, j) => j !== i))}>
+                    {tt("admin.action.removeImage")}
+                  </button>
+                  <br />
+                </Fragment>
+              ))}
+              <p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setImgForm([...imgForm, { url: "", alt: "" }])}
+                >
+                  {tt("admin.action.addImage")}
+                </button>{" "}
+                <button type="button" disabled={busy} onClick={() => void saveImages()}>
+                  {tt("admin.action.save")}
+                </button>
+              </p>
             </section>
           )}
 

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +40,7 @@ public class AdminContentController {
     static final Set<String> CARD_FIELDS =
             Set.of("slug", "title", "bodyMd", "scenarioTag", "sourceLinks", "lastVerifiedAt");
     static final Set<String> TAG_FIELDS = Set.of("name", "slug");
+    static final Set<String> IMAGES_FIELDS = Set.of("items");
 
     private final ObjectMapper om = JsonMapper.builder().build();
     private final AdminContentService service;
@@ -78,6 +80,18 @@ public class AdminContentController {
     @PostMapping("/attractions/{id}/offline")
     public Map<String, Object> offlineAttraction(@PathVariable("id") String id) {
         return service.offlineAttraction(id);
+    }
+
+    // ===== R9 景点图集（add-attraction-images；顶层白名单仅 items，条内 url/alt 归 Service） =====
+
+    @GetMapping("/attractions/{id}/images")
+    public Map<String, Object> listImages(@PathVariable("id") String id) {
+        return service.listImages(id);
+    }
+
+    @PutMapping("/attractions/{id}/images")
+    public Map<String, Object> replaceImages(@PathVariable("id") String id, @RequestBody String raw) {
+        return service.replaceImages(id, parse(raw, IMAGES_FIELDS));
     }
 
     // ===== guides =====
