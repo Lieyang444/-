@@ -76,7 +76,12 @@ public class SecurityConfig {
             // community R7：游客要能看评论和回复，所以两条读面匿名；「写侧」（POST 评论、
             // DELETE 评论）刻意不在此列——注意 "/api/v1/posts/*" 按 Ant 语义匹配不到
             // "/api/v1/posts/*/comments"，必须逐条列，否则写侧会被误放行或读侧被误挡。
-            "/api/v1/posts/*/comments", "/api/v1/comments/*/replies"
+            "/api/v1/posts/*/comments", "/api/v1/comments/*/replies",
+            // articles R8（add-article-engagement）：游客要能看文章评论与回复。Ant 语义下
+            // "/api/v1/articles/*" 匹配不到 "/api/v1/articles/*/comments"（多尾段必须逐条列，
+            // 上面两段注释就是同一坑的两次记账），漏一条就是游客 401；写侧（POST 评论、
+            // DELETE 评论）刻意不在此列，由 AUTH_REQUIRED 入口点兜底。
+            "/api/v1/articles/*/comments", "/api/v1/article-comments/*/replies"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

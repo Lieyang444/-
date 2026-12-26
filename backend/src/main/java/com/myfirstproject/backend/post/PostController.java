@@ -7,7 +7,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.AuthContext;
+import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.common.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -35,21 +38,31 @@ public class PostController {
     private static final Set<String> ALLOWED_FIELDS = Set.of("title", "content", "coverImage", "tags", "status");
 
     private final PostService postService;
+    private final SlidingWindowRateLimiter readLimiter;
     private final ObjectMapper om = JsonMapper.builder().build();
 
-    public PostController(PostService postService) {
+    public PostController(PostService postService,
+                          @Qualifier("articleReadLimiter") SlidingWindowRateLimiter readLimiter) {
         this.postService = postService;
+        this.readLimiter = readLimiter;
     }
 
+    /**
+     * 列表与详情是同一种"公开读"，共用 {@code articleReadLimiter}（spec R8）：分两桶只会让前端
+     * 算不出自己还剩多少额度。这是本期<b>新挂</b>的门——这两个 GET 以前不在任何桶内（D8 有意变更）。
+     */
     @GetMapping
     public PostListResponse list(@RequestParam(name = "page", required = false) String page,
-                                 @RequestParam(name = "size", required = false) String size) {
+                                 @RequestParam(name = "size", required = false) String size,
+                                 HttpServletRequest req) {
+        ArticleRateLimitGate.acquireReader(readLimiter, req);
         return postService.listPublished(page, size);
     }
 
     @GetMapping("/{id}")
-    public PostResponse get(@PathVariable("id") String id) {
-        return new PostResponse(postService.getPublished(id));
+    public PostReadResponse get(@PathVariable("id") String id, HttpServletRequest req) {
+        ArticleRateLimitGate.acquireReader(readLimiter, req);
+        return new PostReadResponse(postService.getPublished(id));
     }
 
     @PostMapping

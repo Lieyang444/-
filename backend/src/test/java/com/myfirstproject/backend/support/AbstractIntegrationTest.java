@@ -87,6 +87,9 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM doc_embeddings");
         jdbc.update("DELETE FROM recommend_slots");
         jdbc.update("DELETE FROM posts");
+        jdbc.update("DELETE FROM article_comments");   // add-article-engagement V20：计数聚合读的是明细，残留即串数
+        jdbc.update("DELETE FROM article_votes");      // 同上（自引用 FK 的 article_comments 靠 FK_CHECKS=0 整体删）
+        jdbc.update("DELETE FROM article_favorites");
         jdbc.update("DELETE FROM articles");   // spec CRUD（post 模块）
         jdbc.update("DELETE FROM post_tags");  // add-community-placeholder V13（本期无读写方，仍须清表防跨用例残留）
         jdbc.update("DELETE FROM post_votes");     // add-community-engagement V14：计数聚合读的是明细，残留即串数

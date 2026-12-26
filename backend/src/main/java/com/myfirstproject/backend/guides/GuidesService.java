@@ -226,7 +226,7 @@ public class GuidesService {
     }
 
     /**
-     * offset 轨页参数（S11.2）：page≥1 缺省 1、size 缺省 20。与 community {@code Paging.of}
+     * offset 轨页参数（S11.2）：page≥1 缺省 1、size 缺省 20。与 common {@code Paging.of}
      * 的唯一口径差异：<b>size 超上限是 400 而不是钳制</b>——本页上限即 R1 页大小 20，
      * 多要不要由调用方说清（钳制会让客户端以为拿到了 21 条）。多违例一次报全同族。
      */

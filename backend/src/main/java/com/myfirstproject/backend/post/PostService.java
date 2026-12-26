@@ -4,6 +4,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import tools.jackson.databind.JsonNode;
 import com.myfirstproject.backend.common.ApiException;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,9 +41,11 @@ public class PostService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     private final PostRepository repository;
+    private final JdbcTemplate jdbc;
 
-    public PostService(PostRepository repository) {
+    public PostService(PostRepository repository, JdbcTemplate jdbc) {
         this.repository = repository;
+        this.jdbc = jdbc;
     }
 
     /** R3 公开列表：仅 published；size 超上限钳制（不是报错），非法参数走 fieldErrors。 */
@@ -57,18 +61,32 @@ public class PostService {
         Pageable pageable = PageRequest.of(page - 1, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         Page<PostEntity> result = repository.findByStatus(PostStatus.PUBLISHED, pageable);
-        List<PostDTO> list = result.getContent().stream().map(this::toDto).toList();
+        List<PostDTO> baseDtos = result.getContent().stream().map(this::toDto).toList();
+        List<String> ids = baseDtos.stream().map(PostDTO::id).toList();
+        // R7：本页一次批量聚合（三条 SQL，与详情同源同谓词），禁 N+1；空页由 repository 短路成空 map
+        Map<String, Long> comments = repository.commentCounts(ids);
+        Map<String, Long> ups = repository.upCounts(ids);
+        Map<String, Long> favorites = repository.favoriteCounts(ids);
+        List<PostReadDTO> list = baseDtos.stream()
+                .map(dto -> PostReadDTO.of(dto, ArticleCount.orZero(comments, dto.id()),
+                        ArticleCount.orZero(ups, dto.id()), ArticleCount.orZero(favorites, dto.id())))
+                .toList();
         return new PostListResponse(new PageResult<>(list, result.getTotalElements(), page, size));
     }
 
     /** R3 公开详情：draft 与不存在响应字节同形——draft 存在性零泄露。 */
     @Transactional(readOnly = true)
-    public PostDTO getPublished(String id) {
+    public PostReadDTO getPublished(String id) {
         PostEntity entity = repository.findById(id).orElse(null);
         if (entity == null || entity.getStatus() != PostStatus.PUBLISHED) {
             throw notFound();
         }
-        return toDto(entity);
+        PostDTO dto = toDto(entity);
+        // 详情三计数走与列表同一批 SQL（单元素集合），不给"两份 WHERE 各说一套"留立足点（spec S7.3）
+        List<String> one = List.of(id);
+        return PostReadDTO.of(dto, ArticleCount.orZero(repository.commentCounts(one), id),
+                ArticleCount.orZero(repository.upCounts(one), id),
+                ArticleCount.orZero(repository.favoriteCounts(one), id));
     }
 
     /** R1 创建：id 服务层赋（UUIDv7），authorId=JWT sub（越权注入已被 controller 白名单挡），默认 draft。 */
@@ -133,7 +151,14 @@ public class PostService {
         return toDto(repository.save(entity));
     }
 
-    /** R3 删除：owner-only；成功由 controller 回 204 空体。 */
+    /**
+     * R3 删除：owner-only；成功由 controller 回 204 空体。
+     * S1.7 连带清理：V20 三张明细表的外键全是 RESTRICT（全仓零 CASCADE 的既定口径），
+     * 有明细的文章删不动，故同一 {@code @Transactional} 内先清干净再删文章（判例
+     * {@code AdminContentService} 的 attraction_* 清理）。评论先删回复再删其余，两趟即可
+     * 覆盖任意深度——第二趟只剩 parentCommentId IS NULL 的行，不再被自引用外键卡住，
+     * 不依赖 InnoDB 对多行 DELETE 的行序（未定义，不能赌）。
+     */
     @Transactional
     public void delete(String userId, String id) {
         PostEntity entity = repository.findById(id).orElseGet(() -> {
@@ -142,6 +167,10 @@ public class PostService {
         if (!entity.getAuthorId().equals(userId)) {
             throw forbidden();
         }
+        jdbc.update("DELETE FROM article_favorites WHERE articleId = ?", id);
+        jdbc.update("DELETE FROM article_votes WHERE articleId = ?", id);
+        jdbc.update("DELETE FROM article_comments WHERE articleId = ? AND parentCommentId IS NOT NULL", id);
+        jdbc.update("DELETE FROM article_comments WHERE articleId = ?", id);
         repository.delete(entity);
     }
 
@@ -252,7 +281,7 @@ public class PostService {
     }
 
     private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "ARTICLE_NOT_FOUND", "Article not found.");
+        return ArticleAccessGate.notFound();
     }
 
     private static ApiException forbidden() {

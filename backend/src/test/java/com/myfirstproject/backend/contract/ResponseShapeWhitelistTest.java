@@ -35,13 +35,21 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] PUBLIC_USER_KEYS = {"id", "email", "createdAt"};
     private static final String[] TRIP_PROFILE_KEYS =
             {"exists", "cityCode", "entryDate", "docType", "paymentSetupStatus", "updatedAt"};
+    /** 写回显（POST 201 / PUT 200）九键——add-article-engagement D5 明确不因读面加键而变。 */
     private static final String[] POST_DTO_KEYS =
             {"id", "authorId", "title", "content", "coverImage", "tags", "status", "createdAt", "updatedAt"};
+    /** 读面（列表项 / 详情）十二键：九键之后恒有三计数（spec R7）。 */
+    private static final String[] POST_READ_DTO_KEYS =
+            {"id", "authorId", "title", "content", "coverImage", "tags", "status", "createdAt", "updatedAt",
+                    "commentCount", "upCount", "favoriteCount"};
 
     private static final String[] ENVELOPE_KEYS = {"code", "message", "data"};
     private static final String[] PAGE_KEYS = {"list", "total", "page", "size"};
     private static final String[] COMMENT_KEYS =
             {"id", "postId", "parentCommentId", "content", "authorId", "createdAt", "updatedAt"};
+    /** articles 侧评论七键：与 posts 侧同形，仅第二键换成 articleId（specs/articles R2）。 */
+    private static final String[] ARTICLE_COMMENT_KEYS =
+            {"id", "articleId", "parentCommentId", "content", "authorId", "createdAt", "updatedAt"};
     private static final String[] FAVORITE_ITEM_KEYS =
             {"postId", "title", "excerpt", "replyCount", "publishedAt", "favoritedAt"};
     // add-attraction-relations（home R5）：末键 attractions——只多这一键，前十键零位移
@@ -192,13 +200,13 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
 
         Resp detail = send("GET", "/api/v1/articles/" + createdBody.path("data").path("id").asString());
         assertThat(detail.status()).as(detail.body()).isEqualTo(200);
-        assertThat(keys(json(detail.body()).path("data"))).containsExactly(POST_DTO_KEYS);
+        assertThat(keys(json(detail.body()).path("data"))).containsExactly(POST_READ_DTO_KEYS);
 
         Resp list = send("GET", "/api/v1/articles");
         assertThat(list.status()).as(list.body()).isEqualTo(200);
         JsonNode data = json(list.body()).path("data");
         assertThat(keys(data)).containsExactly("list", "total", "page", "size");
-        assertThat(keys(data.path("list").get(0))).containsExactly(POST_DTO_KEYS);
+        assertThat(keys(data.path("list").get(0))).containsExactly(POST_READ_DTO_KEYS);
     }
 
     /**
@@ -394,5 +402,90 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         JsonNode postBody = json(post.body());
         assertThat(keys(postBody)).containsExactly(DETAIL_KEYS);
         assertThat(keys(postBody.path("attractions").get(0))).containsExactly(ATTRACTING_ATTRACTION_KEYS);
+    }
+
+    /**
+     * add-article-engagement R2–R6：文章参与面九端点的精确键集。键序即契约，而
+     * OpenAPI 快照把 {@code data} 推成自由对象、看不见这里的任何一个键 —— 本用例是字段级唯一防线。
+     * 顺带钉三面 {@code DELETE} 的 204 空体：204 还吐封套等于一边声明"无内容"一边塞内容。
+     * 撤票后 {@code myVote} 必须是 null 而非缺键 —— 客户端要分得清"没投过"和"后端没实现这个字段"。
+     */
+    @Test
+    @DisplayName("add-article-engagement R2–R6：九端点键集恰好（容器四键 / 项七键 / {value} / {alreadyFavorited} / {myVote,favorited}）+ 三面 DELETE 204 空体")
+    void articleEngagementResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-article-engagement@x.com");
+        String bearer = "Bearer " + s.accessToken();
+        String articles = "/api/v1/articles";
+
+        Resp article = sendBody("POST", articles, "{\"title\":\"shape\",\"content\":\"c\",\"status\":\"published\"}",
+                AUTHORIZATION, bearer);
+        assertThat(article.status()).as(article.body()).isEqualTo(201);
+        // 写回显恒九键：读面加三计数不渗回写面（design D5）
+        assertThat(keys(json(article.body()).path("data"))).containsExactly(POST_DTO_KEYS);
+        String id = json(article.body()).path("data").path("id").asString();
+
+        Resp top = sendBody("POST", articles + "/" + id + "/comments", "{\"content\":\"hi\"}", AUTHORIZATION, bearer);
+        assertThat(top.status()).as(top.body()).isEqualTo(201);
+        assertThat(keys(json(top.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(top.body()).path("data"))).containsExactly(ARTICLE_COMMENT_KEYS);
+        String commentId = json(top.body()).path("data").path("id").asString();
+
+        Resp reply = sendBody("POST", articles + "/" + id + "/comments",
+                "{\"content\":\"re\",\"parentCommentId\":\"" + commentId + "\"}", AUTHORIZATION, bearer);
+        assertThat(reply.status()).as(reply.body()).isEqualTo(201);
+        assertThat(keys(json(reply.body()).path("data"))).containsExactly(ARTICLE_COMMENT_KEYS);
+
+        Resp topList = send("GET", articles + "/" + id + "/comments");
+        assertThat(topList.status()).as(topList.body()).isEqualTo(200);
+        assertThat(keys(json(topList.body()).path("data"))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(topList.body()).path("data").path("list").get(0))).containsExactly(ARTICLE_COMMENT_KEYS);
+
+        Resp replies = send("GET", "/api/v1/article-comments/" + commentId + "/replies");
+        assertThat(replies.status()).as(replies.body()).isEqualTo(200);
+        assertThat(keys(json(replies.body()).path("data"))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(replies.body()).path("data").path("list").get(0))).containsExactly(ARTICLE_COMMENT_KEYS);
+
+        Resp vote = sendBody("PUT", articles + "/" + id + "/vote", "{\"value\":\"up\"}", AUTHORIZATION, bearer);
+        assertThat(vote.status()).as(vote.body()).isEqualTo(200);
+        assertThat(keys(json(vote.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(vote.body()).path("data"))).containsExactly("value");
+
+        Resp mineVoted = send("GET", articles + "/" + id + "/engagement", AUTHORIZATION, bearer);
+        assertThat(mineVoted.status()).as(mineVoted.body()).isEqualTo(200);
+        assertThat(keys(json(mineVoted.body()).path("data"))).containsExactly("myVote", "favorited");
+        assertThat(json(mineVoted.body()).path("data").path("myVote").asString()).isEqualTo("up");
+        assertThat(json(mineVoted.body()).path("data").path("favorited").asBoolean()).isFalse();
+
+        Resp fav = send("POST", articles + "/" + id + "/favorite", AUTHORIZATION, bearer);
+        assertThat(fav.status()).as(fav.body()).isEqualTo(201);
+        assertThat(keys(json(fav.body()))).containsExactly(ENVELOPE_KEYS);
+        assertThat(keys(json(fav.body()).path("data"))).containsExactly("alreadyFavorited");
+        assertThat(json(fav.body()).path("data").path("alreadyFavorited").asBoolean()).isFalse();
+
+        Resp favAgain = send("POST", articles + "/" + id + "/favorite", AUTHORIZATION, bearer);
+        assertThat(favAgain.status()).as(favAgain.body()).isEqualTo(200);
+        assertThat(json(favAgain.body()).path("data").path("alreadyFavorited").asBoolean()).isTrue();
+
+        Resp firstWithdraw = send("DELETE", articles + "/" + id + "/vote", AUTHORIZATION, bearer);
+        assertThat(firstWithdraw.status()).as(firstWithdraw.body()).isEqualTo(204);
+        assertThat(firstWithdraw.body()).isEmpty();
+        Resp secondWithdraw = send("DELETE", articles + "/" + id + "/vote", AUTHORIZATION, bearer);
+        assertThat(secondWithdraw.status()).as(secondWithdraw.body()).isEqualTo(204);
+        assertThat(secondWithdraw.body()).isEmpty();
+
+        Resp mineAfterWithdraw = send("GET", articles + "/" + id + "/engagement", AUTHORIZATION, bearer);
+        assertThat(mineAfterWithdraw.status()).as(mineAfterWithdraw.body()).isEqualTo(200);
+        JsonNode mineData = json(mineAfterWithdraw.body()).path("data");
+        assertThat(keys(mineData)).containsExactly("myVote", "favorited");
+        assertThat(mineData.path("myVote").isNull()).as(mineAfterWithdraw.body()).isTrue();
+        assertThat(mineData.path("favorited").asBoolean()).isTrue();
+
+        Resp unfav = send("DELETE", articles + "/" + id + "/favorite", AUTHORIZATION, bearer);
+        assertThat(unfav.status()).as(unfav.body()).isEqualTo(204);
+        assertThat(unfav.body()).isEmpty();
+
+        Resp delComment = send("DELETE", "/api/v1/article-comments/" + commentId, AUTHORIZATION, bearer);
+        assertThat(delComment.status()).as(delComment.body()).isEqualTo(204);
+        assertThat(delComment.body()).isEmpty();
     }
 }

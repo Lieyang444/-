@@ -21,9 +21,9 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -595,5 +595,135 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT description FROM attractions WHERE id = ?", String.class, attrId2))
                 .isEqualTo("A short lede about the place.");
         jdbc.update("DELETE FROM attractions WHERE id = ?", attrId2);
+    }
+
+    /**
+     * add-article-engagement tasks 1.1：V20 三表——`article_comments` 一次建齐可回复 + 可软删
+     * （design D4，不留 ALTER 给下期）、`article_votes`/`article_favorites` 以复合 PK 为
+     * "一人一票""一人一收藏"的事实源（spec articles R5/R6）。三表 FK 一律 RESTRICT 且**指 articles
+     * 而非 posts**（两套表勿混，V13:3-4）——含"带明细的文章删不动"这一条，它正是 design D9
+     * 要求删除前显式清理明细的Schema 级证据。
+     */
+    @Test
+    void articleEngagementTablesSchemaInPlace() {
+        LocalDateTime now = LocalDateTime.now();
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "article-engagement@x.com");
+        String articleId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO articles (id, authorId, title, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, 't', 'c', ?, ?)", articleId, userId, now, now);
+
+        // article_comments：九列一次建齐（parentCommentId 在 userId 之后、deletedAt 在 updatedAt 之后）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'article_comments'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "articleId:char(36):NO", "userId:char(36):NO",
+                        "parentCommentId:char(36):YES", "content:mediumtext:NO", "verified:tinyint(1):NO",
+                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO", "deletedAt:datetime(3):YES");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_comments WHERE Key_name = 'idx_ac_article'"))
+                .as("评论流读键 (articleId, createdAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("articleId", "createdAt");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_comments WHERE Key_name = 'idx_ac_parent'"))
+                .as("回复读键 (parentCommentId, createdAt)")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("parentCommentId", "createdAt");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO article_comments (id, articleId, userId, content, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-article', ?, 'c', ?, ?)", UUID.randomUUID().toString(), userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ac_article（钉住"指向 articles 不是 posts"）
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO article_comments (id, articleId, userId, content, createdAt, updatedAt)"
+                        + " VALUES (?, ?, 'no-such-user', 'c', ?, ?)", UUID.randomUUID().toString(), articleId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ac_user
+        String topId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO article_comments (id, articleId, userId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, 'top', ?, ?)", topId, articleId, userId, now, now);
+        assertThat(jdbc.queryForMap("SELECT parentCommentId, deletedAt FROM article_comments WHERE id = ?", topId))
+                .as("漏列即 NULL = 顶层评论；未删即 NULL（线程形状不需要第二张表，design D4）")
+                .containsEntry("parentCommentId", null).containsEntry("deletedAt", null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM article_comments WHERE id = ? AND verified = 0",
+                        Integer.class, topId))
+                .as("verified 默认 0（本期无写入方，A4 审核待接）").isEqualTo(1);   // tinyint(1) 直读会是 Boolean，故用等值计数钉
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO article_comments (id, articleId, userId, parentCommentId, content, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, 'no-such-comment', 'r', ?, ?)",
+                UUID.randomUUID().toString(), articleId, userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ac_parent：回复目标必须真存在
+        String replyId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO article_comments (id, articleId, userId, parentCommentId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, ?, 'reply', ?, ?)", replyId, articleId, userId, topId, now, now);
+        jdbc.update("UPDATE article_comments SET deletedAt = ? WHERE id = ?", now, topId);
+        assertThat(jdbc.queryForObject("SELECT deletedAt IS NOT NULL FROM article_comments WHERE id = ?",
+                        Boolean.class, topId))
+                .as("软删=打戳，行仍在（spec R4 不物理删）").isTrue();
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM article_comments WHERE id = ?", topId))
+                .isInstanceOf(DataIntegrityViolationException.class); // 自引用 FK RESTRICT：回复仍引用父行
+
+        // article_votes：复合 PK 即"一人一票"的事实源（design D3/D7）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'article_votes' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("userId:char(36):NO", "articleId:char(36):NO", "value:enum('up','down'):NO",
+                        "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_votes WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (userId, articleId)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "articleId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_votes WHERE Key_name = 'idx_av_article'"))
+                .as("按文章实时聚合计数键").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("articleId");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt)"
+                        + " VALUES ('no-such-user', ?, 'up', ?)", articleId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_av_user
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt)"
+                        + " VALUES (?, 'no-such-article', 'up', ?)", userId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_av_article
+        jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt) VALUES (?, ?, 'up', ?)",
+                userId, articleId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt)"
+                        + " VALUES (?, ?, 'down', ?)", userId, articleId, now))
+                .isInstanceOf(DuplicateKeyException.class); // 并发/重复提交都长不出第二行
+        assertThatThrownBy(() -> jdbc.update("UPDATE article_votes SET value = 'bogus'"
+                        + " WHERE userId = ? AND articleId = ?", userId, articleId))
+                .isInstanceOf(DataIntegrityViolationException.class); // ENUM 只认 up|down
+        jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt) VALUES (?, ?, 'down', ?)"
+                + " ON DUPLICATE KEY UPDATE value = VALUES(value)", userId, articleId, now);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM article_votes WHERE userId = ? AND articleId = ?",
+                Integer.class, userId, articleId)).as("赞踩互斥切换仍是同一行（S5.2）").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT value FROM article_votes WHERE userId = ? AND articleId = ?",
+                String.class, userId, articleId)).isEqualTo("down");
+
+        // article_favorites：同以复合 PK 为事实源；idx_af_user 支撑按收藏时刻倒序（下期"我的收藏"）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'article_favorites'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("userId:char(36):NO", "articleId:char(36):NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_favorites WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (userId, articleId)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "articleId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM article_favorites WHERE Key_name = 'idx_af_user'"))
+                .as("按用户读键 (userId, createdAt)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "createdAt");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_favorites (userId, articleId, createdAt)"
+                        + " VALUES ('no-such-user', ?, ?)", articleId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_af_user
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_favorites (userId, articleId, createdAt)"
+                        + " VALUES (?, 'no-such-article', ?)", userId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_af_article
+        jdbc.update("INSERT INTO article_favorites (userId, articleId, createdAt) VALUES (?, ?, ?)",
+                userId, articleId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO article_favorites (userId, articleId, createdAt)"
+                        + " VALUES (?, ?, ?)", userId, articleId, now))
+                .isInstanceOf(DuplicateKeyException.class); // 重复收藏撞 PK → 应用层映射 200（S6.1）
+
+        // design D9 的 Schema 级证据：FK 一律 RESTRICT，带明细的文章删不动 → 删除须由应用层先清明细
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM articles WHERE id = ?", articleId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbc.update("DELETE FROM article_favorites WHERE userId = ?", userId);
+        jdbc.update("DELETE FROM article_votes WHERE userId = ?", userId);
+        jdbc.update("DELETE FROM article_comments WHERE articleId = ?", articleId);
+        jdbc.update("DELETE FROM articles WHERE id = ?", articleId);   // 清明细后删得动（S1.7 的机理）
+        jdbc.update("DELETE FROM users WHERE id = ?", userId);
     }
 }

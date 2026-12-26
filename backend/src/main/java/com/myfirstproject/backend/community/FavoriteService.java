@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.myfirstproject.backend.common.Paging;
 import com.myfirstproject.backend.home.HomeService;
 import com.myfirstproject.backend.post.PageResult;
 import org.springframework.jdbc.core.JdbcTemplate;

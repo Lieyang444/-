@@ -35,7 +35,8 @@ public class PostsFeedController {
     }
 
     /**
-     * 参数一律收原始串：page/size 的钳制与 fieldErrors 裁决全在 {@link Paging}，
+     * 参数一律收原始串：page/size 的钳制与 fieldErrors 裁决全在
+     * {@link com.myfirstproject.backend.common.Paging}（add-article-engagement 起住在 common），
      * sort 的白名单裁决在 {@link PostsFeedService}（design D1：校验与取数同一处），这里不重复一套。
      */
     @GetMapping("/api/v1/posts")

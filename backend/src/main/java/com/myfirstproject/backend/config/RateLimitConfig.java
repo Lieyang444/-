@@ -122,4 +122,27 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.todo-read-per-min:120}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== articles spec R8（add-article-engagement design D8）：三把独立桶，一律不与 posts 侧共用 =====
+    // 为什么不借 commentLimiter/engagementLimiter：同一个人在社区帖刷评论会耗尽他写文章评论的预算
+    // （两资源同键互伤），add-todo-list 已就同一问题裁决"拒共桶"。
+    // 读侧另立一把：articles 列表每页要额外打三条聚合 SQL，必须有一把能独立调阈值的桶——
+    // 今天这两个 GET 不在任何桶内，把它们纳入是<b>有意的行为变更</b>（proposal 影响面已记）。
+    @Bean
+    SlidingWindowRateLimiter articleReadLimiter(
+            @Value("${app.rate-limit.article-read-per-min:120}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter articleCommentLimiter(
+            @Value("${app.rate-limit.article-comment-per-min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter articleEngagementLimiter(
+            @Value("${app.rate-limit.article-engagement-per-min:60}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

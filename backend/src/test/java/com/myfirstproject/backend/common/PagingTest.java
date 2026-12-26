@@ -1,6 +1,5 @@
-package com.myfirstproject.backend.community;
+package com.myfirstproject.backend.common;
 
-import com.myfirstproject.backend.common.ApiException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 页参数裁决单测（add-post-list-stats-pagination D6）：上限是<b>调用方</b>的属性，
  * 不是模块的属性——帖子列表读面 R12 要 100，评论/回复/我的收藏三读面仍是 50。
  * 直接改 {@code MAX_PAGE_SIZE} 等于偷偷放宽三个已归档契约，所以这里两头都钉。
+ * 本类与 {@code Paging} 同随 add-article-engagement design D6 搬到 {@code common}，断言集零变更
+ * （搬家只改包名与可见性，不改口径）。
  */
 class PagingTest {
 

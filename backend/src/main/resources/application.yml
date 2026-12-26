@@ -75,6 +75,10 @@ app:
     engagement-per-min: 60           # community R9/R10 投票+收藏共用/用户/分（两个轻量 upsert，防脚本刷）
     todo-write-per-min: 30           # todo B8 写/用户/分（todo 专属桶，与 auth 面预算隔离，design D6）
     todo-read-per-min: 120           # todo B2 读/用户/分
+    # articles R8（add-article-engagement D8）：三把独立桶，与 posts 侧及 auth 全局桶预算互不挤占
+    article-read-per-min: 120            # 四条公开读（列表/详情/评论列表/回复列表）共用一把；登录=sub，游客=IP
+    article-comment-per-min: 10          # POST 评论 + DELETE 评论共用（评论是能灌内容的面，阈值最低）
+    article-engagement-per-min: 60       # vote PUT/DELETE + favorite POST/DELETE + engagement GET 共用
   # 邮箱验证（R12）。required=true：注册返回 201 但不签 token、状态 email_unverified 并自动发一次链接；
   # 默认 false = 注册即 active（S12.6，不回退已生效的 S1.1）。开关在构造期注入，改它要重启（启动期语义）。
   # link-base 只进发信通道（默认=日志），验证链接永不出现在响应体里。

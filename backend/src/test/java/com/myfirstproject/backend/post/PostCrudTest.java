@@ -74,7 +74,7 @@ class PostCrudTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("R2 匿名 GET 详情：published 出全量 DTO 键集恰好，tags JSON 往返，时间 ISO8601 毫秒 UTC")
+    @DisplayName("R2 匿名 GET 详情：published 出读面十二键恰好，tags JSON 往返，时间 ISO8601 毫秒 UTC")
     void anonymousDetailReturnsPublishedPost() throws Exception {
         Session s = register("crud-detail@x.com");
         Resp created = sendBody("POST", COLLECTION,
@@ -87,7 +87,7 @@ class PostCrudTest extends AbstractIntegrationTest {
         assertThat(r.status()).as(r.body()).isEqualTo(200);
         JsonNode data = json(r.body()).path("data");
         assertThat(keys(data)).containsExactly("id", "authorId", "title", "content", "coverImage",
-                "tags", "status", "createdAt", "updatedAt");
+                "tags", "status", "createdAt", "updatedAt", "commentCount", "upCount", "favoriteCount");
         assertThat(data.path("id").asString()).isEqualTo(id);
         assertThat(data.path("authorId").asString()).isEqualTo(s.userId());
         assertThat(data.path("content").asString()).isEqualTo("# md **正文**");
@@ -239,6 +239,47 @@ class PostCrudTest extends AbstractIntegrationTest {
         assertThat(ok.status()).isEqualTo(204);
         assertThat(ok.body()).isEmpty();
         assertThat(send("GET", COLLECTION + "/" + id).status()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("S1.7 删除连带清理：owner DELETE 有明细的文章 → 204 且四表明细归零")
+    void deletingArticleClearsItsEngagementRows() throws Exception {
+        Session owner = register("crud-cascade-owner@x.com");
+        Session reader = register("crud-cascade-reader@x.com");
+        String id = publish(owner, "has-engagement");
+
+        // raw jdbc 造明细：本 change 前四张表的写入方还不存在，只能直插（V20 列形见迁移注释）
+        String topId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO article_comments (id, articleId, userId, parentCommentId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, NULL, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))",
+                topId, id, reader.userId(), "顶层评论");
+        jdbc.update("INSERT INTO article_comments (id, articleId, userId, parentCommentId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))",
+                UUID.randomUUID().toString(), id, owner.userId(), topId, "回复");
+        jdbc.update("INSERT INTO article_votes (userId, articleId, value, createdAt) VALUES (?, ?, 'up', CURRENT_TIMESTAMP(3))",
+                reader.userId(), id);
+        jdbc.update("INSERT INTO article_favorites (userId, articleId, createdAt) VALUES (?, ?, CURRENT_TIMESTAMP(3))",
+                reader.userId(), id);
+        assertThat(count("article_comments", id)).isEqualTo(2);
+        assertThat(count("article_votes", id)).isEqualTo(1);
+        assertThat(count("article_favorites", id)).isEqualTo(1);
+
+        Resp del = send("DELETE", COLLECTION + "/" + id, AUTHORIZATION, "Bearer " + owner.accessToken());
+        assertThat(del.status()).as(del.body()).isEqualTo(204);
+
+        // 事实源：文章走了，明细一家不留（FK 全 RESTRICT，只能靠应用层同事务清理）
+        assertThat(count("articles", id)).isZero();
+        assertThat(count("article_comments", id)).isZero();
+        assertThat(count("article_votes", id)).isZero();
+        assertThat(count("article_favorites", id)).isZero();
+        assertThat(send("GET", COLLECTION + "/" + id).status()).isEqualTo(404);
+        assertThat(send("GET", COLLECTION).body()).doesNotContain(id);
+    }
+
+    private int count(String table, String articleId) {
+        String col = "articles".equals(table) ? "id" : "articleId";
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + col + " = ?",
+                Integer.class, articleId);
     }
 
     @Test
