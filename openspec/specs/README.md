@@ -11,7 +11,7 @@
 | auth | `auth/spec.md` | 2026-12-25（合流自 add-account-profile、add-auth-security-and-status、add-auth-pages、add-account-security：ADDED R11 改密/R12 邮箱验证 ＋ R9 S9.7 裁决更新） |
 | api-contract | `api-contract/spec.md` | 2026-12-25（新建自 add-openapi-contract：R1–R4；响应字段白名单的门在 R3/S3.3，不在快照） |
 | bff-credentials | `bff-credentials/spec.md` | 2026-12-24（合流自 revise-stack-nextjs） |
-| community | `community/spec.md` | 2026-12-25（合流自 add-community-placeholder、add-community-engagement 与 add-post-engagement-ui：R1–R5 ＋ MODIFIED R4 ＋ ADDED R6–R10 评论/投票/收藏/我的状态 ＋ ADDED R11 详情页参与面交互（MODIFIED R3 收紧"只读"范围）；F2 详情复用 home R5 `/posts/{id}`） |
+| community | `community/spec.md` | 2026-12-26（合流自 add-community-placeholder、add-community-engagement、add-post-engagement-ui 与 add-post-list-stats-pagination：R1–R5 ＋ MODIFIED R4 ＋ ADDED R6–R10 评论/投票/收藏/我的状态 ＋ ADDED R11 详情页参与面交互（MODIFIED R3 收紧"只读"范围） ＋ ADDED R12 `GET /api/v1/posts` 列表读面（游标/offset 双分页 + 三实时计数，游标机制提 `common/CursorService`）；F2 详情复用 home R5 `/posts/{id}`） |
 | guides | `guides/spec.md` | 2026-12-25（合流自 add-attraction-guides、improve-guide-practical-info：R2 S2.7 交通结构化 ＋ R6 `transport` 行） |
 | home | `home/spec.md` | 2026-12-25（合流自 add-home-feed 与 add-community-engagement：MODIFIED R5 详情 +`commentCount`/`upCount`/`downCount` ＋ S5.4 `replyCount` 口径裁决） |
 | qa | `qa/spec.md` | 2026-12-24（合流自 add-ai-assistant） |

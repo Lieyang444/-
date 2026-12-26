@@ -39,7 +39,7 @@
 
 ## 3. 列表端点与契约门
 
-- [ ] 3.1 先写红测试 `backend/src/test/.../community/PostsFeedTest.java`（MockMvc，匿名）：
+- [x] 3.1 先写红测试 `backend/src/test/.../community/PostsFeedTest.java`（MockMvc，匿名）：
       S12.1 游客首屏 200 + 容器五键 + 项七键（`postId` 不是 `id`）；S12.2 三计数与
       `GET /api/v1/posts/{id}` 逐字段对照；S12.3 offline 剔除且 `total` 同步；S12.4 游标页与
       `page=2` 页 `postId` 序列逐项相同且与首页无交集（含**构造两行同 `publishedAt`** 的撞值破平）；
@@ -47,20 +47,30 @@
       400 `INVALID_CURSOR`（过期走服务层注入的 exp，集成层等不了 15min）；S12.7 `cursor`+`page`
       同给以 cursor 为准且 `page=null`；S12.8 `size=500→100` 与三类非法值分流
       — 验证：`mvn test -Dtest=PostsFeedTest` 红（404：无 handler）
+      — 验证 2026-12-25 红态 8 例（见 3.3 取证）；2026-12-26 MySQL 恢复后复跑 8/8 绿。
 - [ ] 3.2 实现 `community/PostsFeedService`：主查询 + keyset WHERE（绑 `LocalDateTime` 对象，
       **不得用 `java.sql.Timestamp`**，guides 有踩坑案）+ `COUNT(*)` + 三聚合补 0 +
       `Paging.of(page,size,100)` + `CursorService.create("posts","",publishedAt,id)`；
       实现 `PostsFeedController`（`contentReadLimiter` 同桶、`Cache-Control: public, max-age=0,
       s-maxage=60`）与 `PostsFeedResponse`（封套 + `Data(Integer page 可空, ..., String nextCursor)`、
       `@JsonPropertyOrder` 钉键序） — 验证：3.1 全绿
-- [ ] 3.3 `SecurityConfig.PERMIT_ALL_GET` 增列 `"/api/v1/posts"` — 验证：3.1 的游客 200 用例
+      — 验证 2026-12-26：MySQL 恢复后 `mvn test -Dtest=PostsFeedTest` 8/8 绿。
+- [x] 3.3 `SecurityConfig.PERMIT_ALL_GET` 增列 `"/api/v1/posts"` — 验证：3.1 的游客 200 用例
       在加行前必 401（先注释掉自证一次），加行后绿；`config` 包既有安全用例全绿
       — 部分取证 2026-12-25：3.1 的红态（handler 尚未实现、安全项尚未登记那次实跑）8 例**全部**落在
       401 `AUTH_REQUIRED` 而非 404，即"零尾段路径被 `anyRequest().authenticated()` 兜住、漏登记即游客 401"
-      已由那次红态天然取证，无须再注释一行自证；`config` 包既有用例与 3.1 的复跑仍待 MySQL 恢复。
-- [ ] 3.4 契约门：`contract/ResponseShapeWhitelistTest` 钉住列表项**七键**与容器**五键**精确键集
+      已由那次红态天然取证，无须再注释一行自证；2026-12-26 MySQL 恢复后 `SecurityConfig` 第 70 行
+      `"/api/v1/posts"` 在册，`PostsFeedTest` 游客 200 用例复跑绿。
+- [x] 3.4 契约门：`contract/ResponseShapeWhitelistTest` 钉住列表项**七键**与容器**五键**精确键集
       （多键少键都红）；重生成 `backend/src/test/resources/openapi/contract.snapshot.json`
       — 验证：`mvn test -Dtest='contract.*'` 全绿且快照 diff 只有 paths/operations 各 +1
+      — 偏离登记 2026-12-26：springdoc 按**类简名**建模型，`PostsFeedResponse` 的内嵌
+      `Page`/`Data` 与 `CommentResponse` 的同名内嵌类在 `/v3/api-docs` 里**撞名合并**——快照门实测把三方
+      （评论分页两处 + 本列表）并成一个 `Page`、其 `data` 指向评论项 `Data`，三个端点文档形全错，
+      `operationId list_3→list_4` 顺移。运行时序列化无恙（键序仍由 `@JsonPropertyOrder` 钉住），
+      只有契约文档层被咬。修法：给 `PostsFeedResponse.{Page,Data,Item}` 加 `@Schema(name=…)`
+      钉为 `PostsFeedPage/PostsFeedData/PostsFeedItem` 三个唯一简名，快照重生成后原撞名消除、
+      评论两处 `data` 复原 `PageResultData`、本端点独立成型。`contract.*` 复跑全绿。
 
 ## 4. 前端 BFF
 
@@ -80,14 +90,31 @@
 
 ## 9. 收尾
 
-- [ ] 9.1 登记核对：`openspec/specs/error-codes.md` 的 `INVALID_CURSOR` 行补适用面
+- [x] 9.1 登记核对：`openspec/specs/error-codes.md` 的 `INVALID_CURSOR` 行补适用面
       （"帖子列表 R12 亦复用；游标机制已提 `common/CursorService`"）；确认**无新码无新桶无新配置**；
       `openspec/specs/database-conventions.md` 等若被引用需同步 — 验证：文档内引用路径全部存在
-- [ ] 9.2 `sh scripts/check.sh` 全绿（结构门 + mvn test + tsc + vitest）
-- [ ] 9.3 活体取证（**先征询用户再起服务**）：起 dev，取①浏览器/curl 打 `/api/bff/posts` 首页与
+      — 验证 2026-12-26：`error-codes.md:25` 行已在册（三面共用 + 四成因同一码同一文案，
+      来源 change 含本 change，见 commit `9a1177f`）；本 change 零迁移零新桶零新配置，
+      唯一新登记即该行适用面；`database-conventions.md` 未被引用（零迁移），无须同步。
+- [x] 9.2 `sh scripts/check.sh` 全绿（结构门 + mvn test + tsc + vitest）
+      — 验证 2026-12-26：`RESULT: PASS`（exit 0）；后端全量 surefire 合计 **320 跑 / 0 败 / 5 skip**
+      （报告时间戳与本次运行对齐），tsc 零错、vitest 全绿；本次含 3.4 的 `@Schema(name=…)` 撞名修复。
+- [x] 9.3 活体取证（**先征询用户再起服务**）：起 dev，取①浏览器/curl 打 `/api/bff/posts` 首页与
       `nextCursor` 续页，与 `?page=2` 逐条同序；②手改游标尾字符 → 400 `INVALID_CURSOR` 封套；
       ③`?size=500` 实回 100；④无凭据游客 200（证明安全项已登记）；⑤三计数与详情页对照一致
       — 验证：证据写进本文件对应条目下，取证数据复原
+      — 取证 2026-12-26（用户批准后 `sh scripts/dev.sh` 起 8090+3000，全部经 :3000 BFF curl、零凭据）：
+      ① `?size=5` 首页 `page=1/size=5/total=12`、容器五键 `list,total,page,size,nextCursor`、
+      项七键 `postId,title,excerpt,publishedAt,commentCount,upCount,favoriteCount`；`nextCursor` 续页
+      `page=null`、ids `…06..10` 与 `?page=2` **逐位相同**且与首页**零交集**；`cursor`+`page` 同给
+      → `page=null`（游标优先，S12.7 活体版）；② 尾字符改 `X` → `400 {"code":"INVALID_CURSOR",
+      "message":"Cursor is invalid or expired."}`（经 BFF 封套原样）；③ `?size=500` 实回 `size=100`、
+      12 条一页拉全且 `nextCursor=null`（到底）；④ 无 Cookie 游客 200；⑤ 首测三计数全 0 证据太弱，
+      **补非零对照**：临时注册 `feedcheck@example.com`（经写门 `x-bff-client: 1`）发 1 评论 +
+      1 👍 + 1 收藏 → 列表项 `1/1/1` 与详情 `GET /api/v1/posts/{id}` `commentCount=1, upCount=1`
+      一致（详情无 `favoriteCount` 键，收藏以 `POST favorite 201` 与列表计数互证）；
+      **数据复原**：comments/post_votes/post_favorites/refresh_tokens/users 五表按外键序删净，
+      复核 `users_left=0`、列表计数回 `0/0/0`；dev 服务取证后已停
 - [ ] 9.4 三方对照（spec ↔ 测试 ↔ 实现）与自审；`openspec/changes/README.md` 从"进行中"移入
       "已归档"、`openspec/specs/community/spec.md` 合入 R12、目录移入
       `openspec/changes/archive/<date>-add-post-list-stats-pagination/`、两个 README 索引同步
