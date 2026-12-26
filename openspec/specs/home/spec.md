@@ -1,7 +1,10 @@
 # Capability: home — 首页/发现（已生效行为）
 
-> 合流自 archive/2026-12-24-add-home-feed 与 archive/2026-12-25-add-community-engagement（R5 三计数）。
-> 测试锚点：backend HomeFeedTest / HomeCacheTest / HomeStaleTest / SchemaMigrationTest + frontend tests/home.test.ts、tests/copy.test.ts、tests/markdown.test.ts。
+> 合流自 archive/2026-12-24-add-home-feed、archive/2026-12-25-add-community-engagement（R5 三计数）
+> 与 archive/2026-12-26-add-attraction-relations（R5 末键 `attractions`；关联表与写面归 guides R10，
+> 本模块只有读投影）。
+> 测试锚点：backend HomeFeedTest / HomeCacheTest / HomeStaleTest / SchemaMigrationTest ＋
+> guides 侧 AttractionRelationsTest（`attractions` 键内容口径）+ frontend tests/home.test.ts、tests/copy.test.ts、tests/markdown.test.ts。
 > 契约背景：A1–A6、architecture v2（SSR+ISR、BFF 同源）、guides spec（`page_view_stats`/
 > `scene_cards`/`attractions` 只读）、account spec（CTA 登录浮层）。长度按 Unicode 码点计。
 > 本模块纯读为主 + 一个 admin 写端点；判定顺序：限流(429) → MALFORMED → UNKNOWN_FIELD → 业务。
@@ -89,14 +92,20 @@
 ### R5 帖子只读详情 `GET /api/v1/posts/{id}`
 
 - **S5.1 正常**：`status ∈ {open, resolved}` 的种子帖 → 200
-  `{id, title, bodyMd, cardSlug?, publishedAt, replyCount, authorType, commentCount, upCount, downCount}`
+  `{id, title, bodyMd, cardSlug?, publishedAt, replyCount, authorType, commentCount, upCount, downCount, attractions}`
   （Markdown 渲染在前端，转义规则同 guides 详情页）。
   末三个键自 `add-community-engagement` 起存在，均为**实时聚合**：`commentCount` = 该帖顶层
   （`parentCommentId IS NULL`）且未软删的评论数；`upCount`/`downCount` = `post_votes` 按
   `value` 分组的行数。三者匿名可算（不含任何"我的状态"），我的状态走
   `GET /api/v1/posts/{id}/engagement`（community R10 S10.4）。
+  末键 `attractions` 自 `add-attraction-relations` 起存在：`[{slug, nameEn, cityCode}]` =
+  经 `attraction_posts`（guides R10，V18）与该帖关联且 **published** 的景点（draft/offline
+  景点零泄露，运营私有态不外泄），按挂链时间 `createdAt DESC, slug ASC` 决胜、LIMIT 10，
+  恒为数组（无关联 `[]`，guides S2.6 数组口径同款）；生效时限随本端点既有
+  `s-maxage=60`（≤60s，接受项登记——景点侧无缓存即时，帖侧不值得另开失效通道）。
 - **S5.2 防探测**：`offline`、不存在、非法 id 形状 → 404 `POST_NOT_FOUND` 三者字节一致
   （不泄露"存在但下线"）。评论/投票/收藏各端点复用这三态，不新造码。
+  （`attractions` 键加入后本条继续成立：404 路径不触该键。）
 - **S5.3 定位声明**：本端点是"社区 P1 前静态详情页"的临时数据源（MVP F3 括号条款）；
   社区 P1 change 接管后由其帖子接口替代，本端点届时开 change 下线。
 - **S5.4 `replyCount` 与 `commentCount` 的口径并存（裁决）**：`replyCount` 是 V5/V6 交付的**静态种子值**，
