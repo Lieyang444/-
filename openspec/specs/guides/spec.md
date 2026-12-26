@@ -1,14 +1,15 @@
 # Capability: guides — 景点攻略 + 场景卡 + RAG 索引（已生效行为）
 
 > 合流自 archive/2026-12-24-add-attraction-guides。
-> 测试锚点：backend GuidesQueryTest / GuideCursorTest / GuidesPvTest / AdminGuidesTest / IndexPipelineTest / IndexRealtimeTest / ChunkerTest / R8ContentRateLimitTest / SchemaMigrationTest + frontend tests/guides-bff.test.ts、tests/markdown.test.ts、tests/copy.test.ts。
+> 测试锚点：backend GuidesQueryTest / GuideCursorTest / GuidesPvTest / AdminGuidesTest / AttractionImagesTest / IndexPipelineTest / IndexRealtimeTest / ChunkerTest / R8ContentRateLimitTest / SchemaMigrationTest + frontend tests/guides-bff.test.ts、tests/markdown.test.ts、tests/gallery.test.ts、tests/copy.test.ts。
 > 契约背景：docs/architecture.md v2 §3（封套/驼峰/ISO8601 毫秒/未知字段拒绝）与 §4.2（公开 GET permitAll，RSC 匿名直连）。正文 Markdown **原样存储、前端渲染时转义**（与 todo 备注同约）；输入仅 strip 控制字符（豁免 `\n`/`\t`，`\r` 剥除归一 LF）；长度上限一律按 Unicode 码点计。
 
 ## 模块边界
 
 **覆盖：** ①攻略列表（city+tag 筛选） ②攻略详情四区块 ③场景卡详情 ④stale 判定
 ⑤admin CRUD（cities/tags/attractions/guides/scene_cards） ⑥状态机+发布闸门+修订日志
-⑦RAG 索引管道（outbox→切块→嵌入→原子换版） ⑧PV 异步记录（visitor 日去重）。
+⑦RAG 索引管道（outbox→切块→嵌入→原子换版） ⑧PV 异步记录（visitor 日去重）
+⑨景点图集（`attraction_images` 行表：admin GET/PUT 整组替换 + 详情 images 读面，R9）。
 **明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、POI 爬虫、
 卡片多语言、过期自动下架、富文本编辑器、行前 checklist 的 AI 生成（`checklist` 由运营手填，
 发布闸门不校验其非空，无"生成待确认"中间态——2026-12-25 校准产品草案 §2.1 第 2 项，见
@@ -31,13 +32,14 @@
 
 ### Requirement: R2 攻略详情 `GET /api/v1/attractions/{slug}`
 
-- **S2.1 正常**：200 四区块聚合：`{attraction:{nameEn,nameZh,cityCode,addressEn,lat,lng,openHours,transport,ticketPriceNote,coverUrl}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt}`。
-- **S2.2 防探测字节一致**：slug 不存在 与 存在但 draft/offline → 404 `ATTRACTION_NOT_FOUND` **字节一致**（运营私有态对外零泄露）。
+- **S2.1 正常**：200 四区块聚合：`{attraction:{nameEn,nameZh,cityCode,addressEn,lat,lng,openHours,transport,ticketPriceNote,coverUrl,images}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt}`；`images=[{url,alt}]` 按 sortOrder 升序，公开面不回显 `id/sortOrder`（design D4）。
+- **S2.2 防探测字节一致**：slug 不存在 与 存在但 draft/offline → 404 `ATTRACTION_NOT_FOUND` **字节一致**（运营私有态对外零泄露；图集键加入后本条继续成立——draft 景点的图集不出现在任何公开面）。
 - **S2.3 PV 异步**：200 响应后异步 upsert `page_view_stats(targetType=attraction)`；PV 写失败只记日志，**不影响响应**；响应中不含 pv 字段（防刷榜窥探）。
 - **S2.4 stale 服务端判定**：`stale = (today − lastVerifiedAt) > 90 天`（90 整不算）；UI 文案由前端按 A1 取词典，服务端只给布尔。
 - **S2.5 slug 非法**：不匹配 `^[a-z0-9]+(-[a-z0-9]+)*$` → 404（与不存在同形状，不报 400 泄露规则）。
-- **S2.6 JSON 数组列 NULL 归一**：`docsRequired`/`checklist`/`transport` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），公开读归一为 `[]`（前端 `.length` 直读，"数组"契约）。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours 维持 null 原样（前端可选链兜底）。admin 视图不归一（null=未配置的编辑语义，前端 `?? []`）。
+- **S2.6 JSON 数组列 NULL 归一**：`docsRequired`/`checklist`/`transport` 写侧允许缺省落 DB NULL（R6 校验只管形状不管必填），公开读归一为 `[]`（前端 `.length` 直读，"数组"契约）；`images` 同口径恒为数组（无图 `[]`，无 NULL 中间态）。VARCHAR 可空标量（passportChannelNote/paymentNote/addressEn/lat/lng）与 openHours 维持 null 原样（前端可选链兜底）。admin 视图不归一（null=未配置的编辑语义，前端 `?? []`）。
 - **S2.7 交通结构化**：`transport` 为景点表结构化列，形状 `[{mode,line,station,note}]`，`mode ∈ {metro,bus,ferry,train,taxi,walk,other}`；详情页「Getting there」区块直读该列渲染表格，**禁止从 `bodyMd` 解析交通**（正文的「Getting in」段仍是 RAG 语料，二者互不派生）。`transport` 为空数组 → 前端整块不渲染（不出现空表、不做正文回退）。基础信息行同时输出 `lat`/`lng`（各 6 位小数）与两个纯静态动作：复制 `addressEn`、`https://uri.amap.com/marker?position=<lng>,<lat>` 外链；两者在对应字段缺失时不渲染，且站内不引地图 SDK/key。
+- **S2.8 图集读面**：`images` 按 `sortOrder` 升序、`alt` 可空原样透传（兜底文案归前端，design D8）；整组替换 PUT 后详情**即时生效**（无缓存层）。
 
 ### Requirement: R3 场景卡 `GET /api/v1/scene-cards/{slug}`
 
@@ -77,6 +79,7 @@
 | passportChannelNote / paymentNote / ticketPriceNote | ≤500 / ≤500 / ≤200 码点 |
 | lastVerifiedAt | `YYYY-MM-DD`，≤ today（未来拒绝）；缺省自动置当天发生在**创建**（见 R5 S5.5 括注） |
 | scenarioTag | 枚举：payment/transit/booking/medical/refund/dining/other |
+| attraction images（R9 PUT） | `items` ≤10 项（超出 `fieldErrors.code=TOO_MANY_IMAGES`）；`url` `^https://` 前缀（违则 `INVALID_IMAGE_URL`）且 ≤500 码点；`alt` ≤200 码点可缺省；组内重复 `url` → `DUPLICATE_IMAGE_URL`；元素非对象 → 400；多违例一次报全 |
 | admin JSON body 总体积 | ≤64KB → 413 `PAYLOAD_TOO_LARGE`（依赖 Content-Length；chunked 可绕，MVP 接受） |
 
 ### Requirement: R7 RAG 索引管道
@@ -92,12 +95,47 @@
 - admin 写 30 次/min/operator（桶仅挂 `/admin/**`）；公开读 120 次/min/IP；超限 429 `RATE_LIMITED`+`Retry-After`。
 - 5xx 统一封套脱敏；PV/embedding 异常永不升级为 5xx。
 
+### Requirement: R9 景点图集管理 `/api/v1/admin/attractions/{id}/images`（operator 门先行）
+
+系统 SHALL 以行表 `attraction_images` 承载景点图集，写面仅整组替换语义。
+
+#### Scenario: S9.1 GET 回显
+- **WHEN** operator `GET /api/v1/admin/attractions/{id}/images`
+- **THEN** 200 `{items:[{id,url,alt,sortOrder}]}`，sortOrder 升序；无图 `items:[]`
+
+#### Scenario: S9.2 PUT 整组替换（design D3）
+- **WHEN** `PUT` body `{items:[{url, alt?}]}`（0–10 条；空数组=清空；客户端不传 sortOrder/id）
+- **THEN** 200 回显落库结果（服务端生成 `id`、按数组序重排 `sortOrder=0..n-1`）；
+  单事务全删全插；连发同一 body 两次 → 表内恒一组、`url/alt/sortOrder` 字节一致
+  （幂等指**集合**收敛；`id` 每次重新生成，非复用位——全删全插语义的直接推论）
+
+#### Scenario: S9.3 判定顺序
+- **WHEN** 各类非法请求
+- **THEN** 自上而下：`401 AUTH_REQUIRED / 403 FORBIDDEN → 413 PAYLOAD_TOO_LARGE（64KB）
+  → 400 MALFORMED_REQUEST → 400 UNKNOWN_FIELD（顶层白名单仅 items）→ 404 NOT_FOUND
+  （景点不存在，S5.8 统一码，存在性先于业务校验=admin 面全局判例）
+  → 400 VALIDATION_FAILED`（条目级全量一次报）
+
+#### Scenario: S9.4 条目校验矩阵（400 VALIDATION_FAILED + fieldErrors）
+- **WHEN** body 条目违例
+- **THEN** `items>10` → `fieldErrors.code=TOO_MANY_IMAGES`；`url` 非 `^https://` 前缀 →
+  `INVALID_IMAGE_URL`；`url`>500 码点、`alt`>200 码点、`alt` 非字符串 → 无专码长度/类型条
+  （与既有字段越限同格式）；同 body 内 `url` 重复 → `DUPLICATE_IMAGE_URL`；
+  元素非对象 → 400；多违例并存一次报全
+
+#### Scenario: S9.5 零新增防线
+- **WHEN** 本端点被调用
+- **THEN** 限流吃既有 `/admin/**` 30/min/operator 桶（R8），无新桶；顶层错误码零新增
+  （条目码是 fieldErrors.code 族，非顶层码）
+
 ## 数据结构（MySQL 8.4，utf8mb4_0900_ai_ci；列驼峰）
 
 迁移：`V3__content.sql`（cities/tags/attractions/attraction_guides/attraction_tags/scene_cards/guide_revision_log/page_view_stats/page_view_visitors/index_outbox/doc_embeddings）+ `V4__seed_content.sql`（仅 main profile `db/seed` 通道；test profile 钉回仅 migration）。表形状见归档 change §3（逐字一致，另 `page_view_visitors` 为 PV 去重存在性键、`doc_embeddings` 形状取 ai-assistant spec §3.1 首写提前建）。
 增量：`V9__transport.sql`（`attractions.transport JSON NULL`，纯加列，S2.7）+ `db/seed/V10__seed_transport.sql`（34 篇正文「Getting in」人工整理的结构化回填，仅 dev `db/seed` 通道）。**号位裁决**：回填必须排在加列之后——Flyway 按版本号排序且 `db/migration` 与 `db/seed` 共享版本空间（同 home spec 的号位顺延判例），故取 10 号而非改写 V4 的 INSERT。
+图集：`V16__attraction_images.sql`（`attraction_images`：`id CHAR(36)` PK、`attractionId CHAR(36) NOT NULL` FK→attractions、`url VARCHAR(500) NOT NULL`、`alt VARCHAR(200) NULL`、`sortOrder SMALLINT NOT NULL`、`createdAt DATETIME(3)`；`uk_img_attr_url(attractionId,url)` + `idx_img_attr_order(attractionId,sortOrder)`，R9/D1 行表裁决）+ `db/seed/V17__seed_attraction_images.sql`（34 景点 × 3 张 picsum 异角度 = 102 行，alt 人工整理含 `''` 撇号转义，仅 dev `db/seed` 通道，V10 同法）。
 
 ## 验收（归档时全绿）
 
 - [x] A1–A9 全部达成 — 证据与实测数字（含 A8 性能 P95、三方对照修复记录）见 archive/2026-12-24-add-attraction-guides/{specs/guides/spec.md, tasks.md}
 - [x] S2.7 交通结构化（F4 补齐，MVP 模块二）— 证据见 archive/2026-12-25-improve-guide-practical-info/tasks.md：`SchemaMigrationTest`+`GuidesQueryTest`+`AdminGuidesTest` 35/35、种子 34/34 篇 published 带 `transport`（门槛 ≥25）、`sh scripts/check.sh` RESULT: PASS
+- [x] R9/S2.8 景点图集（add-attraction-images，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-images/tasks.md：`AttractionImagesTest` 6/6（门/整组替换/判定顺序/校验矩阵/读面投影/draft 防探测）＋ `SchemaMigrationTest` V16 表形 ＋ 白名单键集（GET/PUT `items`→`{id,url,alt,sortOrder}`）＋ OpenAPI 快照 ＋ 后端全量 389 绿 ＋ 前端 `gallery.test.ts` 5例/241 全绿 ＋ V17 种子 dev 库 102 行/34 景点 ＋ 活体取证（admin PUT→详情投影仅{url,alt}→前端渲染 lazy+alt 兜底→违例 INVALID_IMAGE_URL/TOO_MANY_IMAGES→复原）＋ `sh scripts/check.sh` RESULT: PASS
