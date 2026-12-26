@@ -74,6 +74,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM email_verifications");   // add-account-security R12：验证凭据不跨用例残留（send 幂等判据）
         jdbc.update("DELETE FROM trip_profiles");
         jdbc.update("DELETE FROM users");
+        jdbc.update("DELETE FROM attraction_images");   // add-attraction-relations 补登记：V16 行不跨用例残留（id 不复用但聚合读会数到幽灵行）
         jdbc.update("DELETE FROM attraction_tags");
         jdbc.update("DELETE FROM attraction_guides");
         jdbc.update("DELETE FROM attractions");
@@ -90,6 +91,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM post_tags");  // add-community-placeholder V13（本期无读写方，仍须清表防跨用例残留）
         jdbc.update("DELETE FROM post_votes");     // add-community-engagement V14：计数聚合读的是明细，残留即串数
         jdbc.update("DELETE FROM post_favorites");
+        jdbc.update("DELETE FROM attraction_posts"); // add-attraction-relations V18：关联残留同样串双向投影（relatedPosts/attractions 数行）
         jdbc.update("DELETE FROM comments");       // V14 自引用 FK 后须整体删（父行仍被子行引用）
         jdbc.update("DELETE FROM community_waitlist");
         jdbc.update("DELETE FROM todo");   // add-todo-list V15：私有待办不跨用例残留（配额 5000 与 keyset 翻页都数行）

@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminContentController {
 
     static final Set<String> ATTRACT_FIELDS =
-            Set.of("slug", "nameEn", "nameZh", "cityCode", "addressEn", "lat", "lng",
+            Set.of("slug", "nameEn", "nameZh", "description", "cityCode", "addressEn", "lat", "lng",
                     "openHours", "transport", "ticketPriceNote", "coverUrl", "tags");
     static final Set<String> GUIDE_CREATE_FIELDS =
             Set.of("attractionId", "bodyMd", "requiresBooking", "passportChannelNote", "docsRequired",
@@ -41,6 +41,7 @@ public class AdminContentController {
             Set.of("slug", "title", "bodyMd", "scenarioTag", "sourceLinks", "lastVerifiedAt");
     static final Set<String> TAG_FIELDS = Set.of("name", "slug");
     static final Set<String> IMAGES_FIELDS = Set.of("items");
+    static final Set<String> POSTS_FIELDS = Set.of("items");
 
     private final ObjectMapper om = JsonMapper.builder().build();
     private final AdminContentService service;
@@ -92,6 +93,18 @@ public class AdminContentController {
     @PutMapping("/attractions/{id}/images")
     public Map<String, Object> replaceImages(@PathVariable("id") String id, @RequestBody String raw) {
         return service.replaceImages(id, parse(raw, IMAGES_FIELDS));
+    }
+
+    // ===== R10 景点↔帖子关联（add-attraction-relations；顶层白名单仅 items，条内 postId 归 Service） =====
+
+    @GetMapping("/attractions/{id}/posts")
+    public Map<String, Object> listLinkedPosts(@PathVariable("id") String id) {
+        return service.listLinkedPosts(id);
+    }
+
+    @PutMapping("/attractions/{id}/posts")
+    public Map<String, Object> replaceLinkedPosts(@PathVariable("id") String id, @RequestBody String raw) {
+        return service.replaceLinkedPosts(id, parse(raw, POSTS_FIELDS));
     }
 
     // ===== guides =====

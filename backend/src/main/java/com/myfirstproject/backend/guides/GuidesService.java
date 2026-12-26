@@ -36,6 +36,16 @@ public class GuidesService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final String SLUG_RE = "^[a-z0-9]+(-[a-z0-9]+)*$";
     private static final int PAGE_SIZE = 20;
+    /**
+     * 列表两轨（R1 游标轨 / R11 nameEn offset 轨）共用的取数列与可见性谓词
+     * （community PostsFeedService.SELECT_COLUMNS 同法：两条 SQL 迟早一条改了另一条没改）。
+     * 抽常量不改缺省轨<b>发出的 SQL 文本</b>——S11.1 的"一字不改"钉的是发出去的串与绑定槽，
+     * GuidesQueryTest S1.1/S1.5 旧用例即零漂移哨兵。
+     */
+    private static final String LIST_COLUMNS =
+            "SELECT g.id, g.publishedAt, g.lastVerifiedAt, a.slug, a.nameEn, a.cityCode, a.coverUrl, a.ticketPriceNote"
+                    + " FROM attraction_guides g JOIN attractions a ON a.id = g.attractionId"
+                    + " WHERE g.status = 'published' AND a.status = 'published'";
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
     private final JdbcTemplate jdbc;
@@ -61,7 +71,15 @@ public class GuidesService {
 
     // ===== R1 列表 =====
 
-    public Map<String, Object> list(String city, String tag, String cursor, String userIdOrNull) {
+    /**
+     * R11（add-attraction-relations design D5）：排序两轨。{@code publishedAt}（含缺省）走
+     * R1 现状游标轨——那条 SQL、绑定槽 (city,tag)、页大小一律不动；{@code nameEn} 走 offset 轨。
+     * 分页机制按排序分轨：游标是默认全序上的坐标，打到名称序上是用法错误（community R13 D2 同判）。
+     *
+     * @param sortRaw 原始串，白名单裁决在 {@link #parseSort}——Controller 只透传
+     */
+    public Map<String, Object> list(String city, String tag, String cursor, String sortRaw,
+                                    String pageRaw, String sizeRaw, String userIdOrNull) {
         String cityOrNull = blankToNull(city);
         String tagOrNull = blankToNull(tag);
         if (cityOrNull != null) {
@@ -81,19 +99,16 @@ public class GuidesService {
             tagId = ids.get(0);
         }
 
-        StringBuilder sql = new StringBuilder(
-                "SELECT g.id, g.publishedAt, g.lastVerifiedAt, a.slug, a.nameEn, a.cityCode, a.coverUrl, a.ticketPriceNote"
-                        + " FROM attraction_guides g JOIN attractions a ON a.id = g.attractionId"
-                        + " WHERE g.status = 'published' AND a.status = 'published'");
+        Sort sort = parseSort(sortRaw);
+        if (sort == Sort.NAME_EN) {
+            return listByNameEn(cityOrNull, tagId, cursor, pageRaw, sizeRaw);
+        }
+        // S11.1：缺省轨上出现 offset 参数是"两套分页机制并存"的误用，拒而不忽略（design D5）。
+        rejectOffsetOnDefaultTrack(pageRaw, sizeRaw);
+
+        StringBuilder sql = new StringBuilder(LIST_COLUMNS);
         List<Object> args = new ArrayList<>();
-        if (cityOrNull != null) {
-            sql.append(" AND a.cityCode = ?");
-            args.add(cityOrNull);
-        }
-        if (tagId != null) {
-            sql.append(" AND EXISTS (SELECT 1 FROM attraction_tags at WHERE at.attractionId = a.id AND at.tagId = ?)");
-            args.add(tagId);
-        }
+        appendFilters(sql, args, cityOrNull, tagId);
         if (cursor != null && !cursor.isEmpty()) {
             CursorService.CursorPoint p = cursors.parse(cityOrNull, tagOrNull, cursor);
             sql.append(" AND (g.publishedAt < ? OR (g.publishedAt = ? AND g.id < ?))");
@@ -111,15 +126,7 @@ public class GuidesService {
         List<Object> items = new ArrayList<>();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         for (Map<String, Object> row : page) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("slug", row.get("slug"));
-            item.put("nameEn", row.get("nameEn"));
-            item.put("cityCode", row.get("cityCode"));
-            item.put("coverUrl", row.get("coverUrl"));
-            item.put("ticketPriceNote", row.get("ticketPriceNote"));
-            item.put("publishedAt", isoMillis(toLdt(row.get("publishedAt"))));
-            item.put("stale", isStale(toDate(row.get("lastVerifiedAt")), today));
-            items.add(item);
+            items.add(card(row, today));
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", items);
@@ -128,6 +135,143 @@ public class GuidesService {
                         (String) page.get(PAGE_SIZE - 1).get("id"))
                 : null);
         return body;
+    }
+
+    /** 列表卡片投影（S1.1 键序）：两轨共用，出参形状不可能因排序轨而分叉。 */
+    private static Map<String, Object> card(Map<String, Object> row, LocalDate today) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("slug", row.get("slug"));
+        item.put("nameEn", row.get("nameEn"));
+        item.put("cityCode", row.get("cityCode"));
+        item.put("coverUrl", row.get("coverUrl"));
+        item.put("ticketPriceNote", row.get("ticketPriceNote"));
+        item.put("publishedAt", isoMillis(toLdt(row.get("publishedAt"))));
+        item.put("stale", isStale(toDate(row.get("lastVerifiedAt")), today));
+        return item;
+    }
+
+    /** 两轨共用的筛选谓词（city 等值 + tag EXISTS 子查询）与绑定槽追加。 */
+    private static void appendFilters(StringBuilder sql, List<Object> args, String cityOrNull, String tagId) {
+        if (cityOrNull != null) {
+            sql.append(" AND a.cityCode = ?");
+            args.add(cityOrNull);
+        }
+        if (tagId != null) {
+            sql.append(" AND EXISTS (SELECT 1 FROM attraction_tags at WHERE at.attractionId = a.id AND at.tagId = ?)");
+            args.add(tagId);
+        }
+    }
+
+    /**
+     * nameEn 轨（S11.2）：offset 分页 + {@code nameEn ASC, g.id ASC} 确定序。
+     * 不做 keyset 的理由见 design D5（CursorService 五段 payload 第三段是 datetime 毫秒，
+     * 字符串键要塞进去就得动已签字的共享游标口径）。
+     */
+    private Map<String, Object> listByNameEn(String cityOrNull, String tagId, String cursor,
+                                             String pageRaw, String sizeRaw) {
+        OffsetWindow w = parseOffset(pageRaw, sizeRaw);   // 参数形状先判：非法值归校验码
+        if (cursor != null && !cursor.isEmpty()) {
+            // S11.3：与游标内容无关的组合错误，走游标码（同四成因同族、同判词），
+            // 不给"忽略 cursor 当第一页"的伪装空间。
+            throw CursorService.invalidCursor();
+        }
+        StringBuilder sql = new StringBuilder(LIST_COLUMNS);
+        List<Object> args = new ArrayList<>();
+        appendFilters(sql, args, cityOrNull, tagId);
+        sql.append(" ORDER BY a.nameEn ASC, g.id ASC LIMIT ").append(w.size())
+                .append(" OFFSET ").append((w.page() - 1) * w.size());
+        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+
+        List<Object> items = new ArrayList<>();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        for (Map<String, Object> row : rows) {
+            items.add(card(row, today));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", items);   // 越过末尾 → 200 空 items（S1.3 精神）
+        body.put("nextCursor", null);  // 恒 null：offset 轨不签出游标（R13 S13.6 同判）
+        return body;
+    }
+
+    /** sort 白名单（S11.4）：null（缺省）即默认序；其余取值含空串一律 400，不回落、不 500。 */
+    private static Sort parseSort(String raw) {
+        if (raw == null) {
+            return Sort.PUBLISHED_AT;
+        }
+        switch (raw) {
+            case "publishedAt":
+                return Sort.PUBLISHED_AT;
+            case "nameEn":
+                return Sort.NAME_EN;
+            default:
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                        "Some fields need attention.",
+                        List.of(new ApiException.FieldError("sort", "Must be publishedAt or nameEn.")));
+        }
+    }
+
+    /** 缺省轨上 offset 参数按<b>存在</b>即拒（S11.1 双分页机制禁并存），取值好坏无关。 */
+    private static void rejectOffsetOnDefaultTrack(String pageRaw, String sizeRaw) {
+        List<ApiException.FieldError> errors = new ArrayList<>();
+        if (hasText(pageRaw)) {
+            errors.add(new ApiException.FieldError("page", "Only supported with sort=nameEn."));
+        }
+        if (hasText(sizeRaw)) {
+            errors.add(new ApiException.FieldError("size", "Only supported with sort=nameEn."));
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                    "Some fields need attention.", errors);
+        }
+    }
+
+    /**
+     * offset 轨页参数（S11.2）：page≥1 缺省 1、size 缺省 20。与 community {@code Paging.of}
+     * 的唯一口径差异：<b>size 超上限是 400 而不是钳制</b>——本页上限即 R1 页大小 20，
+     * 多要不要由调用方说清（钳制会让客户端以为拿到了 21 条）。多违例一次报全同族。
+     */
+    private static OffsetWindow parseOffset(String pageRaw, String sizeRaw) {
+        List<ApiException.FieldError> errors = new ArrayList<>();
+        int page = intParam(pageRaw, 1, "page", errors);
+        int size = intParam(sizeRaw, PAGE_SIZE, "size", errors);
+        if (sizeRaw != null && !sizeRaw.isBlank() && (size < 1 || size > PAGE_SIZE)) {
+            errors.add(new ApiException.FieldError("size", "Must be between 1 and " + PAGE_SIZE + "."));
+            size = PAGE_SIZE;
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                    "Some fields need attention.", errors);
+        }
+        return new OffsetWindow(page, size);
+    }
+
+    private static int intParam(String raw, int defaultValue, String field,
+                                List<ApiException.FieldError> errors) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) {
+                errors.add(new ApiException.FieldError(field, "Must be 1 or greater."));
+                return defaultValue;
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            errors.add(new ApiException.FieldError(field, "Must be an integer."));
+            return defaultValue;
+        }
+    }
+
+    private static boolean hasText(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    private record OffsetWindow(int page, int size) {
+    }
+
+    private enum Sort {
+        PUBLISHED_AT, NAME_EN
     }
 
     /** 公开标签字典（3.2 筛选条结构推导，只读最小集）。 */
@@ -150,7 +294,7 @@ public class GuidesService {
             throw attractionNotFound(); // S2.5 与不存在同形状，不报 400 泄露规则
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT a.id AS attrId, a.nameEn, a.nameZh, a.cityCode, a.addressEn, a.lat, a.lng, a.openHours,"
+                "SELECT a.id AS attrId, a.nameEn, a.nameZh, a.description, a.cityCode, a.addressEn, a.lat, a.lng, a.openHours,"
                         + " a.transport, a.ticketPriceNote, a.coverUrl, g.id AS guideId, g.bodyMd, g.requiresBooking,"
                         + " g.passportChannelNote, g.docsRequired, g.paymentNote, g.checklist, g.sourceLinks,"
                         + " g.lastVerifiedAt, g.publishedAt"
@@ -166,6 +310,7 @@ public class GuidesService {
         Map<String, Object> attr = new LinkedHashMap<>();
         attr.put("nameEn", row.get("nameEn"));
         attr.put("nameZh", row.get("nameZh"));
+        attr.put("description", row.get("description")); // S2.6 可空标量清单：NULL 原样（V18）
         attr.put("cityCode", row.get("cityCode"));
         attr.put("addressEn", row.get("addressEn"));
         attr.put("lat", row.get("lat"));
@@ -195,6 +340,21 @@ public class GuidesService {
         body.put("attraction", attr);
         body.put("guide", guide);
         body.put("publishedAt", isoMillis(toLdt(row.get("publishedAt"))));
+        // S2.9（add-attraction-relations）：关联帖读面——status<>'offline' 是帖公开可见集单源谓词
+        // （community PostsFeedService.READABLE 同判据）；≤10 由写面上限 R10 保证，不重复设限；
+        // sortOrder 升序、恒数组（无行 []），整组替换 PUT 后即时生效（无缓存层，S2.8 同保障）。
+        List<Map<String, Object>> relatedPosts = new ArrayList<>();
+        for (Map<String, Object> pr : jdbc.queryForList(
+                "SELECT p.id, p.title, p.publishedAt FROM attraction_posts ap JOIN posts p ON p.id = ap.postId"
+                        + " WHERE ap.attractionId = ? AND p.status <> 'offline' ORDER BY ap.sortOrder",
+                row.get("attrId"))) {
+            Map<String, Object> rp = new LinkedHashMap<>();
+            rp.put("id", pr.get("id"));
+            rp.put("title", pr.get("title"));
+            rp.put("publishedAt", isoMillis(toLdt(pr.get("publishedAt"))));
+            relatedPosts.add(rp);
+        }
+        body.put("relatedPosts", relatedPosts);
 
         pv.recordAsync("attraction", (String) row.get("attrId"), userId, ip); // S2.3：数据就绪后异步，失败不影响响应
         return body;

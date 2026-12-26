@@ -1,5 +1,6 @@
 package com.myfirstproject.backend.home;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,22 @@ public class PostsController {
         body.put("commentCount", commentService.countTopLevel(id));
         body.put("upCount", votes.upCount());
         body.put("downCount", votes.downCount());
+        // add-attraction-relations（home R5 S5.1）：末键 attractions——仅 published 景点（挂 draft
+        // 零泄露），挂链时间 createdAt DESC、slug ASC 决胜、LIMIT 10 兜底（写面上限 R10 的保险丝）；
+        // 恒数组，生效时限随本响应 s-maxage=60（接受项登记 D3）。
+        List<Map<String, Object>> attractions = new ArrayList<>();
+        for (Map<String, Object> ar : jdbc.queryForList(
+                "SELECT a.slug, a.nameEn, a.cityCode FROM attraction_posts ap"
+                        + " JOIN attractions a ON a.id = ap.attractionId"
+                        + " WHERE ap.postId = ? AND a.status = 'published'"
+                        + " ORDER BY ap.createdAt DESC, a.slug ASC LIMIT 10", id)) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("slug", ar.get("slug"));
+            item.put("nameEn", ar.get("nameEn"));
+            item.put("cityCode", ar.get("cityCode"));
+            attractions.add(item);
+        }
+        body.put("attractions", attractions);
         res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
         return body;
     }

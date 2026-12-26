@@ -23,14 +23,21 @@ public class GuidesController {
         this.guides = guides;
     }
 
+    /**
+     * R11 起多三个查询参数。Controller 只做透传，白名单/越界/游标组合的裁决全在
+     * {@link GuidesService#list} 单源（community R13 D1 同判：分诊写在两处就会只改一处）。
+     */
     @GetMapping("/api/v1/attractions")
     public Map<String, Object> list(@RequestParam(value = "city", required = false) String city,
                                     @RequestParam(value = "tag", required = false) String tag,
                                     @RequestParam(value = "cursor", required = false) String cursor,
+                                    @RequestParam(value = "sort", required = false) String sort,
+                                    @RequestParam(value = "page", required = false) String page,
+                                    @RequestParam(value = "size", required = false) String size,
                                     HttpServletRequest req) {
         Optional<String> sub = AuthContext.optional().map(c -> c.sub());
         guides.readGate(sub.orElse(null), clientIp(req));
-        return guides.list(city, tag, cursor, sub.orElse(null));
+        return guides.list(city, tag, cursor, sort, page, size, sub.orElse(null));
     }
 
     @GetMapping("/api/v1/attractions/{slug}")

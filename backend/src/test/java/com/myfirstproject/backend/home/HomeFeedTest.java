@@ -402,10 +402,13 @@ class HomeFeedTest extends AbstractIntegrationTest {
         Resp r = send("GET", "/api/v1/posts/" + withCard);
         assertThat(r.status()).as(r.body()).isEqualTo(200);
         JsonNode b = json(r.body());
+        // add-attraction-relations（home R5 S5.1 键集扩展）：末键 attractions 恒在，
+        // 内容口径（published-only / 定序 / LIMIT 10）归 guides 侧 AttractionRelationsTest 钉。
         assertThat(b.propertyNames())
                 .containsExactlyInAnyOrder("id", "title", "bodyMd", "cardSlug",
                         "publishedAt", "replyCount", "authorType",
-                        "commentCount", "upCount", "downCount");
+                        "commentCount", "upCount", "downCount", "attractions");
+        assertThat(b.path("attractions")).as("无挂链恒数组且为空").isEmpty();
         assertThat(b.path("id").asString()).isEqualTo(withCard);
         assertThat(b.path("bodyMd").asString()).isEqualTo("# md body"); // 渲染在前端，服务端原样
         assertThat(b.path("cardSlug").asString()).isEqualTo("detail-card");

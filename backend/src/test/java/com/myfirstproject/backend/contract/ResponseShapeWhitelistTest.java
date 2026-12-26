@@ -44,9 +44,20 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             {"id", "postId", "parentCommentId", "content", "authorId", "createdAt", "updatedAt"};
     private static final String[] FAVORITE_ITEM_KEYS =
             {"postId", "title", "excerpt", "replyCount", "publishedAt", "favoritedAt"};
+    // add-attraction-relations（home R5）：末键 attractions——只多这一键，前十键零位移
     private static final String[] DETAIL_KEYS =
             {"id", "title", "bodyMd", "cardSlug", "publishedAt", "replyCount", "authorType",
-                    "commentCount", "upCount", "downCount"};
+                    "commentCount", "upCount", "downCount", "attractions"};
+    private static final String[] ATTRACTING_ATTRACTION_KEYS = {"slug", "nameEn", "cityCode"};
+    // guides R2（同 change 的 MODIFIED 块）：attraction 块加 description、聚合加 relatedPosts
+    private static final String[] ATTRACTION_BLOCK_KEYS =
+            {"nameEn", "nameZh", "description", "cityCode", "addressEn", "lat", "lng", "openHours",
+                    "transport", "ticketPriceNote", "coverUrl", "images"};
+    private static final String[] GUIDE_BLOCK_KEYS =
+            {"bodyMd", "requiresBooking", "passportChannelNote", "docsRequired", "paymentNote",
+                    "checklist", "sourceLinks", "lastVerifiedAt", "stale"};
+    private static final String[] RELATED_POST_KEYS = {"id", "title", "publishedAt"};
+    private static final String[] ADMIN_LINK_KEYS = {"postId", "title", "sortOrder"};
     private static final String[] POST_FEED_PAGE_KEYS = {"list", "total", "page", "size", "nextCursor"};
     private static final String[] POST_FEED_ITEM_KEYS =
             {"postId", "title", "excerpt", "publishedAt", "commentCount", "upCount", "favoriteCount"};
@@ -320,5 +331,68 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(keys(body.path("data"))).containsExactly("current");
         assertThat(keys(body.path("data").path("current"))).containsExactly(todoKeys);
         assertThat(body.path("data").path("current").path("userId").isMissingNode()).as(conflict.body()).isTrue();
+    }
+
+    // ===== add-attraction-relations（guides R10/R11 + home R5）=====
+
+    /** SQL 直插 published 景点（带 description）＋攻略对 → attrId（AttractionRelationsTest 同法）。 */
+    private String seedGuidePair(String slug) {
+        String attrId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, description,"
+                        + " createdAt, updatedAt) VALUES (?, ?, ?, 'CN-BJ', 'published', ?, ?, ?)",
+                attrId, "Shape " + slug, slug, "Shape description.", now, now);
+        jdbc.update("INSERT INTO attraction_guides (id, attractionId, bodyMd, requiresBooking, sourceLinks,"
+                        + " lastVerifiedAt, status, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, ?, '# b', 0, ?, ?, 'published', ?, ?, ?)",
+                UUID.randomUUID().toString(), attrId, "[{\"title\":\"o\",\"url\":\"https://official.test\"}]",
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC), now, now, now);
+        return attrId;
+    }
+
+    /** SQL 直插 published 帖 → postId（详情页可见态）。 */
+    private String seedPost(String title) {
+        String postId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, status, replyCount, publishedAt, createdAt, updatedAt)"
+                        + " VALUES (?, ?, 'body', 'open', 3, ?, ?, ?)", postId, title, now, now, now);
+        return postId;
+    }
+
+    @Test
+    @DisplayName("add-attraction-relations：景点详情 description/relatedPosts、admin 挂链回显、帖详情 attractions 键集恰好")
+    void attractionRelationsExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-relations@x.com");
+        setAdminUserIds(s.userId());
+        String bearer = "Bearer " + s.accessToken();
+        String slug = "shape-rel-" + UUID.randomUUID().toString().substring(0, 8);
+        String attrId = seedGuidePair(slug);
+        String postId = seedPost("Relations shape");
+        jdbc.update("INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt)"
+                + " VALUES (?, ?, 0, NOW(3))", attrId, postId);
+
+        Resp detail = send("GET", "/api/v1/attractions/" + slug);
+        assertThat(detail.status()).as(detail.body()).isEqualTo(200);
+        JsonNode body = json(detail.body());
+        assertThat(keys(body)).containsExactly("attraction", "guide", "publishedAt", "relatedPosts");
+        assertThat(keys(body.path("attraction"))).containsExactly(ATTRACTION_BLOCK_KEYS);
+        assertThat(keys(body.path("guide"))).containsExactly(GUIDE_BLOCK_KEYS);
+        assertThat(keys(body.path("relatedPosts").get(0))).containsExactly(RELATED_POST_KEYS);
+
+        Resp put = sendBody("PUT", "/api/v1/admin/attractions/" + attrId + "/posts",
+                "{\"items\":[{\"postId\":\"" + postId + "\"}]}", AUTHORIZATION, bearer);
+        assertThat(put.status()).as(put.body()).isEqualTo(200);
+        assertThat(keys(json(put.body()))).containsExactly("items");
+        assertThat(keys(json(put.body()).path("items").get(0))).containsExactly(ADMIN_LINK_KEYS);
+
+        Resp get = send("GET", "/api/v1/admin/attractions/" + attrId + "/posts", AUTHORIZATION, bearer);
+        assertThat(get.status()).as(get.body()).isEqualTo(200);
+        assertThat(keys(json(get.body()).path("items").get(0))).containsExactly(ADMIN_LINK_KEYS);
+
+        Resp post = send("GET", "/api/v1/posts/" + postId);
+        assertThat(post.status()).as(post.body()).isEqualTo(200);
+        JsonNode postBody = json(post.body());
+        assertThat(keys(postBody)).containsExactly(DETAIL_KEYS);
+        assertThat(keys(postBody.path("attractions").get(0))).containsExactly(ATTRACTING_ATTRACTION_KEYS);
     }
 }

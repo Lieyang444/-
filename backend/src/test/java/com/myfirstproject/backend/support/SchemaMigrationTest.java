@@ -21,9 +21,9 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16：V4/V6/V10/V17 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -523,5 +523,77 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 .as("alt 缺省即 NULL=前端兜底位（design D8）").isNull();
         jdbc.update("DELETE FROM attraction_images WHERE id = ?", imgId);
         jdbc.update("DELETE FROM attractions WHERE id = ?", attrId);
+    }
+
+    /**
+     * add-attraction-relations tasks 1.1：V18——`attraction_posts` 复合 PK `(attractionId,postId)`
+     * 即"同一对景点↔帖只一行"的事实源（design D1，post_votes/post_favorites 同法）＋
+     * idx_ap_attr_order（景点侧有序读）＋ idx_ap_post（帖侧投影反查）＋ 双向 FK RESTRICT；
+     * 同迁移给 attractions 加可空标量 description VARCHAR(300)（D4）。
+     */
+    @Test
+    void attractionPostsTableAndDescriptionColumnInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_posts' ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("attractionId:char(36):NO", "postId:char(36):NO",
+                        "sortOrder:smallint:NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_posts WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (attractionId, postId)").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("attractionId", "postId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_posts WHERE Key_name = 'idx_ap_attr_order'"))
+                .as("景点侧运营读键 (attractionId, sortOrder)")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("attractionId", "sortOrder");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_posts WHERE Key_name = 'idx_ap_post'"))
+                .as("帖侧投影反查键").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("postId");
+
+        LocalDateTime now = LocalDateTime.now();
+        String attrId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                        + " VALUES (?, 'Relation Attr', 'relation-attr', 'CN-BJ', 'draft', ?, ?)", attrId, now, now);
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "relations-schema@x.com");
+        String postId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, userId, authorType, publishedAt, createdAt, updatedAt)"
+                + " VALUES (?, 't', 'b', ?, 'user', ?, ?, ?)", postId, userId, now, now, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt)"
+                        + " VALUES ('no-such-attr', ?, 0, ?)", postId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ap_attr
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt)"
+                        + " VALUES (?, 'no-such-post', 0, ?)", attrId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ap_post
+        jdbc.update("INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt) VALUES (?, ?, 0, ?)",
+                attrId, postId, now);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt) VALUES (?, ?, 1, ?)",
+                attrId, postId, now))
+                .isInstanceOf(DuplicateKeyException.class); // 复合 PK：换 sortOrder 也长不出第二行
+        jdbc.update("DELETE FROM attraction_posts WHERE attractionId = ? AND postId = ?", attrId, postId);
+        jdbc.update("DELETE FROM posts WHERE id = ?", postId);
+        jdbc.update("DELETE FROM attraction_tags WHERE attractionId = ?", attrId);
+        jdbc.update("DELETE FROM attractions WHERE id = ?", attrId);
+
+        // description：V18 纯加列（V9 transport 同法），可空标量、缺省 NULL
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE"
+                        + " FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
+                        + " AND TABLE_NAME = 'attractions' AND COLUMN_NAME = 'description'"))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.get("DATA_TYPE")).isEqualTo("varchar");
+                    assertThat(((Number) r.get("CHARACTER_MAXIMUM_LENGTH")).longValue()).isEqualTo(300L);
+                    assertThat(r.get("IS_NULLABLE")).isEqualTo("YES");
+                });
+        String attrId2 = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt)"
+                        + " VALUES (?, 'Desc Attr', 'desc-attr', 'CN-BJ', ?, ?)", attrId2, now, now);
+        assertThat(jdbc.queryForObject("SELECT description FROM attractions WHERE id = ?", String.class, attrId2))
+                .as("缺省即 NULL（S2.6 可空标量口径）").isNull();
+        jdbc.update("UPDATE attractions SET description = ? WHERE id = ?",
+                "A short lede about the place.", attrId2);
+        assertThat(jdbc.queryForObject("SELECT description FROM attractions WHERE id = ?", String.class, attrId2))
+                .isEqualTo("A short lede about the place.");
+        jdbc.update("DELETE FROM attractions WHERE id = ?", attrId2);
     }
 }

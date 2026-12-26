@@ -65,6 +65,7 @@ public class AdminContentService {
         }
         String nameEn = textOrErr(body, "nameEn", 120, true, errs);
         String nameZh = textOrErr(body, "nameZh", 120, false, errs);
+        String description = textOrErr(body, "description", 300, false, errs); // R6（V18/D4）
         String cityCode = textOrErr(body, "cityCode", 6, true, errs);
         if (cityCode != null) {
             checkCity(cityCode, errs);
@@ -82,10 +83,10 @@ public class AdminContentService {
         String id = Uuid7.next();
         LocalDateTime now = nowTs();
         try {
-            jdbc.update("INSERT INTO attractions (id, nameEn, nameZh, slug, cityCode, addressEn, lat, lng,"
+            jdbc.update("INSERT INTO attractions (id, nameEn, nameZh, description, slug, cityCode, addressEn, lat, lng,"
                             + " openHours, transport, ticketPriceNote, coverUrl, status, createdAt, updatedAt)"
-                            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
-                    id, nameEn, nameZh, slug, cityCode, addressEn, geo[0], geo[1], openHours, transport, price, coverUrl, now, now);
+                            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
+                    id, nameEn, nameZh, description, slug, cityCode, addressEn, geo[0], geo[1], openHours, transport, price, coverUrl, now, now);
         } catch (DuplicateKeyException e) {
             throw slugTaken();
         }
@@ -106,6 +107,7 @@ public class AdminContentService {
             errs.add(new FieldError("nameEn", "Length or format is out of bounds.")); // 非空列不可清空
         }
         String nameZh = textOrErr(body, "nameZh", 120, false, errs);
+        String description = textOrErr(body, "description", 300, false, errs); // 可空标量语义随 paymentNote（D4）
         String cityCode = textOrErr(body, "cityCode", 6, false, errs);
         if (cityCode != null) {
             checkCity(cityCode, errs);
@@ -125,6 +127,7 @@ public class AdminContentService {
         if (body.has("slug")) { sets.add("slug = ?"); args.add(slug); }
         if (body.has("nameEn")) { sets.add("nameEn = ?"); args.add(nameEn); }
         if (body.has("nameZh")) { sets.add("nameZh = ?"); args.add(nameZh); }
+        if (body.has("description")) { sets.add("description = ?"); args.add(description); }
         if (body.has("cityCode")) { sets.add("cityCode = ?"); args.add(cityCode); }
         if (body.has("addressEn")) { sets.add("addressEn = ?"); args.add(addressEn); }
         if (body.has("ticketPriceNote")) { sets.add("ticketPriceNote = ?"); args.add(price); }
@@ -182,6 +185,7 @@ public class AdminContentService {
         out.put("slug", row.get("slug"));
         out.put("nameEn", row.get("nameEn"));
         out.put("nameZh", row.get("nameZh"));
+        out.put("description", row.get("description"));
         out.put("cityCode", row.get("cityCode"));
         out.put("addressEn", row.get("addressEn"));
         out.put("lat", decimal(row.get("lat")));
@@ -966,6 +970,78 @@ public class AdminContentService {
                     Uuid7.next(), attractionId, rows.get(i)[0], rows.get(i)[1], i, now);
         }
         return listImages(attractionId); // 回显与 GET 同一查询——字节同源
+    }
+
+    // ===== R10 景点↔帖子关联（add-attraction-relations；整组替换，D2：控制器分诊 → 存在性 → 条目校验） =====
+
+    /** GET 回显：{postId,title,sortOrder} 升序——title 供运营核对（S10.1），公开面另有谓词（S2.9）。 */
+    public Map<String, Object> listLinkedPosts(String attractionId) {
+        single("SELECT id FROM attractions WHERE id = ?", attractionId); // S10.3 存在性先行
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", jdbc.queryForList(
+                "SELECT ap.postId, p.title, ap.sortOrder FROM attraction_posts ap"
+                        + " JOIN posts p ON p.id = ap.postId WHERE ap.attractionId = ? ORDER BY ap.sortOrder",
+                attractionId));
+        return out;
+    }
+
+    /**
+     * PUT 整组替换（S10.2）：服务端按数组序重排 0..n-1、全删全插单事务——复合 PK 无代理 id，
+     * 连发同一 body <b>行级字节一致</b>（强于 R9 的集合收敛）。offline 帖允许挂链（D2：
+     * 写面只查存在性不查 status，可见性由读面 S2.9 单源谓词裁决，帖下线不级联清链）。
+     */
+    @Transactional
+    public Map<String, Object> replaceLinkedPosts(String attractionId, JsonNode body) {
+        single("SELECT id FROM attractions WHERE id = ?", attractionId); // 存在性先于条目校验（S10.3）
+        List<FieldError> errs = new ArrayList<>();
+        JsonNode items = body.get("items");
+        if (items == null || !items.isArray()) {
+            errs.add(new FieldError("items", "Must be an array of link objects."));
+            throw invalid(errs);
+        }
+        if (items.size() > 10) {
+            errs.add(new FieldError("items", "At most 10 posts are accepted.", "TOO_MANY_POSTS"));
+        }
+        List<String> rows = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < items.size(); i++) {
+            JsonNode it = items.get(i);
+            if (!it.isObject()) {
+                errs.add(new FieldError("items", "Each item must be an object."));
+                continue;
+            }
+            String f = "items[" + i + "]";
+            for (String name : it.propertyNames()) {
+                if (!"postId".equals(name)) {
+                    errs.add(new FieldError(f, "Field '" + name + "' has no place in a link item."));
+                }
+            }
+            JsonNode idN = it.get("postId");
+            if (idN == null || !idN.isTextual()) {
+                errs.add(new FieldError(f + ".postId", "This field is required and must be a string."));
+                continue;
+            }
+            String postId = idN.asText();
+            if (!seen.add(postId)) {
+                errs.add(new FieldError(f + ".postId", "The same postId appears twice in one group.",
+                        "DUPLICATE_POST_ID"));
+            } else if (jdbc.queryForList("SELECT id FROM posts WHERE id = ?", postId).isEmpty()) {
+                errs.add(new FieldError(f + ".postId", "No such post (any status).", "POST_UNKNOWN")); // 非法 uuid 形状查无即同码
+            } else {
+                rows.add(postId);
+            }
+        }
+        if (!errs.isEmpty()) {
+            throw invalid(errs); // 多违例一次报全（S10.4）
+        }
+        jdbc.update("DELETE FROM attraction_posts WHERE attractionId = ?", attractionId);
+        LocalDateTime now = nowTs();
+        for (int i = 0; i < rows.size(); i++) {
+            jdbc.update("INSERT INTO attraction_posts (attractionId, postId, sortOrder, createdAt)"
+                            + " VALUES (?, ?, ?, ?)",
+                    attractionId, rows.get(i), i, now);
+        }
+        return listLinkedPosts(attractionId); // 回显与 GET 同一查询——字节同源
     }
 
     // ===== 封套 / 形态助手 =====
