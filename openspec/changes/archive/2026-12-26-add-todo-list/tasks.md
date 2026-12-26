@@ -85,7 +85,11 @@
       再 DELETE 404 字节一致（`TODO_NOT_FOUND`）；SQL 种子至 5000 后真写面 POST 第
       5001 条 → 409 `QUOTA_EXCEEDED`；连打 PATCH 第 22 次写（全链已耗 8 格写桶）→ 429
       `RATE_LIMITED` + `Retry-After: 59`；取证数据 residue=0，双服务用后停服
-- [ ] 9.4 归档：第 2 节各 Requirement 合入新建 `openspec/specs/todo/spec.md`
+- [x] 9.4 归档：第 2 节各 Requirement 合入新建 `openspec/specs/todo/spec.md`
       （R1–R6 编号，D1/D2/D3 偏离更正写进正文）；两 README 索引同步；目录移入
-      `changes/archive/<date>-add-todo-list/` — 验证：check.sh 复跑绿 + 无残留旧路径
-- [ ] 9.5 提交（实现与文档归档分两笔）
+      `changes/archive/<date>-add-todo-list/` — 验证：check.sh 复跑绿 + 无残留旧路径。
+      复跑 `RESULT: PASS`（30 [ok]，exit 0，"无进行中 change"）；全库 grep
+      `changes/add-todo-list`（除归档路径与合流自标注外）零命中
+- [x] 9.5 提交（实现与文档归档分两笔）：实现笔 `7d51c32`（V15+五端点+前端+perf，
+      tasks 1.x–5.1）；文档笔随后（specs/todo 合流、error-codes 六新增+三并轨、
+      双 README 索引、本目录归档移动与 9.x 勾选）

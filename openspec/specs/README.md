@@ -15,6 +15,7 @@
 | guides | `guides/spec.md` | 2026-12-25（合流自 add-attraction-guides、improve-guide-practical-info：R2 S2.7 交通结构化 ＋ R6 `transport` 行） |
 | home | `home/spec.md` | 2026-12-25（合流自 add-home-feed 与 add-community-engagement：MODIFIED R5 详情 +`commentCount`/`upCount`/`downCount` ＋ S5.4 `replyCount` 口径裁决） |
 | qa | `qa/spec.md` | 2026-12-24（合流自 add-ai-assistant） |
+| todo | `todo/spec.md` | 2026-12-26（新建自 add-todo-list：R1–R6 ＋ V15 ＋ D1 `/api/v1` 前缀 / D2 游标复用 `CursorService` / D3 UUIDv7+小写形状校验 三处落点更正入正文；错误码六新增并轨三既有行见 `error-codes.md`） |
 
 另：全站错误码登记表见 `error-codes.md`（architecture.md §3.4）。
 
