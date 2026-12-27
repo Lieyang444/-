@@ -128,4 +128,4 @@
 
 #### Scenario: S6.2 封套化须先改 spec
 - **WHEN** 有人提出把某能力或全站的成功体包成统一封套
-- **THEN** 该 change 的 proposal 里 SHALL 先列出受影响的能力 spec 及其 Scenario 编号并整块修订；只改实现不改 spec 的封套化 SHALL 在提案评审阶段被驳回
+- **THEN** 该 change 的 proposal 里 SHALL 先列出受影响的能力 spec 及其 Scenario 编号并整块修订；只改实现不改 spec 的封套化 SHALL 在提案评审阶段被驳回。该驳回由可执行门禁落实：`openspec/changes/templates/proposal.md` 登记必填项，`scripts/check.sh` 第 3 节对进行中 change 检出「封套化提案缺少 `specs/<capability>` 与 Scenario 编号或缺少对应 delta」时判 `[FAIL]`

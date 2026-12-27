@@ -86,8 +86,10 @@
   `{imageId, visionDescription}`。仅 `image/jpeg|image/png`；≤10MB。
   超限 → 413 `IMAGE_TOO_LARGE`；mime 不符/解码失败 → 400 `INVALID_IMAGE`
   （以 magic bytes 复核，不信任客户端 Content-Type）。
-- **S5.2 归属与 TTL**：`imageId` 非本人 → 404 `IMAGE_NOT_FOUND`；行保留 30 天后由定时任务删除
-  （BLOB + visionDescription 同删）。过期后 ask 引用 → 404。
+- **S5.2 归属与 TTL**：`imageId` 非本人 → 404 `IMAGE_NOT_FOUND`；行保留 30 天后由定时任务清理
+  **BLOB 与 `visionDescription`**：无 `chat_messages` 引用的过期行整行删除；仍被历史消息引用的过期行
+  因 `fk_cm_image` RESTRICT 保留壳行（`id`/`userId`/`mime`/`sizeBytes`/`expiresAt`），但 `body` 置空 LONGBLOB、
+  `visionDescription` 置空串（载荷同删，消息域零泄漏）。过期后 ask 引用 → 404 `IMAGE_NOT_FOUND`（与不存在/他人同码）。
 - **S5.3 vision 提取**：上传即调 vision 模型产出 `visionDescription`（开签时刻表格/指示牌等文本）；
   失败 → 502 `{code:"LLM_UNAVAILABLE"}`，**整次上传失败不落库**（无半状态：要么有可用
   description，要么无 imageId）。重试 = 重新上传。
