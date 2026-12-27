@@ -1,0 +1,66 @@
+## ADDED Requirements
+
+### Requirement: R1 个人中心 SHALL 提供头像、昵称、简介与固定目录兴趣标签的读写
+后端 SHALL 在 V25 给 `users` 加 `nickname VARCHAR(40) NULL`、`bio VARCHAR(300) NULL`、`avatarUrl VARCHAR(500) NULL`，并建 `user_interest_tags(userId, tagSlug)`（复合 PK，FK 分别指向 `users(id)` 与 `V3` 的 `tags(slug)`，固定标签目录复用既有 10 个 slug，零新目录表）。所有端点需登录，归属只取 `AuthContext.require().sub()`，SHALL NOT 接受 `userId`/`email`/`role` 等身份字段（400 `UNKNOWN_FIELD`），SHALL NOT 改动 `specs/auth` R5 `/api/v1/auth/me` 或 R6 `trip-profile` 的形状。
+- `GET /api/v1/users/me/profile` → 200 `{nickname, bio, avatarUrl, interestTags}`，未填时标量 `null`、标签 `[]`，恒四键（未建档不用 404）；
+- `PATCH /api/v1/users/me/profile` 白名单恰 `{nickname, bio, avatarUrl, interestTags}`（Merge Patch 语义：缺 key 不改，标量显式 `null` 清空，`interestTags: []` 清空），返回同形状；`nickname` trim 后 1–40 码点、`bio` trim 后 ≤300 码点、`avatarUrl` 为空或 `^https://` 且 ≤500 码点、`interestTags` ≤10 项且逐项属于 `tags.slug`（越界 `fieldErrors[].code=TAG_UNKNOWN`）；非法值一律 400 `VALIDATION_FAILED` 并带 `fieldErrors`；
+- `GET /api/v1/users/search?q=` → 200 `{items:[{id,nickname,avatarUrl}]}`，`q` trim 后 1–40 码点、最多 20 行、按 `nickname` 匹配、排除当前用户；`q` 非法 → 400 `VALIDATION_FAILED`（`field=q`）。写/读分别受 `authWriteLimiter`/`authReadLimiter` 约束（超限 429 `RATE_LIMITED` + `Retry-After`）。
+
+#### Scenario: S1.1 个人资料读写与清空
+- **WHEN** 登录用户先 `GET /profile` 再 `PATCH {nickname:"阿岚", bio:"爱逛博物馆", avatarUrl:"https://example.com/a.png", interestTags:["museums","landmarks"]}`，随后 `PATCH {bio:null, interestTags:[]}` 并再 `GET`
+- **THEN** 首次 GET 恒四键 `{nickname:null,bio:null,avatarUrl:null,interestTags:[]}`；第一次 PATCH 200 回显所写且标签按 `slug` 升序；第二次 PATCH 200 后 `bio`/`interestTags` 清空而 `nickname`/`avatarUrl` 保留；`user_interest_tags` 行数与回显一致
+
+#### Scenario: S1.2 字段校验与归属边界
+- **WHEN** PATCH 传 `nickname:"   "`、`bio` 超 300 码点、`avatarUrl:"http://x"`、`interestTags:["unknown-tag"]`、`userId:"other"` 或坏 JSON；或未登录调用三端点
+- **THEN** 依次得到 400 `VALIDATION_FAILED`（`field` 定位）、400 `VALIDATION_FAILED`（`fieldErrors[].code=TAG_UNKNOWN`）、400 `UNKNOWN_FIELD`、400 `MALFORMED_REQUEST`、401 `AUTH_REQUIRED`；`users` 表无越权写入
+
+#### Scenario: S1.3 用户搜索选人
+- **WHEN** 登录用户以 `?q=阿` 搜索，库中含自己与另外 25 个昵称含「阿」的用户
+- **THEN** 200 `{items:[...]}` 长度 20，每项恰三键 `{id,nickname,avatarUrl}`，不含自己；`?q=` 或 `?q` 超 40 码点 → 400 `VALIDATION_FAILED`（`field=q`）
+
+### Requirement: R2 消息通知 SHALL 汇总三类互动并支持已读/未读
+后端 SHALL 在 V25 建 `notifications(id, recipientId, actorId, type, targetType, targetId, readAt, createdAt)`（`recipientId`/`actorId` FK→`users(id)`，KEY `(recipientId, readAt, createdAt DESC, id DESC)`）。`type` 集合恰 `POST_VOTE`、`POST_COMMENT`、`POST_FAVORITE`、`ARTICLE_VOTE`、`ARTICLE_COMMENT`、`ARTICLE_FAVORITE`、`ATTRACTION_COMMENT`、`ATTRACTION_FAVORITE`；`targetType` 为 `post|article|attraction`。社区帖、文章、景点的投票/评论/收藏写成功后 SHALL 按确定性收件人规则投递通知（`actorId == recipientId` 时跳过）：帖子/文章的投票与收藏取内容 `authorId`、评论在回复时取被回复评论的 `userId` 否则取内容 `authorId`；景点无作者归属，其回复取被回复景点评论的 `userId`，顶层评论与收藏取经 `attraction_posts` 关联且 `status<>'offline'` 的帖作者（去重、≤20，无关联则不投递）。通知写失败仅记日志、SHALL NOT 改变主写端点响应或状态码。所有通知端点需登录且仅能访问本人通知：
+- `GET /api/v1/notifications?page&size&unreadOnly` → 200 `{list,total,page,size}`，按 `createdAt DESC, id DESC`，项恰九键 `{id,type,actorId,actorNickname,actorAvatarUrl,targetType,targetId,read,createdAt}`（`read` 为布尔，等价 `readAt != null`）；`unreadOnly=true` 仅未读，其它非空值 → 400 `VALIDATION_FAILED`（`field=unreadOnly`）；页参走 `common/Paging`（缺省 1/20、size>50 钳制、非法 400）；
+- `GET /api/v1/notifications/unread-count` → 200 `{unreadCount}`；
+- `POST /api/v1/notifications/{id}/read` → 204 空体且幂等，非本人/不存在/非法形状同形 404 `NOTIFICATION_NOT_FOUND`；
+- `POST /api/v1/notifications/read-all` → 204 空体，仅把本人 `readAt IS NULL` 的行置为当前时间。
+
+#### Scenario: S2.1 三类互动产生通知且不自扰
+- **WHEN** 用户 B 对 A 的帖子点赞+评论+收藏、对 A 的文章点赞+评论+收藏、对 A 的景点评论+收藏，并对自己的帖子点赞，随后 A 查通知列表与未读数
+- **THEN** A 收到恰 8 条通知，`type` 与 `targetType` 对应八种互动且无 `B→B` 自通知；列表项恰九键且含 `actorNickname`/`actorAvatarUrl`、`read=false`；`unreadCount=8`；`unreadOnly=true` 返回同样 8 条
+
+#### Scenario: S2.2 单条与全部已读
+- **WHEN** A 对其中一条 `POST /{id}/read` 两次，再 `POST /read-all`，然后重复 `POST /read-all`
+- **THEN** 单条两次均 204 且该条 `read=true`、`unreadCount=7`；`read-all` 两次均 204，此后 `unreadCount=0`、`unreadOnly=true` 的 `list=[]`
+
+#### Scenario: S2.3 归属与边界
+- **WHEN** B 以 A 的通知 id 调 `POST /{id}/read`，或以随机 UUID / `not-a-uuid` 调之；或传 `unreadOnly=yes` / `page=abc`
+- **THEN** 前三者均 404 `NOTIFICATION_NOT_FOUND` 且响应字节一致；后两者 400 `VALIDATION_FAILED`（`field` 分别为 `unreadOnly`/`page`）；未登录调用任一端点 → 401 `AUTH_REQUIRED`
+
+### Requirement: R3 站内信 SHALL 提供双人唯一会话与文字私信
+后端 SHALL 在 V25 建 `dm_conversations(id, userA, userB, lastMessagePreview, lastMessageAt, createdAt)`（`UNIQUE (userA, userB)`，恒字典序 `userA < userB`，FK→`users(id)`）与 `dm_messages(id, conversationId, senderId, body, readAt, createdAt)`（FK→`users(id)`、`dm_conversations(id)`，FK 全 RESTRICT）。所有端点需登录，仅会话双方可读写：
+- `POST /api/v1/dm/conversations` `{recipientId}` → 201 首次 / 200 既有，响应 `{id, peerId, peerNickname, peerAvatarUrl, lastMessagePreview, lastMessageAt, unreadCount}`；`recipientId` 不存在 → 400 `VALIDATION_FAILED`（`fieldErrors[].code=USER_UNKNOWN`），等于自己 → 400 `VALIDATION_FAILED`（`field=recipientId`）；
+- `GET /api/v1/dm/conversations?page&size` → 200 `{list,total,page,size}`，按 `lastMessageAt DESC, id DESC`（NULL 排最后），项与上同形，`unreadCount` = 对方发来且 `readAt IS NULL` 的条数；
+- `GET /api/v1/dm/conversations/{id}/messages?page&size` → 200 `{list,total,page,size}`，按 `createdAt ASC, id ASC`，项恰六键 `{id,conversationId,senderId,body,readAt,createdAt}`；分页走 `common/Paging`；
+- `POST /api/v1/dm/conversations/{id}/messages` `{body}` → 201 消息六键并更新会话 `lastMessagePreview`（截 200 码点）与 `lastMessageAt`；UTF-8 原 body >64KB → 413 `PAYLOAD_TOO_LARGE` 先于 JSON 解析；`body` trim 后 1–2000 码点，非法 → 400 `VALIDATION_FAILED`（`field=body`）；
+- `POST /api/v1/dm/conversations/{id}/read` → 204 空体，仅把对方发来的未读消息置 `readAt`，幂等。
+非会话参与方、未知或非法形状会话 id 在所有 `{id}` 端点均同形 404 `CONVERSATION_NOT_FOUND`；写/读分别受新增独立桶 `dmWriteLimiter`（30/min/u）与 `dmReadLimiter`（120/min/u）约束（超限 429 `RATE_LIMITED` + `Retry-After`）。
+
+#### Scenario: S3.1 唯一会话、双向私信与已读
+- **WHEN** A 以 `recipientId=B` 创建会话两次，A 发「你好」、B 发「一起逛」，A 查会话列表与历史，再 `POST /read`，B 查会话列表
+- **THEN** 首次 201、第二次 200 且返回同一 `id`（`dm_conversations` 恰一行）；两条消息各 201 且 `body` 原样回显；A 的会话项 `unreadCount=1`、B 的会话项 `unreadCount=1`；A 查历史按时间升序恰两条；A 标已读后 A 的 `unreadCount=0` 而 B 的仍为 1
+
+#### Scenario: S3.2 输入校验与归属防探测
+- **WHEN** A 以不存在的 `recipientId` 或自己创建会话；发 `body` 为空/>2000 码点/64KB 超体/坏 JSON/带 `senderId`；或第三人 C 对 A-B 会话读历史、发消息、标已读，或以随机 UUID 读历史
+- **THEN** 依次得到 400 `VALIDATION_FAILED`（`USER_UNKNOWN`）、400 `VALIDATION_FAILED`（`field=recipientId`）、400 `VALIDATION_FAILED`（`field=body`）、413 `PAYLOAD_TOO_LARGE`、400 `MALFORMED_REQUEST`、400 `UNKNOWN_FIELD`；C 的三条与随机 UUID 均 404 `CONVERSATION_NOT_FOUND` 且三者字节一致；未登录 → 401 `AUTH_REQUIRED`
+
+### Requirement: R4 BFF 与前端 SHALL 1:1 登记并呈现三子功能
+前端 SHALL 对 R1–R3 的 12 条后端端点 1:1 登记 `/api/bff/*` 路由并复用 `forward`（浏览器 JS 全程不可见令牌，`specs/bff-credentials` 不变）。`/profile` 页 SHALL 在既有行程档案之外提供「个人资料」表单（头像 URL、昵称、简介、固定目录兴趣标签多选）；SHALL 提供 `/notifications`（互动通知列表、未读标记、全部已读、空态）与 `/messages`（用户搜索发起会话、会话列表、历史记录、发送文字、标记已读）。文案遵循 A1：`copy/{en,zh}.ts` 键集一致，locale 首帧恒 `FALLBACK`、挂载后再升级，不产生 SSR 水合失配；后端不可用或空态时显示词典提示，不白屏、不造假数据。
+
+#### Scenario: S4.1 BFF 1:1 与鉴权边界
+- **WHEN** 登录态经 BFF 依次调个人资料 GET/PATCH、用户搜索、通知四端点与私信五端点；匿名经 BFF 调同一组端点
+- **THEN** 登录态各端点状态与后端一致且响应不含 `accessToken`/`refreshToken`；匿名一律 401 `AUTH_REQUIRED`，缺 `x-bff-client: 1` 的写请求得 403 `BFF_CLIENT_REQUIRED`
+
+#### Scenario: S4.2 三页面呈现与双语
+- **WHEN** 登录用户访问 `/profile`、`/notifications`、`/messages`，以中文浏览器首帧加载并发送/标读交互
+- **THEN** `/profile` 呈现可编辑的个人资料与既有行程档案；`/notifications` 展示通知与未读标记并可一键已读；`/messages` 可搜索用户发起会话、查看历史与发送文字；首帧 FALLBACK(en)、挂载后 zh 无失配；空态/不可用显示词典文案
