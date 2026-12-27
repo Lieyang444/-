@@ -3,7 +3,8 @@
 > 合流自 archive/2026-12-24-add-attraction-guides（骨架 + R1–R8）；R9 与 S2.8 合流自
 > archive/2026-12-26-add-attraction-images；R2（S2.1/S2.2/S2.6 扩写 + 新增 S2.9）、R6、
 > R10、R11 合流自 archive/2026-12-26-add-attraction-relations（R1 游标轨与 R11 offset 轨
-> 分轨、home R5 末键 `attractions` 同源该 change）。
+> 分轨、home R5 末键 `attractions` 同源该 change）；R1 S1.1 与 R2 S2.1 的 `tags` 投影
+> 合流自 archive/2026-12-27-connect-spots-to-backend（V22 景点参与面另见 specs/spots R8/R9）。
 > 测试锚点：backend GuidesQueryTest / GuideCursorTest / GuidesSortTest / GuidesPvTest / AdminGuidesTest / AttractionImagesTest / AttractionRelationsTest / IndexPipelineTest / IndexRealtimeTest / ChunkerTest / R8ContentRateLimitTest / SchemaMigrationTest + frontend tests/guides-bff.test.ts、tests/markdown.test.ts、tests/gallery.test.ts、tests/copy.test.ts。
 > 契约背景：docs/architecture.md v2 §3（封套/驼峰/ISO8601 毫秒/未知字段拒绝）与 §4.2（公开 GET permitAll，RSC 匿名直连）。正文 Markdown **原样存储、前端渲染时转义**（与 todo 备注同约）；输入仅 strip 控制字符（豁免 `\n`/`\t`，`\r` 剥除归一 LF）；长度上限一律按 Unicode 码点计。
 
@@ -28,7 +29,7 @@ R11）。
 
 ### Requirement: R1 攻略列表 `GET /api/v1/attractions?city=&tag=&cursor=`
 
-- **S1.1 正常**：200 `{items:[{slug,nameEn,cityCode,coverUrl,ticketPriceNote,publishedAt,stale}],nextCursor}`，≤20/页，仅 `status=published`，按 `publishedAt DESC, id DESC` 稳定排序。
+- **S1.1 正常**：200 `{items:[{slug,nameEn,cityCode,tags,coverUrl,ticketPriceNote,publishedAt,stale}],nextCursor}`，≤20/页，仅 `status=published`，按 `publishedAt DESC, id DESC` 稳定排序；`tags` 为按 `t.slug` 升序的真实标签数组，列表按当前页 slug 一次批量查询（零 N+1，connect-spots-to-backend）。
 - **S1.2 无筛选**：city/tag 均缺省 → 全站 published 最新列表（首页"更多攻略"用）。
 - **S1.3 空结果**：合法 city 无匹配 → 200 `{items:[],nextCursor:null}`（前端渲染"去问 AI"空态）；**不报 404**。
 - **S1.4 未知筛选值**：`city=XX-YY` 或 tag slug 不存在 → 400 `VALIDATION_FAILED` + `fieldErrors.code ∈ {CITY_UNKNOWN, TAG_UNKNOWN}`（输入错误与合法空结果分流——裁决记录）。
@@ -38,7 +39,7 @@ R11）。
 
 ### Requirement: R2 攻略详情 `GET /api/v1/attractions/{slug}`
 
-- **S2.1 正常**：200 聚合：`{attraction:{nameEn,nameZh,description,cityCode,addressEn,lat,lng,openHours,transport,ticketPriceNote,coverUrl,images}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt, relatedPosts}`；`images=[{url,alt}]` 按 sortOrder 升序，公开面不回显 `id/sortOrder`（design D4@images）。`description` 为短导语（VARCHAR(300) NULL，V18，R6），可空原样；`relatedPosts` 见 S2.9。
+- **S2.1 正常**：200 聚合：`{attraction:{nameEn,nameZh,description,cityCode,tags,addressEn,lat,lng,openHours,transport,ticketPriceNote,coverUrl,images}, guide:{bodyMd,requiresBooking,passportChannelNote,docsRequired,paymentNote,checklist,sourceLinks,lastVerifiedAt,stale}, publishedAt, relatedPosts}`；`images=[{url,alt}]` 按 sortOrder 升序，公开面不回显 `id/sortOrder`（design D4@images）；`tags` 按 `t.slug` 升序（与 S1.1 同源，connect-spots-to-backend）。`description` 为短导语（VARCHAR(300) NULL，V18，R6），可空原样；`relatedPosts` 见 S2.9。
 - **S2.2 防探测字节一致**：slug 不存在 与 存在但 draft/offline → 404 `ATTRACTION_NOT_FOUND` **字节一致**（运营私有态对外零泄露；图集/关联键加入后本条继续成立——draft 景点的图集与挂链不出现在任何公开面）。
 - **S2.3 PV 异步**：200 响应后异步 upsert `page_view_stats(targetType=attraction)`；PV 写失败只记日志，**不影响响应**；响应中不含 pv 字段（防刷榜窥探）。
 - **S2.4 stale 服务端判定**：`stale = (today − lastVerifiedAt) > 90 天`（90 整不算）；UI 文案由前端按 A1 取词典，服务端只给布尔。
@@ -209,6 +210,7 @@ R11）。
 增量：`V9__transport.sql`（`attractions.transport JSON NULL`，纯加列，S2.7）+ `db/seed/V10__seed_transport.sql`（34 篇正文「Getting in」人工整理的结构化回填，仅 dev `db/seed` 通道）。**号位裁决**：回填必须排在加列之后——Flyway 按版本号排序且 `db/migration` 与 `db/seed` 共享版本空间（同 home spec 的号位顺延判例），故取 10 号而非改写 V4 的 INSERT。
 关联：`V18__attraction_relations.sql`（`attraction_posts`：**复合 PK `PRIMARY KEY(attractionId,postId)`**（无代理 id——D1 行表裁决，同一帖在同一景点下不可能两行，去重是结构性的而非校验性的）、`sortOrder SMALLINT NOT NULL`、`createdAt DATETIME(3)`；`idx_ap_attr_order(attractionId,sortOrder)`（景点侧读，R2 S2.9）+ `idx_ap_post(postId)`（帖侧反查，home R5）；双向 FK →attractions/posts）＋ 同迁移 `ALTER TABLE attractions ADD description VARCHAR(300) NULL`（纯加列，R2 S2.1 / R6）+ `db/seed/V19__seed_attraction_relations.sql`（34 篇 description 人工短句 + V6 种子帖 ↔ 对应景点互挂，仅 dev `db/seed` 通道，V10/V17 同法；**撇号必须 `''` 转义**——V17 事故登记）。
 图集：`V16__attraction_images.sql`（`attraction_images`：`id CHAR(36)` PK、`attractionId CHAR(36) NOT NULL` FK→attractions、`url VARCHAR(500) NOT NULL`、`alt VARCHAR(200) NULL`、`sortOrder SMALLINT NOT NULL`、`createdAt DATETIME(3)`；`uk_img_attr_url(attractionId,url)` + `idx_img_attr_order(attractionId,sortOrder)`，R9/D1 行表裁决）+ `db/seed/V17__seed_attraction_images.sql`（34 景点 × 3 张 picsum 异角度 = 102 行，alt 人工整理含 `''` 撇号转义，仅 dev `db/seed` 通道，V10 同法）。
+景点参与面：`V22__attraction_engagement.sql`（`attraction_comments` + `attraction_favorites`，真 FK→attractions/users、复合 PK、软删与审核位；S1.1/S2.1 的 `tags` 投影复用本能力既有的 `attraction_tags` 表，端点与判定见 specs/spots R8/R9）。
 
 ## 验收（归档时全绿）
 
@@ -216,3 +218,4 @@ R11）。
 - [x] S2.7 交通结构化（F4 补齐，MVP 模块二）— 证据见 archive/2026-12-25-improve-guide-practical-info/tasks.md：`SchemaMigrationTest`+`GuidesQueryTest`+`AdminGuidesTest` 35/35、种子 34/34 篇 published 带 `transport`（门槛 ≥25）、`sh scripts/check.sh` RESULT: PASS
 - [x] R9/S2.8 景点图集（add-attraction-images，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-images/tasks.md：`AttractionImagesTest` 6/6（门/整组替换/判定顺序/校验矩阵/读面投影/draft 防探测）＋ `SchemaMigrationTest` V16 表形 ＋ 白名单键集（GET/PUT `items`→`{id,url,alt,sortOrder}`）＋ OpenAPI 快照 ＋ 后端全量 389 绿 ＋ 前端 `gallery.test.ts` 5例/241 全绿 ＋ V17 种子 dev 库 102 行/34 景点 ＋ 活体取证（admin PUT→详情投影仅{url,alt}→前端渲染 lazy+alt 兜底→违例 INVALID_IMAGE_URL/TOO_MANY_IMAGES→复原）＋ `sh scripts/check.sh` RESULT: PASS
 - [x] R10/R11/S2.9 + R6 description（add-attraction-relations，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-relations/tasks.md：`AttractionRelationsTest` 11/11（写面门+GET/PUT 整组替换+判定顺序 413→MALFORMED→UNKNOWN_FIELD→404→条目、校验矩阵 TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID、offline 可挂链、relatedPosts 投影、description 标量、draft 防探测、帖侧 attractions 投影、三态 404 字节一致）＋ `GuidesSortTest` 8/8（缺省轨零漂移、offset 参数缺省轨 400、nameEn 定序+决胜位、筛选共存、页参越界、跨轨游标 INVALID_CURSOR、非法 sort 值集）＋ `SchemaMigrationTest` V18 表形/加列 ＋ 白名单键集（详情四键 / attraction 十二键 / relatedPosts 三键 / admin posts `{items}`×三键 / 帖详情十一键）＋ OpenAPI 快照重生成（162 行纯新增：新路径 + `sort/page/size`）＋ 后端全量 405 绿 ＋ V19 种子 dev 库 34/34 description ＋ 活体取证（V18/V19 首启→PUT 三帖→详情 relatedPosts 滤 offline→帖详情 attractions 滤 draft→违例五连→双轨排序→复原 12 行）＋ `sh scripts/check.sh` RESULT: PASS
+- [x] R1 S1.1 / R2 S2.1 `tags` 投影（connect-spots-to-backend，2026-12-27）— 证据见 archive/2026-12-27-connect-spots-to-backend/tasks.md：`GuidesQueryTest` 批量投影与键集断言 ＋ `ResponseShapeWhitelistTest`/`AttractionRelationsTest` 键序钉位（列表卡片 8 键、详情 attraction 13 键，`tags` 紧随 `cityCode`）＋ OpenAPI 快照结构化差集（既有操作/状态码 0 丢失）＋ 后端全量 `mvn test` 绿 ＋ `sh scripts/check.sh` RESULT: PASS

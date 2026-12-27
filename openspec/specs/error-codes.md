@@ -17,17 +17,17 @@
 | `VALIDATION_FAILED` | 400 | 后端各写入口 | 字段业务校验失败，fieldErrors 指明字段（S1.3/S1.4/S6.4/S6.5/S6.6） | add-account-profile |
 | `MALFORMED_REQUEST` | 400 | 后端全局异常处理 | body 非合法 JSON 封套 | add-account-profile |
 | `UNKNOWN_FIELD` | 400 | 后端全局字段白名单 | body 含未登记字段（全局契约，S1.5/S6.7） | add-account-profile |
-| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min/comment-per-min userId 10/engagement-per-min userId 60/todo-write-per-min userId 30/todo-read-per-min userId 120） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6；community R6/R9/R10 写面；todo 读写双桶） | add-account-profile / add-home-feed / add-account-security / add-community-engagement / add-todo-list |
+| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min/contentReadLimiter 公开读/comment-per-min userId 10/engagement-per-min userId 60/todo-write-per-min userId 30/todo-read-per-min userId 120） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6；community R6/R9/R10 写面；todo 读写双桶；景点参与面复用读/评论/收藏三桶） | add-account-profile / add-home-feed / add-account-security / add-community-engagement / add-todo-list / connect-spots-to-backend |
 | `METHOD_NOT_ALLOWED` | 405 | 后端路由 | 方法不提供（如 trip-profile 禁 PUT） | add-account-profile |
 | `NOT_FOUND` | 404 | 后端路由 | 路由不存在 | add-account-profile |
-| `FORBIDDEN` | 403 | 后端 AdminGateInterceptor；后端 articles 归属门；后端评论软删作者门 | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1）；articles PUT/DELETE 时 sub ≠ authorId（已认证但非作者，spec 后端 CRUD R3）；DELETE 评论时非作者（R8） | add-attraction-guides / spec-backend-crud / add-community-engagement |
-| `ATTRACTION_NOT_FOUND` | 404 | 后端公开读 | slug 不存在与 draft/offline 字节一致（S2.2/S2.5 防探测） | add-attraction-guides |
+| `FORBIDDEN` | 403 | 后端 AdminGateInterceptor；后端 articles 归属门；后端评论软删作者门；后端景点评论软删作者门 | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1）；articles PUT/DELETE 时 sub ≠ authorId（已认证但非作者，spec 后端 CRUD R3）；DELETE 评论时非作者（R8；含景点评论） | add-attraction-guides / spec-backend-crud / add-community-engagement / connect-spots-to-backend |
+| `ATTRACTION_NOT_FOUND` | 404 | 后端公开读；景点参与面七端点（engagement/favorite 两面/comments 两面/replies） | slug 不存在与 draft/offline 字节一致（S2.2/S2.5 防探测；参与面同形，connect-spots-to-backend S8.3） | add-attraction-guides / connect-spots-to-backend |
 | `CARD_NOT_FOUND` | 404 | 后端公开读 | 场景卡未发布/不存在/非法 slug 字节一致（S3.1） | add-attraction-guides |
 | `INVALID_CURSOR` | 400 | 后端列表游标（机制已收口 `common/CursorService`：guides 列表、qa 会话/消息、帖子列表 R12 共用同一份 HMAC 游标） | cursor 篡改/非规范 base64url 编码/跨条件复用/过期（S1.5；复用 todo spec 3.4 定义；R12 S12.6 四成因同一码同一文案，不区分成因）；聚合排序 × 游标组合拒绝（R13 S13.5：游标只在默认排序有效，用法错误不降级 offset，判词经 `CursorService.invalidCursor()` 单源）；todo 列表游标本 change 落地同一机制（绑定 userId+`todo`+排序键，15min TTL，四成因字节同判、无降级重试） | add-attraction-guides / add-post-list-stats-pagination / add-post-list-sorting / add-todo-list |
 | `SLUG_TAKEN` | 409 | 后端 admin 创建 | slug 表内 UNIQUE 冲突（S5.2，admin 看真话） | add-attraction-guides |
 | `GUIDE_STATE_CONFLICT` | 409 | 后端 admin 状态机 | 非法迁移（9 组合矩阵）或 guide 1:1 冲突（S5.3/S5.4，三资源共用） | add-attraction-guides |
 | `PUBLISH_GATE_FAILED` | 400 | 后端发布闸门 | 缺 bodyMd/外链<1 或非 https/核验日期未来（S5.5+fieldErrors） | add-attraction-guides |
-| `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸 | admin JSON body >64KB（依赖 Content-Length，chunked 缺口登记 MVP 接受）；recommend-slots PATCH 取 8KB UTF-8 字节闸（S7.2）；todo 创建/PATCH 64KB UTF-8 字节闸，判定先于 JSON 解析（add-todo-list D9 并入本码，不另立） | add-attraction-guides / add-home-feed / add-todo-list |
+| `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸 | admin JSON body >64KB（依赖 Content-Length，chunked 缺口登记 MVP 接受）；recommend-slots PATCH 取 8KB UTF-8 字节闸（S7.2）；todo 创建/PATCH 与景点评论 POST 64KB UTF-8 字节闸，判定先于 JSON 解析（add-todo-list D9 / connect-spots-to-backend 并入本码，不另立） | add-attraction-guides / add-home-feed / add-todo-list / connect-spots-to-backend |
 | `POST_NOT_FOUND` | 404 | 后端公开读 | 帖子不存在/offline/非法 id 三态响应字节一致（S5.2 防探测） | add-home-feed |
 | `MODERATION_REJECTED` | 400 | 后端 ask 输入审；上传提取文送审 | 审核一票否决零生成（R7；上传路径文案归旅行口径） | add-ai-assistant |
 | `INVALID_IMAGE` | 400 | 后端上传 | 文件缺失/空、magic 非 PNG/JPEG 或流不可解码（服务端只认 magic，声明 mime 无效，R5.1） | add-ai-assistant |
@@ -42,7 +42,7 @@
 | `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注） | add-ai-assistant |
 | `VERIFICATION_INVALID` | 400 | 后端 email-verification/verify；BFF 透传 | 过期/已消费/不存在（含形态不合法）三类同形，不透露属于哪一类（R12 S12.4）；前端文案键 `auth.err.VERIFICATION_INVALID` | add-account-security |
 | `ARTICLE_NOT_FOUND` | 404 | 后端 articles 公开读 / 更新 / 删除；参与面七端点（GET+POST `/articles/{id}/comments`、PUT+DELETE `/articles/{id}/vote`、POST+DELETE `/articles/{id}/favorite`、GET `/articles/{id}/engagement`） | 公开读时 draft 与不存在字节同形（防探测，同 home S5.2 机理）；写侧仅"资源不存在"取此码，非作者取 403 `FORBIDDEN`；参与面判定序为限流→体解析→门（与 posts 实序同形，门先于字段校验），三态字节同形（add-article-engagement R1）。`GET /article-comments/{id}/replies` 与 `DELETE /article-comments/{id}` 刻意不过文章门（回复轨独立可读、软删按评论自身裁决），故不产此码 | spec-backend-crud |
-| `COMMENT_NOT_FOUND` | 404 | 后端 DELETE `/api/v1/comments/{id}`；DELETE `/api/v1/article-comments/{id}` | 不存在、非法 id 形状、已软删三态同形（R8；软删只打 `deletedAt`，不物理删行）；articles 侧同判词同状态码，码本身不新增（add-article-engagement R4） | add-community-engagement |
+| `COMMENT_NOT_FOUND` | 404 | 后端 DELETE `/api/v1/comments/{id}`；DELETE `/api/v1/article-comments/{id}`；DELETE `/api/v1/attraction-comments/{id}` | 不存在、非法 id 形状、已软删三态同形（R8；软删只打 `deletedAt`，不物理删行）；articles 与景点侧同判词同状态码，码本身不新增（add-article-engagement R4 / connect-spots-to-backend R8） | add-community-engagement / connect-spots-to-backend |
 | `INVALID_TODO_ID` | 400 | 后端 todo 三面（单查/PATCH/DELETE 的 id 形状闸） | id 非小写十六进制 UUID 形态即拒（大写/重排/补长一律拒，D3 口径），先于归属判定、三面同一判词；形态错是客户端错误，不复用 404 防探测面 | add-todo-list |
 | `TODO_NOT_FOUND` | 404 | 后端 todo 单查/PATCH/DELETE | 不存在与他人资源字节一致（防探测），固定判词不回显 id（D9）；DELETE 幂等面同此码 | add-todo-list |
 | `VERSION_CONFLICT` | 409 | 后端 todo PATCH 乐观锁 | 提交 version ≠ 当前值，响应附 `data.current` 服务端快照（恰 7 键，无 userId）供核对重试；白名单字段全等当前值的幂等更新不触发本码、不涨 version（D12） | add-todo-list |
