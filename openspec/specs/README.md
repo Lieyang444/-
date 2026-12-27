@@ -16,6 +16,7 @@
 | guides | `guides/spec.md` | 2026-12-26（合流自 add-attraction-guides、improve-guide-practical-info、add-attraction-images 与 add-attraction-relations：R2 S2.7 交通结构化 ＋ R6 `transport` 行 ＋ ADDED R9 景点图集（整组替换 GET/PUT，V16 行表）+ MODIFIED R2（新增 S2.8 图集读面、S2.1/S2.2/S2.6 补 images）+ R6 images 行 ＋ **ADDED R10 景点↔帖子关联（`attraction_posts` 复合 PK 行表 V18，整组替换 GET/PUT）＋ ADDED R11 列表可选排序 `sort=publishedAt(缺省)|nameEn`（游标限默认排序、nameEn 轨走 offset）＋ MODIFIED R2（新增 S2.9 `relatedPosts`、S2.1 加 `attraction.description`）＋ R6 description 行与关联 PUT 行**） |
 | home | `home/spec.md` | 2026-12-26（合流自 add-home-feed、add-community-engagement 与 add-attraction-relations：MODIFIED R5 详情 +`commentCount`/`upCount`/`downCount` ＋ S5.4 `replyCount` 口径裁决 ＋ **MODIFIED R5 末键 `attractions:[{slug,nameEn,cityCode}]`（published-only 读投影，写面与关联表归 guides R10）**） |
 | qa | `qa/spec.md` | 2026-12-24（合流自 add-ai-assistant） |
+| spots | `spots/spec.md` | 2026-12-27（**新建能力**，新建自 add-mock-spot-list：`/spots` 景点列表页 mock 先行，R1 `Spot` 接口＋15 条离线可渲染假数据、R2 城市筛选与确定性纯函数排序、R3 封面/评分/城市/中英文名/标签卡片网格、R4 6/6/3 无限滚动＋兜底按钮；与 `specs/guides`（`/attractions`）并存、不接后端/BFF/DB） |
 | todo | `todo/spec.md` | 2026-12-26（新建自 add-todo-list：R1–R6 ＋ V15 ＋ D1 `/api/v1` 前缀 / D2 游标复用 `CursorService` / D3 UUIDv7+小写形状校验 三处落点更正入正文；错误码六新增并轨三既有行见 `error-codes.md`） |
 
 另：全站错误码登记表见 `error-codes.md`（architecture.md §3.4）。
