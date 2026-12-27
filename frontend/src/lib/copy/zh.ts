@@ -397,4 +397,18 @@ export const zh: Record<CopyKey, string> = {
   "spotDetail.address": "地址",
   "spotDetail.summary": "简介",
   "spotDetail.stale": "出行信息可能已过期，请于行前核实。",
+
+  // add-spot-ranking-page-and-api 3.1：/spots/ranking 三 Tab 榜单（A1：zh 辅助，键集与 en 一致）
+  "spotsRanking.eyebrow": "WanderChina · 榜单",
+  "spotsRanking.title": "人气与口碑榜",
+  "spotsRanking.subtitle": "按近 7 日热度、编辑评分与旅人收藏数对比目的地。",
+  "spotsRanking.tab.heat": "热门",
+  "spotsRanking.tab.rating": "高分",
+  "spotsRanking.tab.bookmark": "收藏",
+  "spotsRanking.metric.views7d": "近 7 日 {value} 次浏览",
+  "spotsRanking.metric.rating": "评分 {value} / 5",
+  "spotsRanking.metric.favoriteCount": "{value} 人收藏",
+  "spotsRanking.empty": "该榜单暂无景点。",
+  "spotsRanking.unavailable": "暂时无法加载榜单，请稍后重试。",
+  "spotsRanking.backToSpots": "返回景点列表",
 };

@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22");
+                        "21", "22", "23");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -861,5 +861,34 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM attraction_comments WHERE attractionId = ?", attractionId);
         jdbc.update("DELETE FROM attractions WHERE id = ?", attractionId);
         jdbc.update("DELETE FROM users WHERE id = ?", userId);
+    }
+
+    /**
+     * add-spot-ranking-page-and-api tasks 1.1（design D2）：V23 给 attractions 加可空
+     * DECIMAL(2,1) rating 与 (status, rating DESC) 榜单索引——漏列即 NULL，不做假评分回填。
+     */
+    @Test
+    void attractionRatingColumnAndIndexInPlace() {
+        assertThat(jdbc.queryForMap("SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable"
+                        + " FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
+                        + " AND TABLE_NAME = 'attractions' AND COLUMN_NAME = 'rating'"))
+                .as("V23 可空 1 位小数评分列")
+                .containsEntry("type", "decimal(2,1)").containsEntry("nullable", "YES");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attractions WHERE Key_name = 'idx_attr_rating'"))
+                .as("高分榜读键 (status, rating DESC)")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("status", "rating");
+
+        LocalDateTime now = LocalDateTime.now();
+        String id = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, createdAt, updatedAt)"
+                        + " VALUES (?, 'Rating Attr', 'rating-attr', 'CN-BJ', ?, ?)", id, now, now);
+        assertThat(jdbc.queryForObject("SELECT rating FROM attractions WHERE id = ?", Object.class, id)).isNull();
+        jdbc.update("UPDATE attractions SET rating = 4.8 WHERE id = ?", id);
+        assertThat(jdbc.queryForObject("SELECT rating FROM attractions WHERE id = ?", java.math.BigDecimal.class, id))
+                .isEqualByComparingTo("4.8");
+        assertThatThrownBy(() -> jdbc.update("UPDATE attractions SET rating = 10.0 WHERE id = ?", id))
+                .isInstanceOf(DataIntegrityViolationException.class); // DECIMAL(2,1) 上限 9.9
+        jdbc.update("DELETE FROM attractions WHERE id = ?", id);
     }
 }

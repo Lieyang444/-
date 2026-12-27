@@ -72,6 +72,10 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] POST_FEED_PAGE_KEYS = {"list", "total", "page", "size", "nextCursor"};
     private static final String[] POST_FEED_ITEM_KEYS =
             {"postId", "title", "excerpt", "publishedAt", "commentCount", "upCount", "favoriteCount"};
+    /** add-spot-ranking-page-and-api R10：容器三键 + 榜单行八键（三榜同形，metricType 区分指标）。 */
+    private static final String[] SPOT_RANKING_KEYS = {"type", "top", "items"};
+    private static final String[] SPOT_RANKING_ITEM_KEYS =
+            {"rank", "slug", "nameEn", "nameZh", "cityCode", "coverUrl", "metricType", "metricValue"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -540,5 +544,29 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         Resp del = send("DELETE", "/api/v1/attraction-comments/" + commentId, AUTHORIZATION, bearer);
         assertThat(del.status()).as(del.body()).isEqualTo(204);
         assertThat(del.body()).isEmpty();
+    }
+
+    /** add-spot-ranking-page-and-api R10/S10.1：三榜容器三键与榜单行八键精确锁定。 */
+    @Test
+    @DisplayName("add-spot-ranking-page-and-api S10.1：GET /api/spots/ranking 容器三键 / 榜单行八键恰好")
+    void spotRankingResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-spot-ranking@x.com");
+        String slug = "shape-ranking-" + UUID.randomUUID().toString().substring(0, 8);
+        String attrId = seedGuidePair(slug);
+        jdbc.update("UPDATE attractions SET rating = 4.7, coverUrl = 'https://cdn.test/shape.jpg' WHERE id = ?", attrId);
+        jdbc.update("INSERT INTO attraction_favorites (userId, attractionId, createdAt) VALUES (?, ?, NOW(3))",
+                s.userId(), attrId);
+        jdbc.update("INSERT INTO page_view_stats (targetType, targetId, date, pv)"
+                        + " VALUES ('attraction', ?, UTC_DATE(), 3)", attrId);
+
+        for (String type : new String[] {"heat", "rating", "bookmark"}) {
+            Resp res = send("GET", "/api/spots/ranking?type=" + type + "&top=10");
+            assertThat(res.status()).as(res.body()).isEqualTo(200);
+            JsonNode body = json(res.body());
+            assertThat(keys(body)).containsExactly(SPOT_RANKING_KEYS);
+            assertThat(body.path("type").asString()).isEqualTo(type);
+            assertThat(body.path("items").size()).isEqualTo(1);
+            assertThat(keys(body.path("items").get(0))).containsExactly(SPOT_RANKING_ITEM_KEYS);
+        }
     }
 }

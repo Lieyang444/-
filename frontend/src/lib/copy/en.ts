@@ -399,6 +399,20 @@ export const en = {
   "spotDetail.address": "Address",
   "spotDetail.summary": "Overview",
   "spotDetail.stale": "Travel details may be out of date; please verify before visiting.",
+
+  // add-spot-ranking-page-and-api 3.1：/spots/ranking 三 Tab 榜单（A1：en 默认，键与 zh 一一对应）
+  "spotsRanking.eyebrow": "WanderChina · Rankings",
+  "spotsRanking.title": "The most loved places",
+  "spotsRanking.subtitle": "Compare destinations by 7-day popularity, editorial score, and traveler saves.",
+  "spotsRanking.tab.heat": "Popular",
+  "spotsRanking.tab.rating": "Top rated",
+  "spotsRanking.tab.bookmark": "Most saved",
+  "spotsRanking.metric.views7d": "{value} views in 7 days",
+  "spotsRanking.metric.rating": "Rated {value} / 5",
+  "spotsRanking.metric.favoriteCount": "{value} saves",
+  "spotsRanking.empty": "No places on this leaderboard yet.",
+  "spotsRanking.unavailable": "Rankings could not be loaded right now. Please try again.",
+  "spotsRanking.backToSpots": "Back to places",
 } as const;
 
 export type CopyKey = keyof typeof en;

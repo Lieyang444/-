@@ -85,7 +85,9 @@ public class SecurityConfig {
             // connect-spots-to-backend R8：景点参与面三条公开读；Ant 语义下 "/api/v1/attractions/*"
             // 匹配不到多尾段（同上面 articles 那段坑），漏一条就是游客 401；写侧刻意不在此列。
             "/api/v1/attractions/*/engagement", "/api/v1/attractions/*/comments",
-            "/api/v1/attractions/*/comments/*/replies"
+            "/api/v1/attractions/*/comments/*/replies",
+            // add-spot-ranking-page-and-api R10：公开景点排行榜三 Tab 读面（匿名直连，仅 GET）
+            "/api/spots/ranking"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

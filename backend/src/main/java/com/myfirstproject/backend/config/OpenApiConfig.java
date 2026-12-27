@@ -60,7 +60,8 @@ public class OpenApiConfig {
     static final String BEARER_SCHEME = "bearerAccessJwt";
     static final String API_ERROR_SCHEMA = "ApiError";
     static final String BFF_CLIENT_HEADER = "x-bff-client";
-    private static final String API_PREFIX = "/api/v1/";
+    // add-spot-ranking-page-and-api：公开排行榜 /api/spots/ranking 也须走同一套响应形状校正与 429 申报
+    private static final String API_PREFIX = "/api/";
 
     /** swagger-models 3.0 只给 readOperationsMap()，写方法自己按 getter 枚举（顺序固定，文档可复现）。 */
     private static final Map<PathItem.HttpMethod, java.util.function.Function<PathItem, Operation>> ACCESSORS =

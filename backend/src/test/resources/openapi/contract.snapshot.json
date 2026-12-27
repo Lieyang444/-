@@ -543,6 +543,61 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/spots/ranking" : {
+      "get" : {
+        "operationId" : "getRanking",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "top",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : true,
+                  "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "公开三榜：{type, top, items}，每项八键。"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "UNKNOWN_FIELD 或 VALIDATION_FAILED（fieldErrors 定位 type/top）。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "限流命中 RATE_LIMITED，等待秒数看 Retry-After 响应头。"
+          }
+        },
+        "tags" : [ "spot-ranking-controller" ]
+      }
+    },
     "/api/v1/admin/attractions" : {
       "get" : {
         "operationId" : "listAttractions",
