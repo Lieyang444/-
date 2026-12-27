@@ -356,6 +356,31 @@ export const en = {
   "city.CN-HZ": "Hangzhou",
   "city.CN-GZ": "Guangzhou",
   "city.CN-SZ": "Shenzhen",
+
+  // add-mock-spot-list 2.1：/spots 景点列表页（A1：en 默认，键与 zh 一一对应）
+  "spots.eyebrow": "WanderChina · Destinations",
+  "spots.title": "Places worth the journey",
+  "spots.subtitle": "Browse by city, sort by rating, and keep scrolling to discover more.",
+  "spots.mockNotice": "Sample data for preview",
+  "spots.filterCity": "City",
+  "spots.filterAll": "All",
+  "spots.sortLabel": "Sort by",
+  "spots.sort.rating-desc": "Rating: high to low",
+  "spots.sort.rating-asc": "Rating: low to high",
+  "spots.sort.name-asc": "Name: A to Z",
+  "spots.count": "{count} places",
+  "spots.ratingLabel": "Rated {rating}",
+  "spots.loadMore": "Load more",
+  "spots.allLoaded": "You have seen every place",
+  "spots.empty": "No places in this city yet.",
+  "spot.tag.heritage": "Heritage",
+  "spot.tag.nature": "Nature",
+  "spot.tag.museum": "Museum",
+  "spot.tag.architecture": "Architecture",
+  "spot.tag.food": "Food",
+  "spot.tag.scenic": "Scenic",
+  "spot.tag.nightlife": "Nightlife",
+  "spot.tag.family": "Family",
 } as const;
 
 export type CopyKey = keyof typeof en;

@@ -1,0 +1,280 @@
+/* 景点列表页（add-mock-spot-list 2.2）：沿用首页杂志化纸白/墨黑/朱红与
+   Bodoni Moda + Archivo 变量字体，样式仅作用于 /spots 路由。 */
+
+.page {
+  --paper: #f7f4ee;
+  --card: #fffdf9;
+  --ink: #141414;
+  --muted: #6f6a60;
+  --sand: #ddd6c8;
+  --accent: #e8442e;
+  --font-display: "Bodoni Moda", "Didot", "Bodoni MT", "Songti SC", Georgia, serif;
+  --font-ui: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 4rem;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.masthead {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 3rem) clamp(1.25rem, 4vw, 3.5rem) 1.5rem;
+  border-bottom: 1px solid var(--sand);
+}
+
+.eyebrow {
+  margin: 0 0 0.6rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 5.2vw, 4.2rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0.8rem 0 0;
+  max-width: 42rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.mockNotice {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.toolbar {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 1.25rem clamp(1.25rem, 4vw, 3.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  border-bottom: 1px solid var(--sand);
+}
+
+.cityBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.filterLabel {
+  margin-right: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chip {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--ink);
+}
+
+.chip[aria-current="page"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+
+.sortBar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sortSelect {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.38rem 0.7rem;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.count {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.content {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1.25rem, 4vw, 3.5rem) 0;
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1.6rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--sand);
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(20, 20, 20, 0.08);
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 800 / 520;
+  background: var(--sand);
+  overflow: hidden;
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rating {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.22rem 0.55rem;
+  background: var(--ink);
+  color: var(--card);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.body {
+  padding: 1.15rem 1.2rem 1.35rem;
+}
+
+.city {
+  margin: 0 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.nameZh {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.nameEn {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.tags {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tags li {
+  padding: 0.16rem 0.5rem;
+  border: 1px solid var(--sand);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2.5rem 0 1rem;
+}
+
+.loadMore {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.6rem 1.8rem;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--card);
+  cursor: pointer;
+  letter-spacing: 0.08em;
+}
+
+.loadMore:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.endNote {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.empty {
+  padding: 3rem 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.sentinel {
+  height: 1px;
+}
