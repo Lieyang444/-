@@ -229,8 +229,11 @@ public class AuthService {
             throw fieldInvalid(PASSWORD_FIELD, "New password must be different from the current one.");
         }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        jdbc.update("UPDATE users SET passwordHash = ?, updatedAt = ? WHERE id = ?",
-                hasher.hash(newPassword), Timestamp.from(now), userId);
+        // R13：passwordChangedAt 与 hash 同一个 now 落地——代次时刻即新凭据生效时刻。
+        // 注册路径刻意不写这列（NULL = 从未改密，只有一个凭据代次）：注册当场就签的 access 其 iat
+        // 与 createdAt 同秒，写了就是让自己刚返回的 token 立刻失效（design D2）。
+        jdbc.update("UPDATE users SET passwordHash = ?, passwordChangedAt = ?, updatedAt = ? WHERE id = ?",
+                hasher.hash(newPassword), Timestamp.from(now), Timestamp.from(now), userId);
         logoutAllFor(userId);
         loginFailLimiter.reset(user.email());
     }

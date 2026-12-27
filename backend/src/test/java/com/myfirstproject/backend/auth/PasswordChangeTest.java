@@ -1,5 +1,10 @@
 package com.myfirstproject.backend.auth;
 
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Base64;
+
 import tools.jackson.databind.JsonNode;
 import com.myfirstproject.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +84,8 @@ class PasswordChangeTest extends AbstractIntegrationTest {
             assertThat(reused.status()).isEqualTo(401);
             assertThat(json(reused.body()).path("code").asText()).isEqualTo("REFRESH_REUSED");
         }
-        // 已签发的 access 到 exp 前仍可用是既有无状态语义（与 logout 同）：真正的"全端下线"由 BFF 改密成功后清 Cookie 达成（tasks 2.5）
+        // 改密前签发的 access 已在 R13 代次闸门下当场作废（旧注释"到 exp 前仍可用"是修复前的事实）；
+        // 这里的"全端下线"仍由两条通道共同兑现：rt 全族吊销 + passwordChangedAt 推进（见 s13_1）。
         Resp withOld = sendBody("POST", LOGIN, "{\"email\":\"s111@x.com\",\"password\":\"" + OLD + "\"}");
         assertThat(withOld.status()).isEqualTo(401);
         Resp withNew = sendBody("POST", LOGIN, "{\"email\":\"s111@x.com\",\"password\":\"" + NEW + "\"}");
@@ -206,5 +212,134 @@ class PasswordChangeTest extends AbstractIntegrationTest {
         assertThat(deleted.status()).isEqualTo(401);
 
         assertThat(hashOf("s116@x.com")).as("四种拒绝都没写密码").isEqualTo(hashBefore);
+    }
+
+    // ===================== R13 凭据代次闸门（add-credential-epoch-gate）=====================
+
+    private static final String ME = "/api/v1/auth/me";
+    private static final String LOGOUT = "/api/v1/auth/logout";
+    /** 与 JwtAuthFilter 手写封套逐字节对齐：R13 不新增顶层错误码，只新增一条产生该码的路径。 */
+    private static final String TOKEN_INVALID_BODY =
+            "{\"code\":\"TOKEN_INVALID\",\"message\":\"Session is no longer valid. Please sign in again.\"}";
+
+    private Instant epochOf(String email) {
+        Timestamp v = jdbc.queryForObject("SELECT passwordChangedAt FROM users WHERE email = ?",
+                Timestamp.class, email);
+        return v == null ? null : v.toInstant();
+    }
+
+    /** 解 JWT 载荷取 iat（秒）：D3 的 <= 边界必须用票自己的签发时刻来摆，不能靠 sleep 撞秒。 */
+    private long iatOf(String jwt) {
+        String payload = jwt.split("\\.")[1];
+        String padded = payload + "=".repeat((4 - payload.length() % 4) % 4);
+        return json(new String(Base64.getUrlDecoder().decode(padded), StandardCharsets.UTF_8))
+                .path("iat").asLong();
+    }
+
+    private void setEpoch(String email, long epochSecond) {
+        jdbc.update("UPDATE users SET passwordChangedAt = ? WHERE email = ?",
+                Timestamp.from(Instant.ofEpochSecond(epochSecond)), email);
+    }
+
+    @Test
+    @DisplayName("S13.1 改密后旧 access 立即 401（体与既有失效凭据字节同形）；S13.5 同一张旧票打 logout 仍恒 204")
+    void s13_1_oldAccessDiesImmediately() throws Exception {
+        JsonNode reg = register("s131@x.com");
+        String at = reg.path("accessToken").asText();
+        assertThat(send("GET", ME, "authorization", "Bearer " + at).status())
+                .as("前置事实：改密前这张票是好的").isEqualTo(200);
+        assertThat(epochOf("s131@x.com")).as("D2：注册路径不写代次列").isNull();
+
+        assertThat(change(at, OLD, NEW).status()).isEqualTo(204);
+        assertThat(epochOf("s131@x.com")).as("改密成功即推进代次").isNotNull();
+
+        Resp dead = send("GET", ME, "authorization", "Bearer " + at);
+        assertThat(dead.status())
+                .as("本轮修复的验收点：修复前实测 200，旧 access 还能撑到 exp").isEqualTo(401);
+        assertThat(dead.body()).as("不新增顶层错误码，也不对外区分\"被改密废\"与\"自己过期\"")
+                .isEqualTo(TOKEN_INVALID_BODY);
+
+        assertThat(send("POST", LOGOUT, "authorization", "Bearer " + at).status())
+                .as("S13.5：logout 恒 204 的幂等豁免不因代次判定收缩").isEqualTo(204);
+    }
+
+    @Test
+    @DisplayName("S13.2 改密后重登的新 access 不被误伤：连打两次 me 均 200")
+    void s13_2_newAccessSurvivesAfterChange() throws Exception {
+        JsonNode reg = register("s132@x.com");
+        String oldAt = reg.path("accessToken").asText();
+        assertThat(change(oldAt, OLD, NEW).status()).isEqualTo(204);
+        Instant epoch = epochOf("s132@x.com");
+
+        // 越过一个秒边界再重登：iat 只有秒精度，"改密与重登同秒"是 D3 登记在案的误杀边界，
+        // 本用例要证的是当代次票可用，不该拿撞秒的运气当证据。同秒方向另有 s13_4 钉死。
+        while (Instant.now().getEpochSecond() <= epoch.getEpochSecond()) {
+            Thread.onSpinWait();
+        }
+        Resp login = sendBody("POST", LOGIN, "{\"email\":\"s132@x.com\",\"password\":\"" + NEW + "\"}");
+        assertThat(login.status()).isEqualTo(200);
+        String newAt = json(login.body()).path("accessToken").asText();
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(send("GET", ME, "authorization", "Bearer " + newAt).status())
+                    .as("闸门只作废上一代票，不得把当代次票变成周期性 401").isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("S13.3 代次列为 NULL（从未改密 / V21 前存量行）的账户行为逐字节不变")
+    void s13_3_neverChangedAccountUnaffected() throws Exception {
+        JsonNode reg = register("s133@x.com");
+        String at = reg.path("accessToken").asText();
+        assertThat(epochOf("s133@x.com")).isNull();
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(send("GET", ME, "authorization", "Bearer " + at).status())
+                    .as("闸门对 NULL 一律不加严").isEqualTo(200);
+        }
+        // 存量行的等价形状：直连 SQL 造一行没有该列值的账户（insertUser 式漏列已由 SchemaMigrationTest 钉）
+        jdbc.update("UPDATE users SET passwordChangedAt = NULL WHERE email = ?", "s133@x.com");
+        assertThat(send("GET", ME, "authorization", "Bearer " + at).status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("D3 边界取证：代次列落在票的同一秒即判废（<= 而非 <），早一秒则放行（无偏移错误）")
+    void s13_4_epochBoundaryIsInclusiveNotExclusive() throws Exception {
+        JsonNode reg = register("s134@x.com");
+        String at = reg.path("accessToken").asText();
+        long iat = iatOf(at);
+
+        setEpoch("s134@x.com", iat);   // 现实场景：改密与这张票的签发落在同一秒
+        Resp sameSecond = send("GET", ME, "authorization", "Bearer " + at);
+        assertThat(sameSecond.status())
+                .as("<= 的取舍方向：宁可误杀一次重登，也不让同秒签发的旧票活到 exp（那是整整 15 分钟）")
+                .isEqualTo(401);
+        assertThat(sameSecond.body()).isEqualTo(TOKEN_INVALID_BODY);
+
+        setEpoch("s134@x.com", iat - 1);   // 代次早于这张票一秒 = 票是当代次的
+        assertThat(send("GET", ME, "authorization", "Bearer " + at).status())
+                .as("写成 iat < epoch - 1 之类的偏移错误会在这里红").isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("R13 判定顺序：状态码不被代次闸抢先（locked 仍 423），deleted 仍出 AUTH_REQUIRED 同形")
+    void s13_5_statusGateStillWinsOrder() throws Exception {
+        JsonNode reg = register("s135@x.com");
+        String at = reg.path("accessToken").asText();
+        long iat = iatOf(at);
+        setEpoch("s135@x.com", iat);   // 先让代次闸也判废，看状态裁决是否仍排在前面
+
+        jdbc.update("UPDATE users SET status = 'locked' WHERE email = ?", "s135@x.com");
+        Resp locked = send("GET", ME, "authorization", "Bearer " + at);
+        assertThat(locked.status()).as("locked 的专属状态码不得被一个更通用的 401 抹掉（R9 S9.5 同构）")
+                .isEqualTo(423);
+        assertThat(json(locked.body()).path("code").asText()).isEqualTo("ACCOUNT_LOCKED");
+
+        jdbc.update("UPDATE users SET status = 'deleted' WHERE email = ?", "s135@x.com");
+        Resp deleted = send("GET", ME, "authorization", "Bearer " + at);
+        assertThat(deleted.status()).isEqualTo(401);
+        assertThat(json(deleted.body()).path("code").asText())
+                .as("S9.3 防探测：deleted 复用入口点 AUTH_REQUIRED 字节，不得改写成 TOKEN_INVALID")
+                .isEqualTo("AUTH_REQUIRED");
     }
 }

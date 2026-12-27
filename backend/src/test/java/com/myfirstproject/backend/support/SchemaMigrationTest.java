@@ -21,9 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20");
+                .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
+                        "21");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -722,8 +723,53 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("DELETE FROM article_favorites WHERE userId = ?", userId);
         jdbc.update("DELETE FROM article_votes WHERE userId = ?", userId);
+        // 明细的删除次序是应用层的责任（D9 真正要说的话）：本用例上面用**同一个 createdAt** 插了顶层与
+        // 回复，单趟 `WHERE articleId = ?` 里两行谁先走由索引同刻决胜位决定，回复未先走时自引用
+        // fk_ac_parent 就咬 → 整条 mvn test 随机红。生产路径 PostService#delete 一直是两趟删，
+        // 收尾照抄同一形状（2026-12-26 取证：同一 commit 代码零改动连跑两次即一绿一红）。
+        jdbc.update("DELETE FROM article_comments WHERE articleId = ? AND parentCommentId IS NOT NULL", articleId);
         jdbc.update("DELETE FROM article_comments WHERE articleId = ?", articleId);
         jdbc.update("DELETE FROM articles WHERE id = ?", articleId);   // 清明细后删得动（S1.7 的机理）
+        jdbc.update("DELETE FROM users WHERE id = ?", userId);
+    }
+
+    /**
+     * add-credential-epoch-gate tasks 1.1/1.2（design D1/D2）：V21 的加列形状与"只有改密写它"的 NULL 语义。
+     * 写侧的活体断言（注册留 NULL、改密写时刻）在 auth/PasswordChangeTest；本用例只钉 DDL 形状与
+     * "漏列即 NULL"——那正是注册路径与 V21 之前的存量行都不必回填的结构根据。
+     */
+    @Test
+    void credentialEpochColumnInPlace() {
+        // information_schema.ORDINAL_POSITION 是 bigint unsigned，JDBC 取回是 Long：两侧同一类型才比得动
+        long hashPos = jdbc.queryForObject("SELECT ORDINAL_POSITION FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+                        + " AND COLUMN_NAME = 'passwordHash'",
+                Long.class);
+        assertThat(jdbc.queryForMap("SELECT ORDINAL_POSITION AS pos, COLUMN_TYPE AS type,"
+                        + " IS_NULLABLE AS nullable, COLUMN_DEFAULT AS dbDefault"
+                        + " FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+                        + " AND COLUMN_NAME = 'passwordChangedAt'"))
+                .as("R13 凭据代次列（D1）：纯加列紧跟 passwordHash，DATETIME(3) 可空且无默认值——"
+                        + "NOT NULL 会被迫给存量行编一个从未发生过的改密时刻")
+                .containsEntry("pos", hashPos + 1)
+                .containsEntry("type", "datetime(3)")
+                .containsEntry("nullable", "YES")
+                .containsEntry("dbDefault", null);
+
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "epoch@x.com");   // 既有桩：INSERT 不含该列，等价于注册路径
+        assertThat(jdbc.queryForObject("SELECT passwordChangedAt FROM users WHERE id = ?",
+                Object.class, userId))
+                .as("漏列即 NULL（D2）：注册不写这列，NULL=该账户只有一个凭据代次、没有历史票要吊销")
+                .isNull();
+
+        // DATETIME(3) 而非 DATETIME：毫秒位是"改密与重登同秒"这条边界（D3）可被观察的前提
+        LocalDateTime epoch = LocalDateTime.of(2026, 12, 26, 12, 0, 0, 123_000_000);
+        jdbc.update("UPDATE users SET passwordChangedAt = ? WHERE id = ?", epoch, userId);
+        assertThat(jdbc.queryForObject("SELECT passwordChangedAt FROM users WHERE id = ?",
+                LocalDateTime.class, userId))
+                .as("毫秒位保真（截断到秒就把 D3 的边界写进 DDL 了）").isEqualTo(epoch);
         jdbc.update("DELETE FROM users WHERE id = ?", userId);
     }
 }
