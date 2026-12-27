@@ -1,9 +1,9 @@
 # Capability: home — 首页/发现（已生效行为）
 
-> 合流自 archive/2026-12-24-add-home-feed、archive/2026-12-25-add-community-engagement（R5 三计数）
-> 与 archive/2026-12-26-add-attraction-relations（R5 末键 `attractions`；关联表与写面归 guides R10，
-> 本模块只有读投影）。
-> 测试锚点：backend HomeFeedTest / HomeCacheTest / HomeStaleTest / SchemaMigrationTest ＋
+> 合流自 archive/2026-12-24-add-home-feed、archive/2026-12-25-add-community-engagement（R5 三计数）、
+> archive/2026-12-26-add-attraction-relations（R5 末键 `attractions`；关联表与写面归 guides R10，
+> 本模块只有读投影）与 archive/2026-12-27-cache-spot-ranking-with-redis（R3 S3.2 改两级缓存 + S3.6）。
+> 测试锚点：backend HomeFeedTest / HomeCacheTest / RankingCacheServiceTest / HomeStaleTest / SchemaMigrationTest ＋
 > guides 侧 AttractionRelationsTest（`attractions` 键内容口径）+ frontend tests/home.test.ts、tests/copy.test.ts、tests/markdown.test.ts。
 > 契约背景：A1–A6、architecture v2（SSR+ISR、BFF 同源）、guides spec（`page_view_stats`/
 > `scene_cards`/`attractions` 只读）、account spec（CTA 登录浮层）。长度按 Unicode 码点计。
@@ -62,8 +62,13 @@
   join **published** attractions，`ORDER BY pv7 DESC, nameEn ASC`（决胜键=投影字段 `nameEn`，
   与 §3.2 SQL 逐字一致，保稳定），LIMIT 10；
   投影仅 `{attractionId, slug, nameEn, cityCode}`——**不含 pv 原值**（防刷榜窥探，同 guides S2.3）。
-- **S3.2 小时级缓存**：TTL 3600s；到期 single-flight 异步刷新，期间**继续供 stale**（serve-stale，
-  刷新失败保留旧值并告警）；验收以查询计数器断言聚合 SQL ≤1 次/小时/实例（MVP F2"不每次实时查"）。
+- **S3.2 两级缓存**：`SpotService.getRanking(type)` 自身不查库，委托 `RankingCacheService`；
+  缓存 key 为 `spot:ranking:{type}`（现支持 `heat`，对应本榜），TTL 3600s。
+  `RankingCacheService` SHALL **先读 Redis**：命中则反序列化直接返回，零 MySQL 查询；
+  未命中经进程内 `homeRankCache`（single-flight + serve-stale，到期异步刷新、失败保留旧值并告警）
+  加载 `HotAttractionsRepository.rank()` 的公开四键投影后写回 Redis。Redis 读写异常时 SHALL
+  fail-open 降级到进程内缓存，不把缓存故障变成首页 500；测试 profile 默认关 Redis 写以隔离共享实例。
+  验收以查询计数器断言聚合 SQL ≤1 次/缓存窗口/实例（MVP F2"不每次实时查"）。
 - **S3.3 冷启动诚实**：窗口内无任何 PV 行 → `items:[]`（区块隐藏）。不造假数据、不按创建时间兜底。
 - **S3.4 时间基准**："近 7 天"按 UTC 日历日闭区间（与 PV 日去重的 UTCday 口径一致）。
 - **S3.5 草案口径裁决（四条）**：①草案 `page_view_stats.target_type(attraction|guide|post)`
@@ -74,8 +79,13 @@
   去重（`page_view_visitors`），首页零写入——草案 §1.5"各模块写 `page_view_stats`"在本仓库
   的唯一写者就是 guides。③草案"首页定时聚合读取"**无定时器落地**：以 S3.2 按需加载 +
   3600s single-flight serve-stale 等效（聚合 SQL ≤1 次/小时，见验收 A-缓存）。④草案
-  "Redis/本地缓存"取**本地缓存**（architecture v2 单实例裁决；Redis 共享缓存属已登记
-  多实例灰带，扩实例时另开 change，不影响本契约）。
+  "Redis/本地缓存"原取**本地缓存**（architecture v2 单实例裁决；Redis 共享缓存属已登记
+  多实例灰带，扩实例时另开 change）——本 change `cache-spot-ranking-with-redis` 已就
+  `hotAttractions` 这一块兑现 Redis 共享缓存（S3.2/S3.6），其余区块维持本地缓存不变。
+- **S3.6 活体取证与边界**：dev 下 Redis 8.12.2（`localhost:6379`）运行后，
+  `GET /api/v1/home/sections` 首次回源并在 Redis 落 `spot:ranking:heat`（JSON 数组、仅四键、
+  不含 `pv7`），命中期间聚合 SQL 0 次；`SpotService.getRanking(type)` 对非白名单 `type`
+  抛 `IllegalArgumentException`，由 `HomeService.safeBlock` 兜为该区块 null，不新增顶层错误码。
 
 ### R4 热帖流（hotPosts）
 

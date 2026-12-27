@@ -6,8 +6,7 @@
 
 ## 进行中
 
-（无进行中 change。`connect-spots-to-backend` 已于 2026-12-27 完成实现、活体取证与归档，
-归档为 `archive/2026-12-27-connect-spots-to-backend/`。）
+（无进行中 change。`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 完成实现、取证与归档。）
 
 > **【更正】2026-12-26 那份登记的立论前提是假的，已作废。** 原文写作：
 > 「后续项……`unify-auth-envelope`（capability `api-contract`）——①auth 八个端点的成功体仍是扁平
@@ -90,6 +89,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-27-cache-spot-ranking-with-redis/` — 景点排行榜加 Redis 缓存层（2026-12-27 用户指令五点：加 `spring-boot-starter-data-redis`、配 `localhost:6379`、新建 `RankingCacheService` 先查 Redis、改造 `SpotService.getRanking()` 委托缓存服务、key `spot:ranking:{type}`）。现状取证：仓库无 `SpotService`/`getRanking()`，榜单实际在 `HomeService.loadHotAttractions()` → `HotAttractionsRepository.rank()` 且已有进程内 `BlockCache`；本机已装并启动 Redis 8.12.2。落点＝新建 `SpotService.getRanking(type)`（零 DB、纯委托）＋ `RankingCacheService`（Redis 优先、miss 经 `homeRankCache` 单飞回源并回填、Redis 异常 fail-open、公开四键投影不含 `pv7`），`HomeService` 改调 `SpotService`，`/api/v1/home/sections` 形状零变化；`specs/home` **MODIFIED R3（S3.2 两级缓存 + S3.6）**。测试隔离：`application-test.yml` 设 `app.ranking.redis-enabled: false` 避免污染本机共享 Redis，`RankingCacheServiceTest` 5/5（命中零 SQL / miss 写 `spot:ranking:heat` PT1H / GET 与 SET 异常 fail-open / 非法 type 拒绝）。活体探针（`:8090` + Redis `:6379`）实得首请求落 key 9 条公开四键、`TTL=3600`，`redis-cli MONITOR` 捕获后续两次请求仅 `"GET" "spot:ranking:heat"` ×2、无 `SET` 与回落，响应 200/5481B 四区块形状不变；`sh scripts/check.sh` **`RESULT: PASS`**（100.4s）。顶层错误码、契约快照、前端与迁移零改动。
 
 - `archive/2026-12-27-connect-spots-to-backend/` — `/spots` 列表页与 `/spots/[id]` 详情页**接入真实后端**（2026-12-27 用户指令「接入真实后端」，同轮裁决：①景点数据与参与面**全部接真** ②**前端对齐真实 DTO**，后端不加 `rating` 等新列 ③参与面新建景点专属表 **V22**，不搞多态 owner、不借关联帖；design D1–D9）。`specs/spots` **MODIFIED R1–R5/R7（整块替换）＋ ADDED R8/R9**（R6 轮播不动），`specs/guides` R1 S1.1 / R2 S2.1 补 `tags` 投影。①后端 `V22__attraction_engagement.sql` 建 `attraction_comments`（自引用 FK、软删、审核位）与 `attraction_favorites`（复合 PK），真 FK→attractions/users；`GuidesService` 列表按页批量、详情单条补 `tags: string[]`（零 N+1）；`spotengagement` 包补五组端点（engagement/favorite/comments/replies/delete）复用既有限流桶与顶层错误码，`SecurityConfig.PERMIT_ALL_GET` 逐条放行三条多尾段读面。②前端 `Spot` 去 `rating`/`summaryZh`/字符串 `openHours`，改 `slug`、真实 10 标签、结构化时段与 `description`，排序 `publishedAt-desc|name-asc`，删 `mockSpots.ts`/`mockSpotEngagement.ts`；BFF 1:1 登记五组路径；`SpotEngagement` 真实会话岛；共享三组件加 `tracking?: "post" | "spot" | "off"`（默认 `adapter ? "off" : "post"`）发 `spot_*` 域埋点。③契约门快照结构化差集 `paths 58→63 / ops 79→89`、消失操作 0、既有状态码变化 0；顶层错误码 0 新增。（2026-12-27 完成：TDD 红→绿；`sh scripts/check.sh` **`RESULT: PASS`**（111.4s）；**活体取证**（`:8090` + `:3000`，用完即停）：`/spots` 200/27251B 真实 6 卡片、`/spots/the-forbidden-city` 200/14577B 含 3 张真实图集与 `landmarks/museums/palaces`、`/spots/does-not-exist` 404；BFF 匿名三读 200、缺写门头 403 `BFF_CLIENT_REQUIRED`、匿名写 401 `AUTH_REQUIRED`，登录态 201 首次收藏→200 幂等→评论/回复→204 软删→204 取消收藏，探针数据已清净；**实现期修复**：SSR 探针暴露 `[id]` 动态段 params 键为 `id` 而非 `slug`，改 `const { id: slug } = await params` 后生产页转 200。按 A4，景点评论在内容审核接线前不得公开生产部署；浏览器 E2E 按护栏留用户手工走查。）
 
