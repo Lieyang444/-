@@ -6,7 +6,7 @@
 
 ## 进行中
 
-（无进行中 change。`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 完成实现、取证与归档。）
+（无进行中 change。`refine-ranking-cache-ttl-and-eviction`、`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 归档。）
 
 > **【更正】2026-12-26 那份登记的立论前提是假的，已作废。** 原文写作：
 > 「后续项……`unify-auth-envelope`（capability `api-contract`）——①auth 八个端点的成功体仍是扁平
@@ -89,6 +89,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-27-refine-ranking-cache-ttl-and-eviction/` — 按用户最新口径细化景点排行榜缓存（`application.yml` 的 `localhost:6379` 已就绪）：①`RankingCacheService` 方法 1 查询排行榜缓存——Redis 有则直接返回（零 MySQL），没有则调 `SpotService` 查数据库、查完写回 Redis 且 **5 分钟自动删除**；②方法 2 清除排行榜缓存——景点数据变化时删掉 Redis 那份。`SpotService` 归位为回源 DB 层（零 Redis 感知），`HomeService` 改调 `RankingCacheService`；`AdminContentService` 景点创建/修改/发布/下架后各调 `evict("heat")`；PV 写入侧不失效，由 5 分钟 TTL 自然收敛。Redis 异常 fail-open 直调 `SpotService`；`specs/home` **MODIFIED R3（S3.2 五分钟两级缓存 + S3.6）**。测试：`RankingCacheServiceTest` 7/7 + `SpotServiceTest` 2/2 + `RankingCacheEvictionTest` 1/1 + `HomeCacheTest` 2/2 + `AdminGuidesTest` 14/14；活体探针（`:8090` + Redis 8.12.2）实得 `spot:ranking:heat` `TTL=300`、MONITOR 命中仅 `GET` 无 `SET`、admin 创建景点 201 后 `EXISTS` 由 1→0，探针数据已清净；`sh scripts/check.sh` **`RESULT: PASS`**（108.7s）。契约快照、错误码与前端零改动。
 
 - `archive/2026-12-27-cache-spot-ranking-with-redis/` — 景点排行榜加 Redis 缓存层（2026-12-27 用户指令五点：加 `spring-boot-starter-data-redis`、配 `localhost:6379`、新建 `RankingCacheService` 先查 Redis、改造 `SpotService.getRanking()` 委托缓存服务、key `spot:ranking:{type}`）。现状取证：仓库无 `SpotService`/`getRanking()`，榜单实际在 `HomeService.loadHotAttractions()` → `HotAttractionsRepository.rank()` 且已有进程内 `BlockCache`；本机已装并启动 Redis 8.12.2。落点＝新建 `SpotService.getRanking(type)`（零 DB、纯委托）＋ `RankingCacheService`（Redis 优先、miss 经 `homeRankCache` 单飞回源并回填、Redis 异常 fail-open、公开四键投影不含 `pv7`），`HomeService` 改调 `SpotService`，`/api/v1/home/sections` 形状零变化；`specs/home` **MODIFIED R3（S3.2 两级缓存 + S3.6）**。测试隔离：`application-test.yml` 设 `app.ranking.redis-enabled: false` 避免污染本机共享 Redis，`RankingCacheServiceTest` 5/5（命中零 SQL / miss 写 `spot:ranking:heat` PT1H / GET 与 SET 异常 fail-open / 非法 type 拒绝）。活体探针（`:8090` + Redis `:6379`）实得首请求落 key 9 条公开四键、`TTL=3600`，`redis-cli MONITOR` 捕获后续两次请求仅 `"GET" "spot:ranking:heat"` ×2、无 `SET` 与回落，响应 200/5481B 四区块形状不变；`sh scripts/check.sh` **`RESULT: PASS`**（100.4s）。顶层错误码、契约快照、前端与迁移零改动。
 
