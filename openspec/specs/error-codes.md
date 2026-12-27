@@ -11,7 +11,7 @@
 | `INVALID_CREDENTIALS` | 401 | 后端 login；后端 password/change | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2）；`deleted` 亦复用此同形（S9.3）；改密时旧密码不符返回**同一份**字节，不另立码（S11.2） | add-account-profile / add-auth-security-and-status / add-account-security |
 | `ACCOUNT_LOCKED` | 423 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `locked`，认证与受保护访问暂不可用（S9.2） | add-auth-security-and-status |
 | `EMAIL_UNVERIFIED` | 403 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `email_unverified`，需完成邮箱验证（S9.4） | add-auth-security-and-status |
-| `TOKEN_INVALID` | 401 | 后端 refresh | token 类型错配或 rt 过期（S3.3/S3.4） | add-account-profile |
+| `TOKEN_INVALID` | 401 | 后端 refresh；后端 access 代次闸门（`JwtAuthFilter`） | token 类型错配或 rt 过期（S3.3/S3.4）；access 的 `iat` 落在该账户 `passwordChangedAt` 之前或同刻（R13 改密即刻作废既有 access，S13.1）——复用同一码与消息，不另立凭据作废码 | add-account-profile / add-credential-epoch-gate |
 | `REFRESH_REUSED` | 401 | 后端 refresh；BFF（透传） | rt 重放/已吊销，触发族吊销（S3.2/S3.5） | add-account-profile |
 | `VALIDATION_FAILED` | 400 | 后端各写入口 | 字段业务校验失败，fieldErrors 指明字段（S1.3/S1.4/S6.4/S6.5/S6.6） | add-account-profile |
 | `MALFORMED_REQUEST` | 400 | 后端全局异常处理 | body 非合法 JSON 封套 | add-account-profile |
