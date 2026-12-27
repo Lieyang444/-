@@ -161,7 +161,7 @@ vision 转文字描述后走同一问答链路）③RAG 检索问答（Top-K=5�
 
 | 草案验收 | 现行实现条款 | 测试锚点 |
 |---|---|---|
-| F1 多轮对话 + SSE 流式 | qa R1（S1.1–S1.6）、R2（S2.1–S2.5） | `AskContractTest`、`AskFlowTest`、`ChatHistoryTest`、`AskRateLimitTest`；`docs/eval/qa-multiturn.md`（10/10）、CI 首帧 ≤3000ms 断言 |
+| F1 多轮对话 + SSE 流式 | qa R1（S1.1–S1.6）、R2（S2.1–S2.5） | `AskContractTest`、`AskFlowTest`（含 10/min·100/day 限流与配额）、`ChatHistoryTest`；`docs/eval/qa-multiturn.md`（10/10）、CI 首帧 ≤3000ms 断言 |
 | F2 拍照理解 | qa R5（S5.1–S5.4）、R7 S7.1 | `ChatImageTest`、`AskModerationTest`；`docs/eval/qa-ocr.md`（60/60） |
 | F3 RAG 引用与三段式 | qa R3（S3.1–S3.4）、R4 S4.4 | `AskRagTest`、`FormatJudgeTest`、`VectorSearchBenchmarkTest`；`docs/eval/qa-format.md`（30/30） |
 | F4 离线兜底与禁编造 | qa R4（S4.1–S4.4） | `TopicGateTest`、`AskFlowTest`；`docs/eval/qa-offtopic.md`（50 题编造率 0） |
