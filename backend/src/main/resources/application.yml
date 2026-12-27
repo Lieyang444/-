@@ -110,10 +110,10 @@ app:
   # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
   admin:
     user-ids: ${ADMIN_USER_IDS:}
-  # 景点排行榜缓存 key=spot:ranking:{type}，TTL 与 home S3.2 小时级缓存一致
+  # 景点排行榜缓存 key=spot:ranking:{type}，5 分钟后自动过期（避免太旧）
   ranking:
     redis-enabled: ${RANKING_REDIS_ENABLED:true}
-    ttl-seconds: ${RANKING_TTL_SECONDS:3600}
+    ttl-seconds: ${RANKING_TTL_SECONDS:300}
   # RAG 索引管道（guides R7）：消费者轮询间隔；退避五档=第 1~5 次嵌入失败后的等待（S7.3，
   # 1m/5m/15m/1h/6h），初始 1 次 + 重试 5 次后进死信 FAILED。S7.5 口径 ≤60s ← 5s 轮询裕量充足。
   index:

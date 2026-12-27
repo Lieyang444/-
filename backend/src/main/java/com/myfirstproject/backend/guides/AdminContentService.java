@@ -19,6 +19,7 @@ import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
 import com.myfirstproject.backend.common.Uuid7;
+import com.myfirstproject.backend.home.RankingCacheService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,9 +50,11 @@ public class AdminContentService {
     private static final String NOT_FOUND_MSG = "Resource not found.";
 
     private final JdbcTemplate jdbc;
+    private final RankingCacheService rankingCache;
 
-    public AdminContentService(JdbcTemplate jdbc) {
+    public AdminContentService(JdbcTemplate jdbc, RankingCacheService rankingCache) {
         this.jdbc = jdbc;
+        this.rankingCache = rankingCache;
     }
 
     // ===== attractions =====
@@ -91,6 +94,7 @@ public class AdminContentService {
             throw slugTaken();
         }
         replaceTags(id, tagIds);
+        rankingCache.evict("heat"); // 景点数据变化 → 主动清除排行榜缓存
         return created(id, slug);
     }
 
@@ -146,6 +150,7 @@ public class AdminContentService {
         if (body.has("tags")) {
             replaceTags(id, tagIds);
         }
+        rankingCache.evict("heat"); // 景点数据变化 → 主动清除排行榜缓存
         return attractionView(id);
     }
 
@@ -157,6 +162,7 @@ public class AdminContentService {
         }
         LocalDateTime now = nowTs();
         jdbc.update("UPDATE attractions SET status = 'published', updatedAt = ? WHERE id = ?", now, id);
+        rankingCache.evict("heat"); // 景点发布影响 published 榜单集合
         return Map.of("id", id, "status", "published");
     }
 
@@ -175,6 +181,7 @@ public class AdminContentService {
             jdbc.update("UPDATE attraction_guides SET status = 'offline', updatedAt = ? WHERE id = ?", now, gid);
             enqueue("guide", gid, "DELETE");
         }
+        rankingCache.evict("heat"); // 景点下架影响 published 榜单集合
         return Map.of("id", id, "status", "offline");
     }
 

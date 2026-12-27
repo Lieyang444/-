@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 /**
  * home R1 聚合装配（S1.1–S1.4）：响应固定四键，每区块 {items, generatedAt} 整体进缓存；
  * 任区块数据源异常 → 该键值为 null（HTTP 仍 200）+ WARN 带 traceId（S1.2）。
- * 缓存：hotAttractions 走 SpotService → RankingCacheService（Redis spot:ranking:heat + 本地 rankCache 兜底 3600s），
+ * 缓存：hotAttractions 走 RankingCacheService（Redis spot:ranking:heat TTL 300s → miss 调 SpotService 查库），
  * hotPosts 走 rankCache 3600s，editorPicks/sceneEntries 走 blockCache 300s。
  */
 @Service
@@ -37,17 +37,17 @@ public class HomeService {
     private static final int EXCERPT_CODE_POINTS = 160;
 
     private final JdbcTemplate jdbc;
-    private final SpotService spots;
+    private final RankingCacheService rankingCache;
     private final BlockCache rankCache;
     private final BlockCache blockCache;
     private final SlidingWindowRateLimiter readLimiter;
 
-    public HomeService(JdbcTemplate jdbc, SpotService spots,
+    public HomeService(JdbcTemplate jdbc, RankingCacheService rankingCache,
             @Qualifier("homeRankCache") BlockCache rankCache,
             @Qualifier("homeBlockCache") BlockCache blockCache,
             @Qualifier("homeReadLimiter") SlidingWindowRateLimiter readLimiter) {
         this.jdbc = jdbc;
-        this.spots = spots;
+        this.rankingCache = rankingCache;
         this.rankCache = rankCache;
         this.blockCache = blockCache;
         this.readLimiter = readLimiter;
@@ -66,7 +66,7 @@ public class HomeService {
         body.put("editorPicks", safeBlock("editorPicks",
                 () -> blockCache.get("editorPicks", this::loadEditorPicks)));
         body.put("hotAttractions", safeBlock("hotAttractions",
-                () -> blockOf(spots.getRanking("heat"))));
+                () -> blockOf(rankingCache.getRanking("heat"))));
         body.put("hotPosts", safeBlock("hotPosts",
                 () -> rankCache.get("posts", this::loadHotPosts)));
         body.put("sceneEntries", safeBlock("sceneEntries",
@@ -138,7 +138,7 @@ public class HomeService {
         return blockOf(items);
     }
 
-    // ===== R3 热门景点榜：经 SpotService → RankingCacheService（Redis 优先 / 本地单飞兜底） =====
+    // ===== R3 热门景点榜：经 RankingCacheService（Redis 优先 / miss 调 SpotService） =====
 
     // ===== R4 热帖流 =====
 
