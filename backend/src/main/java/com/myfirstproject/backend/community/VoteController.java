@@ -7,11 +7,13 @@ import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.common.BodyFields;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -45,6 +47,7 @@ public class VoteController {
     }
 
     @DeleteMapping("/api/v1/posts/{id}/vote")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> withdraw(@PathVariable("id") String postId) {
         String userId = AuthContext.require().sub();
         RateLimitGate.acquire(engagementLimiter, userId);

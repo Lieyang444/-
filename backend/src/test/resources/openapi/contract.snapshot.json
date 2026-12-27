@@ -41,26 +41,8 @@
       },
       "Data" : {
         "properties" : {
-          "authorId" : {
-            "type" : "string"
-          },
-          "content" : {
-            "type" : "string"
-          },
-          "createdAt" : {
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string"
-          },
-          "parentCommentId" : {
-            "type" : "string"
-          },
-          "postId" : {
-            "type" : "string"
-          },
-          "updatedAt" : {
-            "type" : "string"
+          "alreadyOnList" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -628,7 +610,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -638,7 +620,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -1319,7 +1301,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -1329,7 +1311,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -1803,7 +1785,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -1813,7 +1795,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -2210,7 +2192,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2220,7 +2202,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -2290,8 +2272,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -2447,7 +2429,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2455,7 +2437,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -2525,8 +2507,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -2768,7 +2750,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2776,7 +2758,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -2895,8 +2877,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -2962,7 +2944,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "已收藏，幂等重放：不再重复计数，alreadyFavorited=true。"
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Favorite"
+                }
+              }
+            },
+            "description" : "首次收藏成功，alreadyFavorited=false。"
           },
           "401" : {
             "content" : {
@@ -3022,8 +3014,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -3350,8 +3342,8 @@
           }
         },
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "400" : {
             "content" : {
@@ -3426,8 +3418,8 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "400" : {
             "content" : {
@@ -3566,8 +3558,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "403" : {
             "content" : {
@@ -3662,8 +3654,8 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "400" : {
             "content" : {
@@ -3805,7 +3797,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -3815,7 +3807,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -3836,6 +3828,16 @@
               }
             },
             "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "邮箱已注册：EMAIL_TAKEN（specs/auth S1.2）。注解只描述不规定，状态码仍由业务代码抛出。"
           },
           "429" : {
             "content" : {
@@ -3880,7 +3882,7 @@
           }
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -3890,7 +3892,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -3960,8 +3962,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -4200,8 +4202,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -4324,7 +4326,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "已在榜上，幂等重放：alreadyOnList=true，不重复入库。"
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WaitlistResponse"
+                }
+              }
+            },
+            "description" : "首次上榜成功：alreadyOnList=false。"
           },
           "400" : {
             "content" : {
@@ -4588,7 +4600,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -4596,7 +4608,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -4715,8 +4727,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -4782,7 +4794,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "已收藏，幂等重放：不再重复计数，alreadyFavorited=true。"
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Favorite"
+                }
+              }
+            },
+            "description" : "首次收藏成功，alreadyFavorited=false。"
           },
           "401" : {
             "content" : {
@@ -4842,8 +4864,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {
@@ -5125,7 +5147,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -5133,7 +5155,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "400" : {
             "content" : {
@@ -5203,8 +5225,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "401" : {
             "content" : {

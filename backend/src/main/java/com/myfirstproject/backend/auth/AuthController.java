@@ -14,6 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -74,7 +76,9 @@ public class AuthController {
         this.statusGate = statusGate;
     }
 
+    @ApiResponse(responseCode = "409", description = "邮箱已注册：EMAIL_TAKEN（specs/auth S1.2）。注解只描述不规定，状态码仍由业务代码抛出。")
     @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> register(@RequestBody String raw, HttpServletRequest request) {
         OptionalLong limited = registerIpLimiter.tryAcquire(clientIp(request));
         if (limited.isPresent()) {
@@ -125,6 +129,7 @@ public class AuthController {
      * 凭据 access 或 refresh 任一有效即可（S4 括注）：access 给 sub，refresh 同样给 sub；吊销该用户全部族（S4.1）。
      */
     @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
         String token = bearerOrNull(authorization);
         if (token != null) {
@@ -163,6 +168,7 @@ public class AuthController {
      * 成功恒 204：响应体不放任何凭据派生物，全族 refresh 已吊销，BFF 侧同时清 Cookie（tasks 2.5）。
      */
     @PostMapping("/password/change")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> changePassword(@RequestBody String raw) {
         String userId = AuthContext.require().sub();
         authService.assertChangeAllowed(userId);
@@ -177,6 +183,7 @@ public class AuthController {
      * 客户端无须分辨，也就不存在"哪种情况回什么"的探测面。链接只经发信通道出去，响应体里永远没有。
      */
     @PostMapping("/email-verification/send")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> sendEmailVerification(@RequestBody(required = false) String raw) {
         String userId = AuthContext.require().sub();
         OptionalLong limited = emailSendLimiter.tryAcquire(userId);
@@ -195,6 +202,7 @@ public class AuthController {
      * 不含任何关于票的信息）；票本身的问题一律 400 VERIFICATION_INVALID（S12.4 三类同形）。
      */
     @PostMapping("/email-verification/verify")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> verifyEmail(@RequestBody String raw, HttpServletRequest request) {
         OptionalLong limited = emailVerifyLimiter.tryAcquire(clientIp(request));
         if (limited.isPresent()) {

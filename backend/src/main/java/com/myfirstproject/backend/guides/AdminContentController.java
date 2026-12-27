@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -59,6 +60,7 @@ public class AdminContentController {
     }
 
     @PostMapping("/attractions")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> createAttraction(@RequestBody String raw) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createAttraction(parse(raw, ATTRACT_FIELDS)));
     }
@@ -110,6 +112,7 @@ public class AdminContentController {
     // ===== guides =====
 
     @PostMapping("/guides")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> createGuide(@RequestBody String raw) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createGuide(parse(raw, GUIDE_CREATE_FIELDS)));
     }
@@ -137,6 +140,7 @@ public class AdminContentController {
     }
 
     @PostMapping("/scene-cards")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> createCard(@RequestBody String raw) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createCard(parse(raw, CARD_FIELDS)));
     }
@@ -174,6 +178,7 @@ public class AdminContentController {
     }
 
     @PostMapping("/tags")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> createTag(@RequestBody String raw) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createTag(parse(raw, TAG_FIELDS)));
     }

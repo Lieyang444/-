@@ -3,6 +3,10 @@ package com.myfirstproject.backend.community;
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.post.PageResult;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -32,6 +37,14 @@ public class FavoriteController {
         this.engagementLimiter = engagementLimiter;
     }
 
+    // 200 与 201 必须都显式申报：只要出现一条 @ApiResponse，springdoc 就不再自动导出返回类型的 200，
+    // 单边申报会把它一起抹掉（实测：只报 201 时 responses 变成 [201,400,403,429]）。
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "已收藏，幂等重放：不再重复计数，alreadyFavorited=true。",
+                    content = @Content(schema = @Schema(implementation = EngagementResponse.Favorite.class))),
+            @ApiResponse(responseCode = "201", description = "首次收藏成功，alreadyFavorited=false。",
+                    content = @Content(schema = @Schema(implementation = EngagementResponse.Favorite.class)))
+    })
     @PostMapping("/api/v1/posts/{id}/favorite")
     public ResponseEntity<EngagementResponse.Favorite> favorite(@PathVariable("id") String postId) {
         String userId = AuthContext.require().sub();
@@ -42,6 +55,7 @@ public class FavoriteController {
     }
 
     @DeleteMapping("/api/v1/posts/{id}/favorite")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> unfavorite(@PathVariable("id") String postId) {
         String userId = AuthContext.require().sub();
         RateLimitGate.acquire(engagementLimiter, userId);

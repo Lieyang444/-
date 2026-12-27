@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -45,6 +46,7 @@ public class CommentController {
     }
 
     @PostMapping("/api/v1/posts/{id}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<CommentResponse.Single> create(@PathVariable("id") String postId,
                                                          @RequestBody String raw) {
         String userId = AuthContext.require().sub();
@@ -61,6 +63,7 @@ public class CommentController {
     }
 
     @DeleteMapping("/api/v1/comments/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> delete(@PathVariable("id") String id) {
         commentService.softDelete(AuthContext.require().sub(), id);
         return ResponseEntity.noContent().build();

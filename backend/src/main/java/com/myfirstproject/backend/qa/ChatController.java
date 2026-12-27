@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,6 +36,7 @@ public class ChatController {
 
     /** S5.1 上传：multipart 字段名固定 file；一切失败零落库（校验链在 service）。 */
     @PostMapping("/api/v1/chat/images")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<Map<String, Object>> uploadImage(
             @RequestPart(value = "file", required = false) MultipartFile file) throws IOException {
         byte[] bytes = file == null ? null : file.getBytes();
@@ -62,6 +64,7 @@ public class ChatController {
 
     /** S6.1/S6.3：成功 204 无体（写状态即全部结果）。 */
     @PostMapping("/api/v1/chat/messages/{id}/feedback")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> feedback(@PathVariable("id") String id, HttpServletRequest req)
             throws IOException {
         history.feedback(userId(), id, raw(req));

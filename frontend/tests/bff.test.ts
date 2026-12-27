@@ -452,3 +452,126 @@ describe("add-account-security R12：验证链路的两个薄壳（send 需会�
     expect(((await res.json()) as { code: string }).code).toBe("VERIFICATION_INVALID");
   });
 });
+
+function collectKeys(node: unknown, acc: string[]): string[] {
+  if (Array.isArray(node)) for (const item of node) collectKeys(item, acc);
+  else if (node !== null && typeof node === "object")
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      acc.push(k);
+      collectKeys(v, acc);
+    }
+  return acc;
+}
+
+describe("harden-token-relay-and-status-declaration：令牌边界 fail-closed", () => {
+  it("1.1 上游把双令牌挪进下一层：双 Cookie 照常落位，透出体在任何深度都不含令牌键", async () => {
+    stubFetch(async () =>
+      jsonRes({ code: 0, message: "ok", data: { user: { id: "u1" }, accessToken: "AT1", refreshToken: "RT1" } }, 200),
+    );
+    const res = await forward(
+      makeReq("/api/bff/auth/login", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/login", write: true, tokenIssue: true },
+    );
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain("AT1");
+    expect(text).not.toContain("RT1");
+    expect(collectKeys(JSON.parse(text), [])).not.toContain("accessToken");
+    expect(collectKeys(JSON.parse(text), [])).not.toContain("refreshToken");
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain("at=AT1");
+    expect(cookies[1]).toContain("rt=RT1");
+  });
+
+  it("1.3 上游 2xx 只摘到一枚：半个会话不是会话 → 502 UPSTREAM_SHAPE_MISMATCH、不透体、清双 Cookie", async () => {
+    stubFetch(async () => jsonRes({ user: { id: "u1" }, accessToken: "AT1" }, 200));
+    const res = await forward(
+      makeReq("/api/bff/auth/login", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/login", write: true, tokenIssue: true },
+    );
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { code: string }).code).toBe("UPSTREAM_SHAPE_MISMATCH");
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    for (const c of cookies) {
+      expect(c).toContain("Max-Age=0");
+      expect(c).not.toContain("AT1");
+    }
+  });
+
+  it("1.7 注册待验证（S12.7）：201 且两枚令牌整个缺席 → 原样放行、零 Cookie，不得判 502", async () => {
+    stubFetch(async () => jsonRes({ user: { id: "u1", email: "a@b.c", createdAt: "2026-12-27T00:00:00.000Z" } }, 201));
+    const res = await forward(
+      makeReq("/api/bff/auth/register", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/register", write: true, tokenIssue: true },
+    );
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { user: { id: string } }).user.id).toBe("u1");
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  it("1.4 上游 2xx 但体不是 JSON：出 502 封套，而不是让 JSON.parse 抛成 Next 500", async () => {
+    stubFetch(async () => new Response("<html>bad gateway from proxy</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    const res = await forward(
+      makeReq("/api/bff/auth/login", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/login", write: true, tokenIssue: true },
+    );
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { code: string }).code).toBe("UPSTREAM_SHAPE_MISMATCH");
+  });
+
+  it("1.5 静默刷新拿到 2xx 却读不到双令牌：报 502 契约错位，不伪装成 401 会话过期，也不重放原请求", async () => {
+    const spy = stubFetch(async (url) => {
+      if (url === `${BASE}/api/v1/auth/refresh`) {
+        // 只回一枚（且已挪层）：任意深度提取也补不出第二枚——这才是"读不到双令牌"
+        return jsonRes({ data: { accessToken: "AT2" } }, 200);
+      }
+      expect(url).toBe(`${BASE}/api/v1/me`);
+      return jsonRes({ code: "TOKEN_INVALID", message: "Session expired." }, 401);
+    });
+    const res = await forward(
+      makeReq("/api/bff/me", { cookie: "at=DEAD; rt=RT1" }),
+      { path: "/api/v1/me", auth: true },
+    );
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { code: string }).code).toBe("UPSTREAM_SHAPE_MISMATCH");
+    expect(spy).toHaveBeenCalledTimes(2); // 业务 1 次 + refresh 1 次：错位之下不重放
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    for (const c of cookies) expect(c).toContain("Max-Age=0");
+  });
+
+  it("1.5 刷新侧与签发侧共用同一份提取：上游把双令牌挪层也照常轮换 + 重放", async () => {
+    const spy = stubFetch(async (url, init) => {
+      if (url === `${BASE}/api/v1/auth/refresh`) return jsonRes({ data: { accessToken: "AT2", refreshToken: "RT2" } }, 200);
+      expect(url).toBe(`${BASE}/api/v1/me`);
+      if (bearerOf(init) === "Bearer DEAD") return jsonRes({ code: "TOKEN_INVALID", message: "Session expired." }, 401);
+      expect(bearerOf(init)).toBe("Bearer AT2"); // 重放必须用新 at
+      return jsonRes({ id: "u1", email: "a@b.c", createdAt: "2026-12-27T00:00:00.000Z" }, 200);
+    });
+    const res = await forward(
+      makeReq("/api/bff/me", { cookie: "at=DEAD; rt=RT1" }),
+      { path: "/api/v1/me", auth: true },
+    );
+    expect(res.status).toBe(200);
+    expect(spy).toHaveBeenCalledTimes(3); // 业务 → refresh → 重放
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain("at=AT2");
+    expect(cookies[1]).toContain("rt=RT2");
+  });
+
+  it("1.3 上游按 4xx 拒绝但把令牌塞在下一层：错误语义原样透传，透传前照样剥离", async () => {
+    stubFetch(async () => jsonRes({ code: "EMAIL_TAKEN", message: "Email is already registered.", data: { accessToken: "AT_SEED" } }, 409));
+    const res = await forward(
+      makeReq("/api/bff/auth/register", { method: "POST", body: "{}", headers: { "x-bff-client": "1" } }),
+      { path: "/api/v1/auth/register", write: true, tokenIssue: true },
+    );
+    expect(res.status).toBe(409);
+    const text = await res.text();
+    expect(text).not.toContain("AT_SEED");
+    expect(((JSON.parse(text) as { code: string }).code)).toBe("EMAIL_TAKEN");
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+});

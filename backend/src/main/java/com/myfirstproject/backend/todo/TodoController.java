@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.myfirstproject.backend.auth.AuthContext;
@@ -43,6 +44,7 @@ public class TodoController {
     }
 
     @PostMapping("/api/v1/todos")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<TodoResponse.Single> create(@RequestBody String raw) {
         String userId = AuthContext.require().sub();
         acquire(writeLimiter, userId);
@@ -76,6 +78,7 @@ public class TodoController {
     }
 
     @DeleteMapping("/api/v1/todos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> delete(@PathVariable("id") String id) {
         String userId = AuthContext.require().sub();
         acquire(writeLimiter, userId);

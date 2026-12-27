@@ -1,11 +1,14 @@
 package com.myfirstproject.backend.contract;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import com.myfirstproject.backend.support.AbstractIntegrationTest;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -155,6 +158,122 @@ class OpenApiContractTest extends AbstractIntegrationTest {
         assertThat(envelope.path("properties").path("code").path("enum").isMissingNode()).isTrue();
         assertThat(envelope.path("properties").path("code").path("description").asString())
                 .contains("specs/error-codes.md");
+    }
+
+    /**
+     * R5 S5.1 申报 ↔ 实况逐条对照：handler 运行时真返回的 2xx，必须出现在该 operation 申报的
+     * responses 键集里。这里各取一类落点（ResponseEntity.noContent() 与 status(CREATED)），
+     * 状态码由真实调用得到，不写死"应该是几"——写死就把测试变成了实现的复读。
+     */
+    @Test
+    @DisplayName("R5 S5.1 noContent() 落点：实况 204 必须在申报里，且 204 不带 content")
+    void s5_1_noContentEndpointsDeclare204() throws Exception {
+        Session s = register("contract-r5-logout@x.com");
+        Resp logout = send("POST", "/api/v1/auth/logout", AUTHORIZATION, bearer(s));
+        assertThat(logout.status()).as(logout.body()).isEqualTo(204);
+
+        JsonNode responses = doc().path("paths").path("/api/v1/auth/logout").path("post").path("responses");
+        assertThat(keys(responses))
+                .as("POST /api/v1/auth/logout 运行时返回 204，文档申报 %s 里没有它", keys(responses))
+                .contains("204");
+        assertThat(responses.path("204").path("content").isMissingNode())
+                .as("204 无响应体，申报里不得带 content").isTrue();
+    }
+
+    /** S5.1 的另一半 + S5.4 的实证半边：这里断言的是"实际返回 201 且文档申报了 201"，两半同时成立。 */
+    @Test
+    @DisplayName("R5 S5.1 status(CREATED) 落点：实况 201 必须在申报里")
+    void s5_1_createdEndpointsDeclare201() throws Exception {
+        Session s = register("contract-r5-write@x.com");
+        Resp created = sendBody("POST", "/api/v1/articles",
+                "{\"title\":\"R5\",\"content\":\"c\",\"status\":\"published\"}",
+                AUTHORIZATION, bearer(s));
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+
+        JsonNode responses = doc().path("paths").path("/api/v1/articles").path("post").path("responses");
+        assertThat(keys(responses))
+                .as("POST /api/v1/articles 运行时返回 201，文档申报 %s 里没有它", keys(responses))
+                .contains("201");
+    }
+
+    /**
+     * R5 S5.2 条件 201 端点双申报：三处"命中创建 201、命中已存在 200"的 toggle 端点，文档 SHALL
+     * 同时申报 200 与 201。两个键都由真实调用取得（首发 + 重放各一次），不是照注解抄——抄就把
+     * "文档与运行时一致"这条断言降级成了"注解与自己一致"。
+     */
+    @Test
+    @DisplayName("R5 S5.2 条件 201 端点必须同时申报 200 与 201")
+    void s5_2_conditionalCreatedEndpointsDeclareBoth200And201() throws Exception {
+        Session s = register("contract-r5-toggles@x.com");
+        String auth = bearer(s);
+
+        String waitlist = "{\"email\":\"contract-r5-waitlist@x.com\"}";
+        assertThat(sendBody("POST", "/api/v1/community/waitlist", waitlist).status())
+                .as("waitlist 首次报名").isEqualTo(201);
+        assertThat(sendBody("POST", "/api/v1/community/waitlist", waitlist).status())
+                .as("waitlist 重复报名").isEqualTo(200);
+
+        String postId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, status, replyCount, publishedAt, createdAt, updatedAt)"
+                + " VALUES (?, 'R5', 'body', 'open', 0, ?, ?, ?)", postId, now, now, now);
+        assertThat(send("POST", "/api/v1/posts/" + postId + "/favorite", AUTHORIZATION, auth).status())
+                .as("posts 收藏首发").isEqualTo(201);
+        assertThat(send("POST", "/api/v1/posts/" + postId + "/favorite", AUTHORIZATION, auth).status())
+                .as("posts 收藏重放").isEqualTo(200);
+
+        Resp article = sendBody("POST", "/api/v1/articles",
+                "{\"title\":\"R5-fav\",\"content\":\"c\",\"status\":\"published\"}", AUTHORIZATION, auth);
+        String articleId = json(article.body()).path("data").path("id").asString();
+        assertThat(send("POST", "/api/v1/articles/" + articleId + "/favorite", AUTHORIZATION, auth).status())
+                .as("articles 收藏首发").isEqualTo(201);
+        assertThat(send("POST", "/api/v1/articles/" + articleId + "/favorite", AUTHORIZATION, auth).status())
+                .as("articles 收藏重放").isEqualTo(200);
+
+        JsonNode paths = doc().path("paths");
+        for (String[] op : new String[][] {{"/api/v1/community/waitlist", "post"},
+                {"/api/v1/posts/{id}/favorite", "post"}, {"/api/v1/articles/{id}/favorite", "post"}}) {
+            List<String> declared = keys(paths.path(op[0]).path(op[1]).path("responses"));
+            assertThat(declared).as("%s %s 运行时既回 200 又回 201，申报 %s 缺键",
+                    op[1].toUpperCase(), op[0], declared).contains("200", "201");
+        }
+    }
+
+    /**
+     * R5 S5.3 可达业务错误码进申报：409 EMAIL_TAKEN 由业务代码抛出（specs/auth S1.2），运行时可达却
+     * 从未申报。409 用真实重复注册取得。顺带钉一条护栏：显式 @ApiResponse 会把 springdoc 自动导出的
+     * 成功码一起抹掉（S5.2 实测），所以这里同时要求 201 仍在。
+     */
+    @Test
+    @DisplayName("R5 S5.3 register 的可达 409 必须申报且引用 ApiError")
+    void s5_3_registerDeclaresTheReachable409() throws Exception {
+        String body = "{\"email\":\"contract-r5-409@x.com\",\"password\":\"" + PASSWORD + "\"}";
+        assertThat(sendBody("POST", "/api/v1/auth/register", body).status())
+                .as("首次注册").isEqualTo(201);
+        assertThat(sendBody("POST", "/api/v1/auth/register", body).status())
+                .as("重复注册").isEqualTo(409);
+
+        JsonNode responses = doc().path("paths").path("/api/v1/auth/register").path("post").path("responses");
+        assertThat(keys(responses)).as("register 运行时可达 409，且成功码不得因显式申报 409 而消失").contains("409", "201");
+        assertThat(responses.path("409").path("content").path("application/json").path("schema").path("$ref").asString())
+                .as("错误响应引用统一封套，不内联第二份错误体定义（R2）").endsWith("/ApiError");
+    }
+
+    private static final String PASSWORD = "correct-horse-9";
+    private static final String AUTHORIZATION = "authorization";
+
+    private record Session(String userId, String accessToken) {}
+
+    private static String bearer(Session s) {
+        return "Bearer " + s.accessToken();
+    }
+
+    private Session register(String email) throws Exception {
+        Resp r = sendBody("POST", "/api/v1/auth/register",
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}");
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        JsonNode n = json(r.body());
+        return new Session(n.path("user").path("id").asString(), n.path("accessToken").asString());
     }
 
     private static JsonNode headerParam(JsonNode operation, String name) {

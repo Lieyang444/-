@@ -2,7 +2,8 @@
 //  1) 写门：写请求必须带 `x-bff-client: 1`（跨站简单请求无法携带自定义头 → CSRF 双保险）。
 //  2) 凭据：读 `at`/`rt` HttpOnly Cookie → `Authorization: Bearer` 转发；浏览器 JS 全程无 token。
 //  3) 单飞刷新：`at` 失效（或仅存 `rt`）→ 用 `rt` 调 refresh（同 rt 并发恰一次）→ 轮换双 Cookie → 重放。
-//  4) token 剥离：register/login/refresh 上游 JSON 中的 accessToken/refreshToken 一律不出 BFF。
+//  4) token 剥离：register/login/refresh 上游 JSON 中的 accessToken/refreshToken 一律不出 BFF——
+//     按**任意深度**定位并删除，所以"挪一层就漏令牌"这条路从结构上不存在（fail-closed）。
 //  5) SSE 透传：不缓冲、no-transform、X-Accel-Buffering: no、断链信号传播 + 总时长预算。
 import { parseCookieHeader, serializeCookie } from "../lib/cookies";
 import { backendUrl, IS_PROD } from "./backend";
@@ -40,10 +41,76 @@ const rtCookie = (v: string, maxAge = RT_MAX_AGE) =>
   serializeCookie("rt", v, { maxAge, path: "/api/bff/auth", httpOnly: true, sameSite: "Lax", secure: IS_PROD() });
 const CLEAR_COOKIES = [atCookie("", 0), rtCookie("", 0)];
 
+/**
+ * 上游 2xx 却拿不出完整双令牌 = BFF 与后端之间的契约错位。它 SHALL NOT 混进
+ * `UPSTREAM_UNREACHABLE`（那条查网络/进程，这条查刚合的 commit），也 SHALL NOT 伪装成
+ * 401 会话过期（那是把发布事故报成用户掉线，重登也修不好）。见 design D5/D6。
+ */
+const SHAPE_MISMATCH = "UPSTREAM_SHAPE_MISMATCH";
+const SHAPE_MISMATCH_MSG = "Upstream returned an unexpected session payload.";
+/** 搜索深度上限：远超 login/register 的两层形状；越限即判错位，防上游异常时递归爆栈。 */
+const TOKEN_DEPTH_LIMIT = 8;
+
+interface TokenBag {
+  at?: string;
+  rt?: string;
+  /** 深度越限 → 搜索结果不完整，SHALL NOT 被当成"这次响应里没有令牌" */
+  over: boolean;
+}
+
+function scrubTokens(node: unknown, depth: number, bag: TokenBag): void {
+  if (depth > TOKEN_DEPTH_LIMIT) {
+    bag.over = true;
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) scrubTokens(item, depth + 1, bag);
+    return;
+  }
+  if (node === null || typeof node !== "object") return;
+  const obj = node as Record<string, unknown>;
+  for (const key of ["accessToken", "refreshToken"] as const) {
+    if (!(key in obj)) continue;
+    const val = obj[key];
+    delete obj[key]; // 值不像令牌也照删：外泄面按构造清零，而不是按值猜测
+    if (typeof val === "string") {
+      if (key === "accessToken") bag.at = val;
+      else bag.rt = val;
+    }
+  }
+  for (const v of Object.values(obj)) scrubTokens(v, depth + 1, bag);
+}
+
+/**
+ * 令牌"提取 + 剥离"的唯一实现（`tokenIssue` 与 `refreshOnce` 共用，不得各写一份）：
+ * 按任意深度摘出并就地删除两枚令牌。"透出去的体里没有这两个键"是**构造保证的不变量**，
+ * 不是对后端当前把它们放在哪一层的约定（specs/bff-credentials）。
+ */
+function extractTokens(parsed: unknown): { at?: string; rt?: string; over: boolean } {
+  const bag: TokenBag = { over: false };
+  scrubTokens(parsed, 0, bag);
+  return { at: bag.at, rt: bag.rt, over: bag.over };
+}
+
+/** 解析上游 JSON；不可解析返回 undefined——调用方按状态码分类，异常不得逃出 BFF（否则 Next 出 500）。 */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+const isJsonObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 function envelope(status: number, code: string, message: string): Response {
   const h = new Headers({ "content-type": "application/json; charset=utf-8" });
-  // 401 一律附带清 Cookie（rt 已被后端判死时不让浏览器继续带尸体）；其余状态不清。
-  if (status === 401) for (const c of CLEAR_COOKIES) h.append("set-cookie", c);
+  // 401 一律附带清 Cookie（rt 已被后端判死时不让浏览器继续带尸体）；502 契约错位同理——
+  // 后端在 2xx refresh 时已经把 rt 换掉了，留着旧 Cookie 就是留尸体。其余状态不清。
+  if (status === 401 || (status === 502 && code === SHAPE_MISMATCH)) {
+    for (const c of CLEAR_COOKIES) h.append("set-cookie", c);
+  }
   return new Response(JSON.stringify({ code, message }), { status, headers: h });
 }
 
@@ -70,13 +137,19 @@ function refreshOnce(rt: string): Promise<RefreshResult> {
         headers: { authorization: `Bearer ${rt}` },
         cache: "no-store",
       });
+      const text = await res.text();
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
-        return { ok: false, status: res.status, code: body.code ?? "TOKEN_INVALID", message: body.message };
+        const body = parseJson(text) as { code?: string; message?: string } | undefined;
+        return { ok: false, status: res.status, code: body?.code ?? "TOKEN_INVALID", message: body?.message };
       }
-      const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
-      if (!body.accessToken || !body.refreshToken) return { ok: false, status: 401, code: "TOKEN_INVALID" };
-      return { ok: true, at: body.accessToken, rt: body.refreshToken };
+      // 2xx：两枚都摘到才算续期成功。后端此刻已把 rt 轮换掉，"读不到"是契约错位而非用户掉线，
+      // 报 401 会让前端静默把界面切成未登录、把这个 commit 藏起来（design D6）。
+      const parsed = parseJson(text);
+      const found = isJsonObject(parsed) ? extractTokens(parsed) : { at: undefined, rt: undefined, over: true };
+      if (!found.over && typeof found.at === "string" && typeof found.rt === "string") {
+        return { ok: true, at: found.at, rt: found.rt };
+      }
+      return { ok: false, status: 502, code: SHAPE_MISMATCH, message: SHAPE_MISMATCH_MSG };
     })().finally(() => flights.delete(rt));
     flights.set(rt, f);
   }
@@ -225,16 +298,32 @@ export async function forward(req: Request, opts: ForwardOpts): Promise<Response
   // 死 at 无 rt 兜底：401 relay 时主动清 at（登录类除外，防误杀已有会话）
   if (upstream.status === 401 && !rt && !opts.tokenIssue) h.append("set-cookie", atCookie("", 0));
   if (opts.tokenIssue && buf.byteLength > 0) {
-    const json = JSON.parse(new TextDecoder().decode(buf)) as Record<string, unknown>;
-    const atToken = json.accessToken;
-    const rtToken = json.refreshToken;
-    if (typeof atToken === "string" && typeof rtToken === "string") {
-      h.append("set-cookie", atCookie(atToken));
-      h.append("set-cookie", rtCookie(rtToken));
+    const parsed = parseJson(new TextDecoder().decode(buf));
+    const shape = isJsonObject(parsed) ? extractTokens(parsed) : undefined;
+    // 搜不全（非 JSON 对象 / 深度越限）时手里的体不可信：2xx 判错位，非 2xx 也不透一个
+    // 没能证明干净的体——"不外泄令牌"是无条件不变量，不是 2xx 专属。
+    if (shape !== undefined && shape.over) return envelope(502, SHAPE_MISMATCH, SHAPE_MISMATCH_MSG);
+    if (upstream.status >= 200 && upstream.status < 300) {
+      // 2xx 三分支（specs/bff-credentials「浏览器 JS 全程不可见 token」）
+      if (shape === undefined) return envelope(502, SHAPE_MISMATCH, SHAPE_MISMATCH_MSG);
+      const { at: atToken, rt: rtToken } = shape;
+      if (atToken !== undefined && rtToken !== undefined) {
+        h.append("set-cookie", atCookie(atToken));
+        h.append("set-cookie", rtCookie(rtToken));
+        return new Response(JSON.stringify(parsed), { status: upstream.status, headers: h });
+      }
+      if (atToken === undefined && rtToken === undefined) {
+        // 这次成功本来就不签发会话：EMAIL_VERIFICATION_REQUIRED=true 时 register 回 201 且
+        // 两个 token 键整个缺席（specs/auth S12.7 规定的合法成功）。体原样透出、零 Cookie。
+        return new Response(buf, { status: upstream.status, headers: h });
+      }
+      return envelope(502, SHAPE_MISMATCH, SHAPE_MISMATCH_MSG); // 只有一枚：半个会话不是会话
     }
-    delete json.accessToken;
-    delete json.refreshToken;
-    return new Response(JSON.stringify(json), { status: upstream.status, headers: h });
+    // 非 2xx：错误语义原样透传（状态、封套、头都不动），但透传前同样剥离一遍
+    if (shape !== undefined && (shape.at !== undefined || shape.rt !== undefined)) {
+      return new Response(JSON.stringify(parsed), { status: upstream.status, headers: h });
+    }
+    return new Response(buf, { status: upstream.status, headers: h });
   }
   return new Response(buf.byteLength > 0 ? buf : null, { status: upstream.status, headers: h });
 }
