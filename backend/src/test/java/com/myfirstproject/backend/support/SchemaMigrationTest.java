@@ -24,7 +24,7 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22", "23");
+                        "21", "22", "23", "25");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -890,5 +890,60 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> jdbc.update("UPDATE attractions SET rating = 10.0 WHERE id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class); // DECIMAL(2,1) 上限 9.9
         jdbc.update("DELETE FROM attractions WHERE id = ?", id);
+    }
+
+    /** add-user-module tasks 1.1：V25 个人资料/通知/私信五张数据面，含 FK RESTRICT 与规范化用户对 UNIQUE。 */
+    @Test
+    void userModuleSchemaAndConstraintsInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+                        + " AND COLUMN_NAME IN ('nickname','bio','avatarUrl') ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("nickname:varchar(40):YES", "bio:varchar(300):YES", "avatarUrl:varchar(500):YES");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM user_interest_tags WHERE Key_name = 'PRIMARY'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "tagSlug");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM dm_conversations WHERE Key_name = 'uq_dmc_pair'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userA", "userB");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM notifications WHERE Key_name = 'idx_notif_inbox'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("recipientId", "readAt", "createdAt", "id");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM dm_messages WHERE Key_name = 'idx_dm_conv'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("conversationId", "createdAt", "id");
+
+        LocalDateTime now = LocalDateTime.now();
+        String a = UUID.randomUUID().toString();
+        String b = UUID.randomUUID().toString();
+        insertUser(a, "um-a@x.com");
+        insertUser(b, "um-b@x.com");
+        jdbc.update("INSERT INTO tags (id, name, slug) VALUES (?, 'Museums', 'museums')", UUID.randomUUID().toString());
+        jdbc.update("INSERT INTO user_interest_tags (userId, tagSlug, createdAt) VALUES (?, 'museums', ?)", a, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO user_interest_tags (userId, tagSlug, createdAt)"
+                + " VALUES (?, 'no-such-tag', ?)", a, now)).isInstanceOf(DataIntegrityViolationException.class);
+        jdbc.update("INSERT INTO notifications (id, recipientId, actorId, type, targetType, targetId, createdAt)"
+                        + " VALUES (?, ?, ?, 'POST_VOTE', 'post', ?, ?)",
+                UUID.randomUUID().toString(), a, b, b, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO notifications (id, recipientId, actorId, type, targetType,"
+                + " targetId, createdAt) VALUES (?, ?, ?, 'BOGUS', 'post', ?, ?)",
+                UUID.randomUUID().toString(), a, b, b, now)).isInstanceOf(DataIntegrityViolationException.class);
+        String conv = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO dm_conversations (id, userA, userB, createdAt) VALUES (?, ?, ?, ?)", conv, a, b, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO dm_conversations (id, userA, userB, createdAt)"
+                + " VALUES (?, ?, ?, ?)", UUID.randomUUID().toString(), a, b, now))
+                .isInstanceOf(DuplicateKeyException.class);
+        String msg = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO dm_messages (id, conversationId, senderId, body, createdAt)"
+                        + " VALUES (?, ?, ?, 'hello', ?)", msg, conv, a, now);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM dm_conversations WHERE id = ?", conv))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbc.update("DELETE FROM dm_messages WHERE id = ?", msg);
+        jdbc.update("DELETE FROM dm_conversations WHERE id = ?", conv);
+        jdbc.update("DELETE FROM notifications WHERE recipientId = ?", a);
+        jdbc.update("DELETE FROM user_interest_tags WHERE userId = ?", a);
+        jdbc.update("DELETE FROM tags WHERE slug = 'museums'");
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?)", a, b);
     }
 }

@@ -7,7 +7,9 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
+import com.myfirstproject.backend.usermodule.NotificationService;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +23,15 @@ public class VoteService {
 
     private final VoteRepository votes;
     private final PostAccessGate posts;
+    private final JdbcTemplate jdbc;
+    private final NotificationService notifications;
 
-    public VoteService(VoteRepository votes, PostAccessGate posts) {
+    public VoteService(VoteRepository votes, PostAccessGate posts, JdbcTemplate jdbc,
+                       NotificationService notifications) {
         this.votes = votes;
         this.posts = posts;
+        this.jdbc = jdbc;
+        this.notifications = notifications;
     }
 
     /** R9.1/R9.2：投与改是同一条语句——首次插行，再投覆盖同行 value，createdAt 保持首次时刻。 */
@@ -33,6 +40,8 @@ public class VoteService {
         posts.requireReadable(postId);
         String value = requireValue(body);
         votes.upsert(userId, postId, value, Instant.now());
+        String author = jdbc.queryForObject("SELECT userId FROM posts WHERE id = ?", String.class, postId);
+        notifications.emit(author, userId, "POST_VOTE", "post", postId);
         return new EngagementResponse.VoteData(value);
     }
 

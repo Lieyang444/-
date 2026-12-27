@@ -49,6 +49,8 @@
 | `NO_UPDATES` | 400 | 后端 todo PATCH | body 合法但 title/notes/done 一个都没有（`{}`、`{"version":0}`）；判定在 409 之后——坏 version + 空更新时 409 赢（D10 顺序钉） | add-todo-list |
 | `IMMUTABLE_FIELD` | 400 | 后端 todo PATCH | body 含 `id`/`createdAt`/`userId` 任一（fieldErrors 指明字段）；判定在 UNKNOWN_FIELD 之前（D10） | add-todo-list |
 | `QUOTA_EXCEEDED` | 409 | 后端 todo 创建配额闸 | 单用户 todo 总数达 5000（校验通过之后、INSERT 之前判定；无队列无软删回收额度） | add-todo-list |
+| `NOTIFICATION_NOT_FOUND` | 404 | 后端 POST `/api/v1/notifications/{id}/read` | 他人通知、不存在、非法 id 形状三态字节一致（防探测）；本人已读重复调为 204 幂等 | add-user-module |
+| `CONVERSATION_NOT_FOUND` | 404 | 后端 `/api/v1/dm/conversations/{id}/messages` GET/POST 与 `.../read` POST | 非会话参与方、未知、非法 id 形状三态字节一致（防探测） | add-user-module |
 
 > **SSE 流内侧码（add-ai-assistant，非 HTTP 封套）**：`/api/v1/ask` 响应恒 200 SSE，流内以
 > `error{code}`/`moderated{reasonCode}` 帧表达——`LLM_UNAVAILABLE`（供应商不可达/未配置）、
@@ -56,4 +58,4 @@
 > R7.3）；`done.finishReason` 集合=`answered|fallback|off_topic|moderated|truncated`；
 > `moderated.reasonCode`=`OUTPUT_MODERATED`。帧解析=`frontend/src/lib/ask.ts`，码→文案=`frontend/src/lib/copy/{en,zh}.ts` 的 `auth.err.*` 键。
 >
-> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在）、`INVALID_GEO`（lat/lng 越界）——均在 400 `VALIDATION_FAILED` 内；`TARGET_NOT_FOUND`/`TARGET_NOT_PUBLISHED`（recommend-slots PATCH 目标校验，field=`items[i].targetId`，add-home-feed S2.3）。
+> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在，add-user-module 个人中心兴趣标签同码复用）、`INVALID_GEO`（lat/lng 越界）、`USER_UNKNOWN`（私信创建会话时 recipientId 不存在，add-user-module）——均在 400 `VALIDATION_FAILED` 内；`TARGET_NOT_FOUND`/`TARGET_NOT_PUBLISHED`（recommend-slots PATCH 目标校验，field=`items[i].targetId`，add-home-feed S2.3）。

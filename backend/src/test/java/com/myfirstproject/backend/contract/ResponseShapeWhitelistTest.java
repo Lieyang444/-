@@ -72,6 +72,14 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] POST_FEED_PAGE_KEYS = {"list", "total", "page", "size", "nextCursor"};
     private static final String[] POST_FEED_ITEM_KEYS =
             {"postId", "title", "excerpt", "publishedAt", "commentCount", "upCount", "favoriteCount"};
+    /** add-user-module R1–R3：个人资料/用户搜索/通知/私信精确键集。 */
+    private static final String[] PUBLIC_PROFILE_KEYS = {"nickname", "bio", "avatarUrl", "interestTags"};
+    private static final String[] USER_SEARCH_ITEM_KEYS = {"id", "nickname", "avatarUrl"};
+    private static final String[] NOTIFICATION_KEYS = {"id", "type", "actorId", "actorNickname",
+            "actorAvatarUrl", "targetType", "targetId", "read", "createdAt"};
+    private static final String[] CONVERSATION_KEYS = {"id", "peerId", "peerNickname", "peerAvatarUrl",
+            "lastMessagePreview", "lastMessageAt", "unreadCount"};
+    private static final String[] DM_MESSAGE_KEYS = {"id", "conversationId", "senderId", "body", "readAt", "createdAt"};
     /** add-spot-ranking-page-and-api R10：容器三键 + 榜单行八键（三榜同形，metricType 区分指标）。 */
     private static final String[] SPOT_RANKING_KEYS = {"type", "top", "items"};
     private static final String[] SPOT_RANKING_ITEM_KEYS =
@@ -568,5 +576,59 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             assertThat(body.path("items").size()).isEqualTo(1);
             assertThat(keys(body.path("items").get(0))).containsExactly(SPOT_RANKING_ITEM_KEYS);
         }
+    }
+
+    /** add-user-module R1–R4：12 条新端点的响应精确键集门。 */
+    @Test
+    @DisplayName("add-user-module R1–R4：个人中心/通知/私信响应恰好白名单键")
+    void userModuleResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session a = register("shape-um-a@x.com");
+        Session b = register("shape-um-b@x.com");
+        String auth = AUTHORIZATION, bearer = "Bearer " + a.accessToken();
+        String bearerB = "Bearer " + b.accessToken();
+
+        Resp profile = send("GET", "/api/v1/users/me/profile", auth, bearer);
+        assertThat(profile.status()).as(profile.body()).isEqualTo(200);
+        assertThat(keys(json(profile.body()))).containsExactly(PUBLIC_PROFILE_KEYS);
+        Resp patched = sendBody("PATCH", "/api/v1/users/me/profile",
+                "{\"nickname\":\"阿岚\",\"interestTags\":[]}", auth, bearer);
+        assertThat(patched.status()).as(patched.body()).isEqualTo(200);
+        assertThat(keys(json(patched.body()))).containsExactly(PUBLIC_PROFILE_KEYS);
+        Resp search = send("GET", "/api/v1/users/search?q=" + java.net.URLEncoder.encode("阿岚",
+                java.nio.charset.StandardCharsets.UTF_8), auth, bearerB);
+        assertThat(search.status()).as(search.body()).isEqualTo(200);
+        assertThat(keys(json(search.body()))).containsExactly("items");
+        assertThat(keys(json(search.body()).path("items").get(0))).containsExactly(USER_SEARCH_ITEM_KEYS);
+
+        // 通过帖子投票产生通知，钉通知列表项与未读数
+        String postId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO posts (id, title, bodyMd, userId, authorType, status, publishedAt,"
+                        + " createdAt, updatedAt) VALUES (?, 't', 'b', ?, 'user', 'open', ?, ?, ?)",
+                postId, a.userId(), now, now, now);
+        assertThat(sendBody("PUT", "/api/v1/posts/" + postId + "/vote", "{\"value\":\"up\"}",
+                auth, bearerB).status()).isEqualTo(200);
+        Resp notifList = send("GET", "/api/v1/notifications", auth, bearer);
+        assertThat(notifList.status()).as(notifList.body()).isEqualTo(200);
+        assertThat(keys(json(notifList.body()))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(notifList.body()).path("list").get(0))).containsExactly(NOTIFICATION_KEYS);
+        assertThat(keys(json(send("GET", "/api/v1/notifications/unread-count", auth, bearer).body())))
+                .containsExactly("unreadCount");
+
+        Resp dm = sendBody("POST", "/api/v1/dm/conversations",
+                "{\"recipientId\":\"" + b.userId() + "\"}", auth, bearer);
+        assertThat(dm.status()).as(dm.body()).isEqualTo(201);
+        assertThat(keys(json(dm.body()))).containsExactly(CONVERSATION_KEYS);
+        String convId = json(dm.body()).path("id").asString();
+        assertThat(keys(json(send("GET", "/api/v1/dm/conversations", auth, bearer).body())))
+                .containsExactly(PAGE_KEYS);
+        Resp msg = sendBody("POST", "/api/v1/dm/conversations/" + convId + "/messages",
+                "{\"body\":\"hi\"}", auth, bearer);
+        assertThat(msg.status()).as(msg.body()).isEqualTo(201);
+        assertThat(keys(json(msg.body()))).containsExactly(DM_MESSAGE_KEYS);
+        Resp history = send("GET", "/api/v1/dm/conversations/" + convId + "/messages", auth, bearer);
+        assertThat(history.status()).as(history.body()).isEqualTo(200);
+        assertThat(keys(json(history.body()))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(history.body()).path("list").get(0))).containsExactly(DM_MESSAGE_KEYS);
     }
 }

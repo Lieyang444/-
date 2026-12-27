@@ -2,6 +2,8 @@ package com.myfirstproject.backend.post;
 
 import java.time.Instant;
 
+import com.myfirstproject.backend.usermodule.NotificationService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,10 +17,15 @@ public class ArticleFavoriteService {
 
     private final ArticleFavoriteRepository favorites;
     private final ArticleAccessGate articles;
+    private final JdbcTemplate jdbc;
+    private final NotificationService notifications;
 
-    public ArticleFavoriteService(ArticleFavoriteRepository favorites, ArticleAccessGate articles) {
+    public ArticleFavoriteService(ArticleFavoriteRepository favorites, ArticleAccessGate articles,
+                                  JdbcTemplate jdbc, NotificationService notifications) {
         this.favorites = favorites;
         this.articles = articles;
+        this.jdbc = jdbc;
+        this.notifications = notifications;
     }
 
     /**
@@ -34,6 +41,8 @@ public class ArticleFavoriteService {
             return new ArticleEngagementResponse.FavoriteData(true);
         }
         favorites.favorIfAbsent(userId, articleId, Instant.now());
+        String author = jdbc.queryForObject("SELECT authorId FROM articles WHERE id = ?", String.class, articleId);
+        notifications.emit(author, userId, "ARTICLE_FAVORITE", "article", articleId);
         return new ArticleEngagementResponse.FavoriteData(false);
     }
 

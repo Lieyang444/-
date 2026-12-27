@@ -73,6 +73,10 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM refresh_tokens");
         jdbc.update("DELETE FROM email_verifications");   // add-account-security R12：验证凭据不跨用例残留（send 幂等判据）
         jdbc.update("DELETE FROM trip_profiles");
+        jdbc.update("DELETE FROM dm_messages");
+        jdbc.update("DELETE FROM dm_conversations");
+        jdbc.update("DELETE FROM notifications");
+        jdbc.update("DELETE FROM user_interest_tags");
         jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM attraction_images");   // add-attraction-relations 补登记：V16 行不跨用例残留（id 不复用但聚合读会数到幽灵行）
         jdbc.update("DELETE FROM attraction_tags");

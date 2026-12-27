@@ -87,6 +87,9 @@ app:
     article-read-per-min: 120            # 四条公开读（列表/详情/评论列表/回复列表）共用一把；登录=sub，游客=IP
     article-comment-per-min: 10          # POST 评论 + DELETE 评论共用（评论是能灌内容的面，阈值最低）
     article-engagement-per-min: 60       # vote PUT/DELETE + favorite POST/DELETE + engagement GET 共用
+    # add-user-module R3：私信独立桶，与 auth/comment 预算隔离（articles D8 判例）
+    dm-write-per-min: 30                 # 创建会话/发消息/标已读
+    dm-read-per-min: 120                 # 会话列表/历史/个人资料与通知读复用 authReadLimiter
   # 邮箱验证（R12）。required=true：注册返回 201 但不签 token、状态 email_unverified 并自动发一次链接；
   # 默认 false = 注册即 active（S12.6，不回退已生效的 S1.1）。开关在构造期注入，改它要重启（启动期语义）。
   # link-base 只进发信通道（默认=日志），验证链接永不出现在响应体里。

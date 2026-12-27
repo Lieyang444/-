@@ -8,6 +8,7 @@ import java.util.Map;
 import com.myfirstproject.backend.common.Paging;
 import com.myfirstproject.backend.home.HomeService;
 import com.myfirstproject.backend.post.PageResult;
+import com.myfirstproject.backend.usermodule.NotificationService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +30,14 @@ public class FavoriteService {
     private final FavoriteRepository favorites;
     private final PostAccessGate posts;
     private final JdbcTemplate jdbc;
+    private final NotificationService notifications;
 
-    public FavoriteService(FavoriteRepository favorites, PostAccessGate posts, JdbcTemplate jdbc) {
+    public FavoriteService(FavoriteRepository favorites, PostAccessGate posts, JdbcTemplate jdbc,
+                           NotificationService notifications) {
         this.favorites = favorites;
         this.posts = posts;
         this.jdbc = jdbc;
+        this.notifications = notifications;
     }
 
     /**
@@ -49,6 +53,8 @@ public class FavoriteService {
             return new EngagementResponse.FavoriteData(true);
         }
         favorites.favorIfAbsent(userId, postId, Instant.now());
+        String author = jdbc.queryForObject("SELECT userId FROM posts WHERE id = ?", String.class, postId);
+        notifications.emit(author, userId, "POST_FAVORITE", "post", postId);
         return new EngagementResponse.FavoriteData(false);
     }
 

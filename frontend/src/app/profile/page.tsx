@@ -1,8 +1,14 @@
-// 档案页（tasks 3.3）：壳走 RSC，取数在客户端组件（会话数据一律经 BFF，architecture §2）。
+// 档案页（add-user-module 7.1）：个人中心 = 既有行程档案 + 个人资料表单（会话数据在客户端经 BFF）。
 import { ProfileForm } from "../../components/ProfileForm";
+import { PublicProfileForm } from "../../components/PublicProfileForm";
 
 export const dynamic = "force-dynamic";
 
 export default function ProfilePage() {
-  return <ProfileForm />;
+  return (
+    <>
+      <ProfileForm />
+      <PublicProfileForm />
+    </>
+  );
 }

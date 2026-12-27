@@ -145,4 +145,17 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.article-engagement-per-min:60}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== users spec R3（add-user-module D4）：私信独立预算，键 u:userId =====
+    @Bean
+    SlidingWindowRateLimiter dmWriteLimiter(
+            @Value("${app.rate-limit.dm-write-per-min:30}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter dmReadLimiter(
+            @Value("${app.rate-limit.dm-read-per-min:120}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }

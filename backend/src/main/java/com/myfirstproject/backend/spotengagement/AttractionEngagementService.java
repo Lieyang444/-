@@ -14,6 +14,7 @@ import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
 import com.myfirstproject.backend.common.Paging;
 import com.myfirstproject.backend.common.Uuid7;
+import com.myfirstproject.backend.usermodule.NotificationService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,9 +34,11 @@ public class AttractionEngagementService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     private final JdbcTemplate jdbc;
+    private final NotificationService notifications;
 
-    public AttractionEngagementService(JdbcTemplate jdbc) {
+    public AttractionEngagementService(JdbcTemplate jdbc, NotificationService notifications) {
         this.jdbc = jdbc;
+        this.notifications = notifications;
     }
 
     /** 三态同形 404：不存在 / draft / offline 不可分辨（与 guides R2 S2.2 同口径）。 */
@@ -82,6 +85,8 @@ public class AttractionEngagementService {
         } catch (DuplicateKeyException e) {
             return Map.of("alreadyFavorited", true); // 并发首次撞 PK：表里仍恒一行
         }
+        notifications.emitMany(relatedPostAuthors(attractionId), userId,
+                "ATTRACTION_FAVORITE", "attraction", attractionId);
         return Map.of("alreadyFavorited", false);
     }
 
@@ -105,6 +110,14 @@ public class AttractionEngagementService {
                         + " (id, attractionId, userId, parentCommentId, content, createdAt, updatedAt)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 id, attractionId, userId, parentId, content, now, now);
+        if (parentId != null) {
+            String parentAuthor = jdbc.queryForObject(
+                    "SELECT userId FROM attraction_comments WHERE id = ?", String.class, parentId);
+            notifications.emit(parentAuthor, userId, "ATTRACTION_COMMENT", "attraction", attractionId);
+        } else {
+            notifications.emitMany(relatedPostAuthors(attractionId), userId,
+                    "ATTRACTION_COMMENT", "attraction", attractionId);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
         out.put("postId", attractionId); // 与 lib/engagement.ts 的 CommentDto 同形（design D5）
@@ -168,6 +181,14 @@ public class AttractionEngagementService {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You can only delete your own comments.");
         }
         jdbc.update("UPDATE attraction_comments SET deletedAt = ? WHERE id = ?", Instant.now(), id);
+    }
+
+    /** 景点无作者归属：通知收件人取关联公开帖的作者（去重、≤20，无关联则空）。 */
+    private List<String> relatedPostAuthors(String attractionId) {
+        return jdbc.queryForList("SELECT DISTINCT p.userId FROM attraction_posts ap"
+                        + " JOIN posts p ON p.id = ap.postId"
+                        + " WHERE ap.attractionId = ? AND p.status <> 'offline' LIMIT 20",
+                String.class, attractionId);
     }
 
     private Map<String, Object> page(List<Map<String, Object>> rows, long total, Paging.Window window) {

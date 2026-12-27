@@ -12,9 +12,11 @@ import com.myfirstproject.backend.common.ApiException.FieldError;
 import com.myfirstproject.backend.common.Paging;
 import com.myfirstproject.backend.common.Uuid7;
 import com.myfirstproject.backend.post.PageResult;
+import com.myfirstproject.backend.usermodule.NotificationService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +39,15 @@ public class CommentService {
 
     private final CommentRepository comments;
     private final PostAccessGate posts;
+    private final JdbcTemplate jdbc;
+    private final NotificationService notifications;
 
-    public CommentService(CommentRepository comments, PostAccessGate posts) {
+    public CommentService(CommentRepository comments, PostAccessGate posts, JdbcTemplate jdbc,
+                          NotificationService notifications) {
         this.comments = comments;
         this.posts = posts;
+        this.jdbc = jdbc;
+        this.notifications = notifications;
     }
 
     /** R6 发布/回复：content trim 后 1–2000 码点；parentCommentId 缺省即顶层，postId 只由路径裁定。 */
@@ -59,7 +66,12 @@ public class CommentService {
         entity.setUserId(userId);
         entity.setContent(content);
         entity.setParentCommentId(parentId);
-        return toData(comments.save(entity));
+        CommentResponse.Data data = toData(comments.save(entity));
+        String recipient = parentId != null
+                ? jdbc.queryForObject("SELECT userId FROM comments WHERE id = ?", String.class, parentId)
+                : jdbc.queryForObject("SELECT userId FROM posts WHERE id = ?", String.class, postId);
+        notifications.emit(recipient, userId, "POST_COMMENT", "post", postId);
+        return data;
     }
 
     /** R7 顶层分页：只出 parentCommentId IS NULL 且未软删的行（回复走独立读面）。 */
