@@ -287,6 +287,17 @@ class ArticleCommentTest extends AbstractIntegrationTest {
         assertThat(data.path("list").get(1).path("content").asString()).isEqualTo("回复二");
     }
 
+    @Test
+    @DisplayName("S3.4 回复面父评论不存在/非法形状 → 404 COMMENT_NOT_FOUND（与软删同码同形）")
+    void repliesRejectMissingParent() throws Exception {
+        Resp ghost = send("GET", COMMENTS + "/" + UUID.randomUUID() + "/replies");
+        Resp malformed = send("GET", COMMENTS + "/not-a-uuid/replies");
+        assertThat(ghost.status()).as(ghost.body()).isEqualTo(404);
+        assertThat(malformed.status()).as(malformed.body()).isEqualTo(404);
+        assertThat(json(ghost.body()).path("code").asString()).isEqualTo("COMMENT_NOT_FOUND");
+        assertThat(malformed.body()).isEqualTo(ghost.body());
+    }
+
     // ---------------- R4 软删 ----------------
 
     @Test

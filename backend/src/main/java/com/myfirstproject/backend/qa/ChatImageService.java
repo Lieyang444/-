@@ -13,6 +13,7 @@ import com.myfirstproject.backend.common.Uuid7;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * R5 图片上传（qa spec S5.1–S5.3）。校验顺序即无半状态保证：
@@ -100,9 +101,8 @@ public class ChatImageService {
     }
 
     /**
-     * S5.2 到期清理（@Scheduled 每小时一批）。被历史消息引用的过期行保留：
-     * FK RESTRICT + 消息只增不改 → 删行即断历史引用；灰带登记=其 body 随消息域一并
-     * 清理（spec 未定消息 TTL，行泄漏上界=30 天挂图率×会话删除量，20-8 复评）。
+     * S5.2 到期清理（@Scheduled 每小时一批）：过期孤儿整行删除；被历史消息引用的过期行因
+     * FK RESTRICT 保留壳行，但 BLOB + visionDescription 同删（载荷零泄漏）。
      */
     @Scheduled(fixedDelayString = "${app.ai.image-cleanup-ms:3600000}", initialDelayString = "${app.ai.image-cleanup-ms:3600000}")
     public void scheduledPurge() {
@@ -110,10 +110,14 @@ public class ChatImageService {
     }
 
     /** 可注入触发（测试直调）：返回本轮删除行数。 */
+    @Transactional
     public int purgeExpired() {
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("UPDATE chat_images SET body = X'', visionDescription = '' WHERE expiresAt <= ?"
+                        + " AND EXISTS (SELECT 1 FROM chat_messages cm WHERE cm.imageId = chat_images.id)", now);
         // 多表 DELETE 不支持 LIMIT（MySQL 1064）→ 派生表圈 id 再单表删（每轮 500 行限流）
         return jdbc.update("DELETE FROM chat_images WHERE id IN (SELECT id FROM ("
                         + " SELECT ci.id FROM chat_images ci LEFT JOIN chat_messages cm ON cm.imageId = ci.id"
-                        + " WHERE ci.expiresAt <= ? AND cm.id IS NULL LIMIT 500) dead)", LocalDateTime.now());
+                        + " WHERE ci.expiresAt <= ? AND cm.id IS NULL LIMIT 500) dead)", now);
     }
 }

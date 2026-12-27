@@ -125,6 +125,35 @@ class AttractionCommentTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void repliesRejectForeignOrMissingParent() throws Exception {
+        Session author = register();
+        AttractionEngagementFixture.attraction(jdbc, "own-spot", "published");
+        AttractionEngagementFixture.attraction(jdbc, "foreign-spot", "published");
+        String ownId = json(sendBody("POST", "/api/v1/attractions/own-spot/comments",
+                "{\"content\":\"own\"}", "authorization", "Bearer " + author.accessToken()).body())
+                .path("id").asText();
+        String foreignId = json(sendBody("POST", "/api/v1/attractions/foreign-spot/comments",
+                "{\"content\":\"foreign\"}", "authorization", "Bearer " + author.accessToken()).body())
+                .path("id").asText();
+
+        String ownReplies = "/api/v1/attractions/own-spot/comments/";
+        Resp cross = send("GET", ownReplies + foreignId + "/replies");
+        Resp ghost = send("GET", ownReplies + "00000000-0000-4000-8000-000000000000/replies");
+        Resp malformed = send("GET", ownReplies + "not-a-uuid/replies");
+        assertThat(cross.status()).as(cross.body()).isEqualTo(404);
+        assertThat(ghost.status()).as(ghost.body()).isEqualTo(404);
+        assertThat(malformed.status()).as(malformed.body()).isEqualTo(404);
+        assertThat(json(cross.body()).path("code").asText()).isEqualTo("COMMENT_NOT_FOUND");
+        assertThat(ghost.body()).isEqualTo(cross.body());
+        assertThat(malformed.body()).isEqualTo(cross.body());
+
+        // 同景点父体软删后回复仍可读（S8.2）
+        assertThat(send("DELETE", "/api/v1/attraction-comments/" + ownId,
+                "authorization", "Bearer " + author.accessToken()).status()).isEqualTo(204);
+        assertThat(json(send("GET", ownReplies + ownId + "/replies").body()).path("total").asInt()).isZero();
+    }
+
+    @Test
     void commentWriteRateLimitSharesTenPerMinuteBucket() throws Exception {
         Session s = register();
         AttractionEngagementFixture.attraction(jdbc, "rate-spot", "published");

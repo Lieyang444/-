@@ -42,6 +42,23 @@ for d in openspec/changes/*/; do
   found=1
   [ -f "$d/proposal.md" ] && ok "change $name: proposal.md" || bad "change $name 缺 proposal.md"
   [ -f "$d/tasks.md" ]    && ok "change $name: tasks.md"    || bad "change $name 缺 tasks.md"
+  # api-contract R6 S6.2：成功体统一封套化必须先改 spec，禁止只改实现的夹带。
+  if [ -f "$d/proposal.md" ] && grep -q '封套' "$d/proposal.md" && grep -q '成功体' "$d/proposal.md"; then
+    has_scenario_ref=0
+    grep -Eq 'S[0-9]+(\.[0-9]+)?' "$d/proposal.md" && has_scenario_ref=1
+    has_delta=0
+    for cap in $(grep -oE 'specs/[a-z][a-z-]+' "$d/proposal.md" | sort -u); do
+      delta="$d/$cap/spec.md"
+      if [ -f "$delta" ] && grep -Eq '^(#### Scenario:|- \*\*S[0-9])' "$delta"; then
+        has_delta=1
+      fi
+    done
+    if [ "$has_scenario_ref" -eq 1 ] && [ "$has_delta" -eq 1 ]; then
+      ok "change $name: 封套化提案列明受影响 spec/Scenario 并含整块 delta（R6 S6.2）"
+    else
+      bad "change $name: 成功体封套化未先列受影响能力 spec + Scenario 编号并整块修订（api-contract R6 S6.2 驳回）"
+    fi
+  fi
 done
 [ "$found" -eq 0 ] && echo "  (无进行中 change)"
 

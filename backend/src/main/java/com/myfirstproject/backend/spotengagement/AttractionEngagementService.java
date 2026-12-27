@@ -130,9 +130,19 @@ public class AttractionEngagementService {
         return page(rows, total, window);
     }
 
-    /** 回复面不重走父体软删门：父体删了它的回复仍由此唯一入口可读（articles R4 同判）。 */
+    /**
+     * 回复面先钉父评论存在且归属于本景点（S8.3：跨景点/不存在/非法形状 → 404 COMMENT_NOT_FOUND）；
+     * 不重走父体软删门：父体删了它的回复仍由此唯一入口可读（articles R4 同判）。
+     */
     public Map<String, Object> listReplies(String slug, String parentId, String pageRaw, String sizeRaw) {
         String attractionId = requireAttraction(slug);
+        List<String> owners = parentId != null && parentId.matches(UUID_SHAPE)
+                ? jdbc.queryForList("SELECT attractionId FROM attraction_comments WHERE id = ?",
+                        String.class, parentId)
+                : List.of();
+        if (owners.isEmpty() || !attractionId.equals(owners.get(0))) {
+            throw commentNotFound();
+        }
         Paging.Window window = Paging.of(pageRaw, sizeRaw);
         String where = " WHERE attractionId = ? AND parentCommentId = ? AND deletedAt IS NULL";
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM attraction_comments" + where,

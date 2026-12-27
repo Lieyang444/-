@@ -252,7 +252,7 @@ class ChatImageTest extends AbstractIntegrationTest {
                 String.class, sid)).isEqualTo(imageId);
     }
 
-    // ---- S5.2 TTL job：只清"过期孤儿"；被历史引用的行保留（FK RESTRICT 灰带登记） ----
+    // ---- S5.2 TTL job：过期孤儿整行删除；被历史消息引用的过期行清空 BLOB + visionDescription（FK RESTRICT） ----
 
     @org.springframework.beans.factory.annotation.Autowired
     ChatImageService imageService;
@@ -276,15 +276,23 @@ class ChatImageTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void purgeDeletesOnlyExpiredOrphans() throws Exception {
+    void purgeScrubsReferencedAndDeletesExpiredOrphans() throws Exception {
         String user = register("img");
-        String gone = seedImage(user, true, false);   // 过期孤儿 → 删
-        String keptByFk = seedImage(user, true, true); // 过期但被历史引用 → 留（灰带）
-        String keptFresh = seedImage(user, false, false); // 未过期 → 留
+        String gone = seedImage(user, true, false);      // 过期孤儿 → 整行删
+        String keptByFk = seedImage(user, true, true);   // 过期但被历史引用 → 清空载荷，留 FK 壳行
+        String keptFresh = seedImage(user, false, false); // 未过期 → 载荷完整
         assertThat(imageService.purgeExpired()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_images WHERE id = ?", Integer.class, gone)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_images WHERE id IN (?, ?)",
                 Integer.class, keptByFk, keptFresh)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT LENGTH(body) FROM chat_images WHERE id = ?",
+                Integer.class, keptByFk)).isZero();
+        assertThat(jdbc.queryForObject("SELECT visionDescription FROM chat_images WHERE id = ?",
+                String.class, keptByFk)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT LENGTH(body) FROM chat_images WHERE id = ?",
+                Integer.class, keptFresh)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT visionDescription FROM chat_images WHERE id = ?",
+                String.class, keptFresh)).isEqualTo("d");
     }
 
     @Test
