@@ -7,6 +7,7 @@
 | `AUTH_REQUIRED` | 401 | 后端认证入口点；后端 Cookie 拒收过滤器；BFF（缺凭据/刷新失败/透传） | 未认证或凭据不可用，需登录 | add-project-scaffold（后端）/ revise-stack-nextjs（BFF+过滤器） |
 | `BFF_CLIENT_REQUIRED` | 403 | BFF 写门；后端写门开关（REQUIRE_BFF_CLIENT=true 时） | 写请求缺 `x-bff-client: 1`（疑似非客户端发起） | revise-stack-nextjs |
 | `UPSTREAM_UNREACHABLE` | 502 | BFF | 后端进程不可达（网络/宕机） | revise-stack-nextjs |
+| `UPSTREAM_SHAPE_MISMATCH` | 502 | BFF（令牌边界 fail-closed：签发侧与静默刷新侧同源判定） | 上游回 2xx 但会话载荷形状不符契约——双令牌只摘到一枚、体不是可解析 JSON 对象、或递归搜索越限（形状未知）。**SHALL NOT** 伪造 401 `TOKEN_INVALID` 报成"会话过期"；透出体不落令牌、双 Cookie 一并清空（specs/bff-credentials） | harden-token-relay-and-status-declaration |
 | `EMAIL_TAKEN` | 409 | 后端 register | 规范化后 email 已存在（S1.2；fieldErrors.field=email） | add-account-profile |
 | `INVALID_CREDENTIALS` | 401 | 后端 login；后端 password/change | 凭据错误；email 不存在与密码错两路径响应体字节一致（S2.2）；`deleted` 亦复用此同形（S9.3）；改密时旧密码不符返回**同一份**字节，不另立码（S11.2） | add-account-profile / add-auth-security-and-status / add-account-security |
 | `ACCOUNT_LOCKED` | 423 | 后端 auth 状态闸门；BFF 透传 | 账户处于 `locked`，认证与受保护访问暂不可用（S9.2） | add-auth-security-and-status |

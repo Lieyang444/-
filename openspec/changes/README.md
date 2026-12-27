@@ -6,15 +6,40 @@
 
 ## 进行中
 
-- （无）
+（无进行中 change。`harden-token-relay-and-status-declaration` 已于 2026-12-27 完成实现与活体取证，
+归档为 `archive/2026-12-27-harden-token-relay-and-status-declaration/`。）
 
-> 后续项（2026-12-26 五项功能活体测试裁出的两项低危，**串行排在 `add-credential-epoch-gate` 之后、待开提案**）：
-> `unify-auth-envelope`（capability `api-contract`）——①auth 八个端点的成功体仍是扁平 `{user,accessToken,…}`，
-> 与全站 `{code,message,data}` 封套不统一（BFF 在 `server/bff.ts` 里自己解包并剥离令牌，等于把例外焊进代码）；
-> ②OpenAPI 申报失真——13 处 `noContent()` 与 10 处 `HttpStatus.CREATED` 未标 `@ResponseStatus`，
-> 文档里的 2xx 与运行时不一致，且 register 的 409 `EMAIL_TAKEN` 从未申报。
-> 两项都是**契约面**改动（要动 `ResponseShapeWhitelistTest`、快照、约 88 处 auth 测试解析点与 BFF 解包），
-> 与"改密即刻作废 access"这一**行为面**修复无关，故不夹带进 `add-credential-epoch-gate`（该笔已归档）。
+> **【更正】2026-12-26 那份登记的立论前提是假的，已作废。** 原文写作：
+> 「后续项……`unify-auth-envelope`（capability `api-contract`）——①auth 八个端点的成功体仍是扁平
+> `{user,accessToken,…}`，**与全站 `{code,message,data}` 封套不统一**……②OpenAPI 申报失真——13 处
+> `noContent()` 与 10 处 `HttpStatus.CREATED` 未标 `@ResponseStatus`……约 88 处 auth 测试解析点」。
+> 2026-12-27 提案期取证逐条推翻，保留原文以便追溯，更正如下：
+> ① **不存在"全站 `{code,message,data}` 封套"这回事**——它只是 `post`/`community`/`todo` 三个包里
+> 18 个 `extends BaseResponse` DTO 的**族内约定**（规范来源仅 `specs/community:56,365`、`specs/articles:18`、
+> `specs/todo:267`）；`docs/architecture.md` §3.3/§3.4 只管**错误体**，对成功体形状无一字；另有 **78 个
+> handler 直接返回 `Map<String,Object>`**。所以"auth 违反全站封套"不成立，把 auth 单独封套化只会得到
+> 另一种少数派形状——该事实已钉成条款（`api-contract` R6），防止照这句再改一遍。
+> ②「②OpenAPI 申报失真」那条**成立**，且比原登记更严重：快照实测 58 paths / 79 operations，
+> 状态码分布只有 `200×79 · 400×26 · 401×61 · 403×47 · 429×78`——**201 与 204 各 0 次**，全仓
+> `@ResponseStatus` **0 处**；落点是 13 处 `noContent()` + 13 行 `HttpStatus.CREATED`（10 无条件 + 3 条件）。
+> ③真正会咬人的缺陷原登记**没抓到**：`server/bff.ts:227-238` 只删**顶层**两枚令牌，后端成功体一旦
+> 挪一层就同时漏不落 Cookie 且把双令牌整包透给浏览器，而**两道契约门都咬不到**（白名单测试直连后端、
+> `bff.test.ts` 用 mock 上游）；`refreshOnce:77-79` 还把这种契约错位伪造成 401 `TOKEN_INVALID`。
+> ④「约 88 处解析点」是旧口径；可复现口径为带引号字面量 **46 个测试类 / 74 命中行**（其中 33 类各仅 1 处）——
+> 该 change 裁为不改后端形状，这 46 类**零改动**（实现与活体取证见
+> `archive/2026-12-27-harden-token-relay-and-status-declaration/`）。
+>
+> 后续项（同上来源，**该 change 只兑现其中一部分，其余量化登记**）：**2xx 之外的 4xx 欠账申报**——
+> `specs/error-codes.md` 已生效码里 404 族 10 个、409 族 6 个（register 那枚**已于 2026-12-27 兑现**）、
+> 405 族 1 个、413 族 2 个、423 族 1 个在代码里可达，而快照从未申报。
+> 这些码由 `common/GlobalExceptionHandler` 产生，springdoc **看不见 `@RestControllerAdvice`**，
+> 补法是"逐个 `@ApiResponse`"还是"全局 customizer 按异常类型推导"属另一套设计，代价与 R5 不同量级
+> → 另立 change，`harden-token-relay-and-status-declaration` 明确不夹带（见其 非目标 与 R5 灰带声明）。
+> **该 change 必知的实测事实**（前者实现期撞到）：handler 上只要出现**任意一条** `@ApiResponse`，
+> springdoc 就不再自动导出返回类型那个成功码——单边申报会把原有的 `200` 一起抹掉，且不带
+> `content = @Content(schema = …)` 时 `$ref` 也一起丢。所以逐个补 4xx 时，**同端点的成功码必须一并显式
+> 申报**，且每次都要按结构化差集核对"成功码没被抹掉"（本仓 `contract.snapshot.json` 门只比键集与 `$ref`，
+> 能抓到这类消失）。
 >
 > 后续项（`add-post-list-stats-pagination` 取证登记，**后端部分已兑现**）：**articles 参与面的前端**——
 > 后端已于 2026-12-26 成文并归档为 `archive/2026-12-26-add-article-engagement/`（九端点 + 三计数 +
@@ -26,7 +51,9 @@
 
 > R 号位现状：auth 的 R10 已随 `add-auth-pages` 归档占用、
 > R11·R12 已随 `add-account-security` 归档占用；`api-contract` 是**新能力**、自带 R1–R4，
-> 已随其 change 归档落地，不与其他 change 撞号；`community` 同为**新能力**、自带 R1–R5，
+> 已随其 change 归档落地，不与其他 change 撞号，其 **R5·R6** 已随
+> `harden-token-relay-and-status-declaration` 归档占用（2026-12-27，快照实测 `201×13 / 204×13 / 409×1`）；
+> `community` 同为**新能力**、自带 R1–R5，
 > 已随 `add-community-placeholder` 归档落地，R6–R10 已随 `add-community-engagement` 归档占用、
 > **R11** 已随 `add-post-engagement-ui` 归档占用、**R12** 已随 `add-post-list-stats-pagination`
 > 归档占用、**R13** 已随 `add-post-list-sorting` 归档占用
@@ -63,6 +90,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-27-harden-token-relay-and-status-declaration/` — BFF 令牌边界改成 fail-closed + OpenAPI 2xx 申报如实（`bff-credentials` **MODIFIED 两条整块替换**、`api-contract` **ADDED R5/R6**；design D1–D6）：① `frontend/src/server/bff.ts` 令牌"提取+剥离"收敛为**唯一一份**递归实现 `extractTokens`/`scrubTokens`（`TOKEN_DEPTH_LIMIT=8`，命中键即 `delete`——**值不像令牌也照删**，外泄面按构造清零而非按值猜测），`tokenIssue` 在 2xx 按摘到的枚数**三分**（两枚→落双 Cookie 并透出剥离后的体／两枚全无→原样放行且零 Cookie，即 `EMAIL_VERIFICATION_REQUIRED=true` 下 register 201 这条 `specs/auth` S12.7 合法成功／只一枚或体非 JSON 对象→**502 `UPSTREAM_SHAPE_MISMATCH`**、不透体、清双 Cookie），非 2xx 仍原样透传但**透传前同样剥离**；`refreshOnce` 不再把契约错位伪造成 401 `TOKEN_INVALID`（那等于把发布事故伪装成用户掉线），清 Cookie 条件也从 `status === 401` 扩到 `502 && SHAPE_MISMATCH`。**后端响应体形状零改动**——不"顺手统一"任何成功体，该事实钉成 `api-contract` **R6**（不存在全站成功封套：`{code,message,data}` 只是 `post`/`community`/`todo` 里 18 个 `extends BaseResponse` DTO 的族内约定，另有 78 个 handler 直接返 `Map`；扁平成功体不构成违规，要封套化须先改所有声明成功体的能力 spec）。② **26 处状态码申报纠正**＝23 个 `@ResponseStatus`（13 `NO_CONTENT` + 10 `CREATED`）+ 3 个条件端点（两处收藏 toggle + waitlist）`@ApiResponses` **双申报 200/201** + register 一枚 `@ApiResponse("409")`（`content` 经 `OpenApiConfig.forceEnvelopeOnErrors` 改写成 `$ref: ApiError`）——**后端 12 个 controller 删除行 0 行**，`git diff -U0 -- backend/src/main` 新增行过滤后只剩注解/import/注释。③ `error-codes.md` 新增一行 `UPSTREAM_SHAPE_MISMATCH`（502，产生方 BFF，签发侧与静默刷新侧同源判定）。（2026-12-27 完成：TDD 红态留档（`OpenApiContractTest` 新 4 例先红——`S5.1` 报「运行时返回 204，文档申报 `[200,400,401,403,429]` 里没有它」；红态一度被遮蔽，原因是两条断言合在一条用例里，拆成两条才见 201 半边）→ `OpenApiContractTest` 9→**13 例全绿**、`bff.test.ts` 23→**30 例**（新增 7）、`mvn -B clean test` 全量 exit 0 + `sh scripts/check.sh` **`RESULT: PASS`**（86s，后端 mvn test + tsc + vitest）+ 契约门快照重生成 `+91/−69`，**以结构化差集而非文本 diff 逐条指认**：paths 58→58、operations 79→79、路径与方法增删 **0**、response 键集变化 **26 处**（13×`200→204`、9×`200→201`、register 一行内 `200→201` 并新增 `409`、3 处新增 `201` 且保留 `200`）、**同键集内 content/schema 变化 0 处**；新分布 `200×56 201×13 204×13 400×26 401×61 403×47 409×1 429×78`，13 处 204 **全部无 `content`**（2.7 悬置判据据此闭环，无需改 `OpenApiConfig`，并已把该判据钉进 `S5.1` 断言而非只记一句话）+ **活体取证四条**经 :8090/:3000（①正常登录：直连 register 201 零 Set-Cookie，经 BFF login 200 + `Set-Cookie` 恰 2 条（`at` `Path=/api/bff; Max-Age=900`／`rt` `Path=/api/bff/auth; Max-Age=2592000`，均 `SameSite=Lax; HttpOnly`）、体 `accessToken|refreshToken` 命中 0、`od -c` 与 0.3 基线同形；②**人为**把 `AuthController.login` 成功体套成 `{code,message,data}` → 经 BFF 仍 200 + 恰 2 条同规格 Cookie、信封原样透出而 `data` 内两枚令牌被就地删除、命中 0，且落下 Cookie 续打 `/api/bff/auth/me` 得 200（**"挪层不是错位"在活体上成立**）；③回退临时块 + `clean compile` exit 0 + 重启复验三项齐；④ `EMAIL_VERIFICATION_REQUIRED=true` 下 register 经 BFF **201 原样透出、零 Set-Cookie、命中 0**，随后 login 得 403 `EMAIL_UNVERIFIED` 反证该 env 真生效，之后按默认 env 重启并确认 register 重新同时出现两枚令牌；**写请求取证必须带 `-H 'x-bff-client: 1'`**，漏带时 BFF 自身 403 `BFF_CLIENT_REQUIRED`（首轮踩到，非后端行为）；5 个取证账户按 `refresh_tokens`→`email_verifications`→`users` 清净，`users_total` 回基线 **35**、孤儿 rt/ev 均 0）；行为已合入 `specs/bff-credentials`（两条 MODIFIED 整块替换，Scenario 由 2+2 扩为 5+4）与 `specs/api-contract` **R5/R6**。**实现期实测推翻提案三处**：① 2.5 原写法"只显式申报 201、让 springdoc 保留自动 200"被实测否定——handler 上出现**任意一条** `@ApiResponse` 就不再自动导出返回类型那个成功码（只报 201 时 responses 变 `[201,400,403,429]`），且 `@ApiResponse` 不带 `content = @Content(schema = …)` 时 `$ref` 一起丢 → 改 200/201 各一条显式申报，该机制写入 R5 正文与 4xx 后续项；② `@ResponseStatus` 的正确 FQN 是 `org.springframework.web.bind.annotation.ResponseStatus`（写成 `org.springframework.http.ResponseStatus` 会在运行期炸成 500 `INTERNAL`，而 `mvn -q compile` 仍退 0——IDE 的 ECJ 把带错误的 class 写进 `backend/target/classes`、maven 按时间戳跳过重编，故本 change 之后每轮重启前先 `mvn -B -q clean compile`）；③ spec delta 里一条与 1.5 实测矛盾的假条款（把"双令牌嵌下一层"列为刷新侧错位触发条件）在 9.2 自查中**改文档而非留假条款**：收窄该 Scenario 的 WHEN，并新增「刷新侧同样按任意深度提取（挪层不是错位）」把"两处各写一份就会一边能用一边失效"钉成条款。**灰带（未扩大范围）**：4xx 只做已登记的 register 409，其余 404×10/409×6/405×1/413×2/423×1 由 `GlobalExceptionHandler` 产生、springdoc 看不见 advice → 另立 change（量化登记见本文件上方后续项）。）
 
 - `archive/2026-12-27-add-credential-epoch-gate/` — 凭据代次闸门：改密即刻作废既有 access（auth **ADDED R13（S13.1–S13.5）+ MODIFIED R11**；design D1–D6）：**V21** `users` 加 `passwordChangedAt DATETIME(3) NULL`（纯加列、**零回填**、无索引；D1 号位避让 `db/seed/V19` 与 V20 取 21）——**只有 `changePassword` 写它**，且与那次 `updatedAt` 复用同一个 `now`（D2：注册写了会**当场作废注册即签的那张 access**——其 `iat` 与 `createdAt` 同秒；NULL 因此准确表达"该账户只有一个凭据代次、没有历史票要吊销"，同时覆盖存量行，免掉一次无法判定真伪的全表回填）+ `AuthStatusGate.Gate(status, passwordChangedAt)` 与 `gateOf`：**同一条 SQL** 取两列，`statusOf` 委托之（S13.4 受保护请求零新增 DB 往返；`AuthStatusGateQueryReuseTest` 5 例用手写计数 `JdbcTemplate` 子类钉住"一次裁决恰一条 SQL"，不用 mock 框架以合本仓手写 fakes 风格）+ `JwtAuthFilter` 代次判定（次序恒 `429 → 状态 423/403/401 → 代次 401 → 业务`，`locked` 仍 423、`deleted` 仍 `AUTH_REQUIRED` 防探测字节不被抢写；豁免面与状态闸门**完全相同**——仅 `logout` 恒 204，`email-verification/send` 的 `EMAIL_UNVERIFIED` 例外不外溢）+ **D3 判据取闭区间 `<=` 而非 `<`** 的不对称论证（`iat` 仅秒精度：开区间让"与改密同秒签发"的旧票活到 `exp`=整整 900s 漏杀，闭区间最多作废一次同秒重登的新票=误杀一次，取保守侧；`s13_4_epochBoundaryIsInclusiveNotExclusive` 以手工解 JWT 载荷取 `iat` 后双向钉 `setEpoch(iat)`→401 / `setEpoch(iat-1)`→200，不靠 `sleep` 撞秒）+ **D6 零新增顶层错误码**（复用 `TOKEN_INVALID` 与既有字节，`error-codes.md` 仅改该码"产生方"一行、零增删行）。
   **来源**：2026-12-26 五项功能活体测试查出的中危一项——改密 204、`passwordHash` 连盐换新、全族 refresh 已吊销，但改密前签发的 access 实测仍能以 200 打 `GET /auth/me`（无状态 HS256 + 服务端无"这张票属于哪一代凭据"的概念），且 `specs/auth` R11 原文「使所有已登录会话在下一次受保护请求时失效」当时是**读不通的假陈述**（真实语义只存在于 `PasswordChangeTest` 的注释里）——本 change 把这句话改写成两件可判定事项（①全族 rt 吊销 ②凭据代次推进），S11.2/S11.3 并补「失败的改密不得推进代次」。
