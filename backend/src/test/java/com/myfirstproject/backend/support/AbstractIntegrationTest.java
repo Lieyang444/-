@@ -95,6 +95,8 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM post_votes");     // add-community-engagement V14：计数聚合读的是明细，残留即串数
         jdbc.update("DELETE FROM post_favorites");
         jdbc.update("DELETE FROM attraction_posts"); // add-attraction-relations V18：关联残留同样串双向投影（relatedPosts/attractions 数行）
+        jdbc.update("DELETE FROM attraction_comments"); // connect-spots-to-backend V22：评论计数聚合读明细，残留即串数
+        jdbc.update("DELETE FROM attraction_favorites"); // 同上（复合 PK (userId, attractionId) 一人一收藏）
         jdbc.update("DELETE FROM comments");       // V14 自引用 FK 后须整体删（父行仍被子行引用）
         jdbc.update("DELETE FROM community_waitlist");
         jdbc.update("DELETE FROM todo");   // add-todo-list V15：私有待办不跨用例残留（配额 5000 与 keyset 翻页都数行）

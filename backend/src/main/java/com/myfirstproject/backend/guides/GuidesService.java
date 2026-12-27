@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,8 +126,9 @@ public class GuidesService {
         List<Map<String, Object>> page = hasMore ? rows.subList(0, PAGE_SIZE) : rows;
         List<Object> items = new ArrayList<>();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Map<String, List<String>> tagsBySlug = tagsBySlug(page.stream().map(r -> (String) r.get("slug")).toList());
         for (Map<String, Object> row : page) {
-            items.add(card(row, today));
+            items.add(card(row, today, tagsBySlug));
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", items);
@@ -138,7 +140,8 @@ public class GuidesService {
     }
 
     /** 列表卡片投影（S1.1 键序）：两轨共用，出参形状不可能因排序轨而分叉。 */
-    private static Map<String, Object> card(Map<String, Object> row, LocalDate today) {
+    private static Map<String, Object> card(Map<String, Object> row, LocalDate today,
+                                            Map<String, List<String>> tagsBySlug) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("slug", row.get("slug"));
         item.put("nameEn", row.get("nameEn"));
@@ -147,7 +150,26 @@ public class GuidesService {
         item.put("ticketPriceNote", row.get("ticketPriceNote"));
         item.put("publishedAt", isoMillis(toLdt(row.get("publishedAt"))));
         item.put("stale", isStale(toDate(row.get("lastVerifiedAt")), today));
+        item.put("tags", tagsBySlug.getOrDefault(row.get("slug"), List.of())); // 末键追加：既有七键零位移
         return item;
+    }
+
+    /**
+     * connect-spots-to-backend D3：整页标签一次批量取回（零 N+1），按 slug 升序保证确定性；
+     * 以 a.slug 关联而非改 LIST_COLUMNS，缺省游标轨发出的 SQL 文本与绑定槽一字不改（S11.1）。
+     */
+    private Map<String, List<String>> tagsBySlug(List<String> slugs) {
+        Map<String, List<String>> out = new HashMap<>();
+        if (slugs.isEmpty()) return out;
+        String marks = String.join(",", java.util.Collections.nCopies(slugs.size(), "?"));
+        String sql = "SELECT a.slug AS attrSlug, t.slug AS tagSlug FROM attractions a"
+                + " JOIN attraction_tags at ON at.attractionId = a.id"
+                + " JOIN tags t ON t.id = at.tagId"
+                + " WHERE a.slug IN (" + marks + ") ORDER BY t.slug";
+        jdbc.query(sql, rs -> {
+            out.computeIfAbsent(rs.getString("attrSlug"), k -> new ArrayList<>()).add(rs.getString("tagSlug"));
+        }, slugs.toArray());
+        return out;
     }
 
     /** 两轨共用的筛选谓词（city 等值 + tag EXISTS 子查询）与绑定槽追加。 */
@@ -184,8 +206,9 @@ public class GuidesService {
 
         List<Object> items = new ArrayList<>();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Map<String, List<String>> tagsBySlug = tagsBySlug(rows.stream().map(r -> (String) r.get("slug")).toList());
         for (Map<String, Object> row : rows) {
-            items.add(card(row, today));
+            items.add(card(row, today, tagsBySlug));
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", items);   // 越过末尾 → 200 空 items（S1.3 精神）
@@ -323,6 +346,9 @@ public class GuidesService {
         attr.put("images", jdbc.queryForList(
                 "SELECT url, alt FROM attraction_images WHERE attractionId = ? ORDER BY sortOrder",
                 row.get("attrId")));
+        attr.put("tags", jdbc.queryForList( // 末键追加：既有十二键零位移（S2.1 键序钉位）
+                "SELECT t.slug FROM attraction_tags at JOIN tags t ON t.id = at.tagId"
+                        + " WHERE at.attractionId = ? ORDER BY t.slug", String.class, row.get("attrId")));
 
         Map<String, Object> guide = new LinkedHashMap<>();
         guide.put("bodyMd", row.get("bodyMd"));

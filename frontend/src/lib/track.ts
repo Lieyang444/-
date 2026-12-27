@@ -34,6 +34,11 @@ export const TRACK_EVENTS = [
   "todo_create",
   "todo_toggle",
   "todo_delete",
+  // connect-spots-to-backend 5.1（景点参与面，与 post_* 同律：只在后端确认后触发）：
+  "spot_favorite",
+  "spot_comment_post",
+  "spot_comment_reply",
+  "spot_comment_delete",
 ] as const;
 export type TrackEvent = (typeof TRACK_EVENTS)[number];
 

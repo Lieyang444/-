@@ -1,34 +1,88 @@
-// 景点详情页参与面客户端边界（add-mock-spot-detail 2.5，design D7）：
-// RSC 不能把 adapter 对象里的方法或 onNeedAuth 传给 Client Component，
-// 因此只从页面接收可序列化 spotId，在客户端构造内存适配并挂载既有共享组件。
+// 景点详情页参与面客户端岛（connect-spots-to-backend tasks 5.4，design D5/D6）：
+// RSC 只传可序列化 slug 与占位计数；本岛取真实会话与我的收藏态，构造真实 BFF adapter，
+// 复用共享三组件并传 tracking="spot" 发 spot_* 域埋点。
 "use client";
-import { useMemo } from "react";
-import { MOCK_SPOT_VIEWER_ID, mockSpotEngagementFor } from "../lib/mockSpotEngagement";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { detectLocale, t } from "../lib/copy";
+import { fetchMe, type Me } from "../lib/session";
+import {
+  fetchSpotEngagement,
+  spotCommentAdapter,
+  spotFavoriteAdapter,
+  type SpotEngagementData,
+} from "../lib/spotApi";
 import { BookmarkButton } from "./BookmarkButton";
 import { CommentSection } from "./CommentSection";
 import styles from "../app/spots/[id]/detail.module.css";
 
-export function SpotEngagement({ spotId }: { spotId: string }) {
-  const { favorite, comments } = useMemo(() => mockSpotEngagementFor(spotId), [spotId]);
+export function SpotEngagement({ slug, commentCount }: { slug: string; commentCount: number }) {
+  const router = useRouter();
+  const [locale] = useState(detectLocale);
+  const [me, setMe] = useState<Me | null>(null);
+  const [engagement, setEngagement] = useState<SpotEngagementData | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const adapters = useMemo(
+    () => ({ favorite: spotFavoriteAdapter(slug), comments: spotCommentAdapter(slug) }),
+    [slug],
+  );
+
+  useEffect(() => {
+    let dead = false;
+    setReady(false);
+    void (async () => {
+      let who: Me | null = null;
+      try {
+        who = await fetchMe();
+      } catch {
+        who = null;
+      }
+      let known: SpotEngagementData | null = null;
+      try {
+        known = await fetchSpotEngagement(slug);
+      } catch {
+        known = null;
+      }
+      if (dead) return;
+      setMe(who);
+      setEngagement(known);
+      setReady(true);
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [slug]);
+
+  const needAuth = useCallback(() => {
+    router.replace(`/login?next=${encodeURIComponent(`/spots/${slug}`)}`);
+  }, [router, slug]);
+
   return (
     <>
       <div className={styles.engage}>
-        <BookmarkButton
-          postId={spotId}
-          favorited={false}
-          signedIn
-          onNeedAuth={() => {}}
-          adapter={favorite}
-        />
+        {ready ? (
+          <BookmarkButton
+            postId={slug}
+            favorited={engagement?.favorited ?? false}
+            signedIn={me !== null}
+            onNeedAuth={needAuth}
+            adapter={adapters.favorite}
+            tracking="spot"
+          />
+        ) : (
+          <span style={{ fontSize: 14, color: "#8a8a8e" }}>{t("engagement.loading", undefined, locale)}</span>
+        )}
       </div>
       <div className={styles.comments}>
         <CommentSection
-          postId={spotId}
-          commentCount={2}
-          meId={MOCK_SPOT_VIEWER_ID}
-          signedIn
-          onNeedAuth={() => {}}
-          adapter={comments}
+          postId={slug}
+          commentCount={commentCount}
+          meId={me?.id ?? null}
+          signedIn={me !== null}
+          onNeedAuth={needAuth}
+          adapter={adapters.comments}
+          tracking="spot"
         />
       </div>
     </>

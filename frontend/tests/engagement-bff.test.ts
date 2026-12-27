@@ -12,6 +12,11 @@ import { GET as GET_engagement } from "../src/app/api/bff/posts/[id]/engagement/
 import { DELETE as DELETE_favorite, POST as POST_favorite } from "../src/app/api/bff/posts/[id]/favorite/route";
 import { POST as POST_comments, GET as GET_comments } from "../src/app/api/bff/posts/[id]/comments/route";
 import { DELETE as DELETE_vote, PUT as PUT_vote } from "../src/app/api/bff/posts/[id]/vote/route";
+import { GET as GET_spotEngagement } from "../src/app/api/bff/attractions/[slug]/engagement/route";
+import { DELETE as DELETE_spotFavorite, POST as POST_spotFavorite } from "../src/app/api/bff/attractions/[slug]/favorite/route";
+import { GET as GET_spotComments, POST as POST_spotComments } from "../src/app/api/bff/attractions/[slug]/comments/route";
+import { GET as GET_spotReplies } from "../src/app/api/bff/attractions/[slug]/comments/[commentId]/replies/route";
+import { DELETE as DELETE_spotComment } from "../src/app/api/bff/attraction-comments/[commentId]/route";
 
 const BASE = "http://backend.test";
 process.env.BACKEND_API_BASE = BASE;
@@ -246,5 +251,63 @@ describe("限流语义穿透（后端 comment 10/min、engagement 60/min）", ()
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("37");
     expect(((await res.json()) as { code: string }).code).toBe("RATE_LIMITED");
+  });
+});
+
+// connect-spots-to-backend tasks 4.4：五组景点参与面 BFF 1:1 登记。
+describe("景点参与面 BFF 路由（auth / write / 路径逐段编码）", () => {
+  const sCtx = (slug: string) => ({ params: Promise.resolve({ slug }) });
+  const cCtx = (slug: string, commentId: string) => ({ params: Promise.resolve({ slug, commentId }) });
+  const scCtx = (commentId: string) => ({ params: Promise.resolve({ commentId }) });
+
+  it("三条公开读 auth:false，游客可达且查询串原样透传", async () => {
+    const spy = stubFetch(async (url) => {
+      expect(url).toContain(`${BASE}/api/v1/attractions/the-forbidden-city/`);
+      return jsonRes({ favorited: false, commentCount: 0, favoriteCount: 0 });
+    });
+    const a = await GET_spotEngagement(makeReq("/attractions/the-forbidden-city/engagement"), sCtx("the-forbidden-city"));
+    const b = await GET_spotComments(makeReq("/attractions/the-forbidden-city/comments?page=2&size=20"), sCtx("the-forbidden-city"));
+    const c = await GET_spotReplies(makeReq("/attractions/the-forbidden-city/comments/c1/replies?page=1&size=20"), cCtx("the-forbidden-city", "c1"));
+    expect([a.status, b.status, c.status]).toEqual([200, 200, 200]);
+    expect(spy.mock.calls[1]?.[0]).toContain("?page=2&size=20");
+    expect(spy.mock.calls[2]?.[0]).toContain("/comments/c1/replies?page=1&size=20");
+  });
+
+  it("四个写面缺写门头即 403，且带门头缺 Cookie 即 401，均不触达上游", async () => {
+    const spy = stubFetch(async () => jsonRes({}, 200));
+    const writes: Array<[string, () => Promise<Response>]> = [
+      ["POST favorite", () => POST_spotFavorite(makeReq("/attractions/s/favorite", { method: "POST" }), sCtx("s"))],
+      ["DELETE favorite", () => DELETE_spotFavorite(makeReq("/attractions/s/favorite", { method: "DELETE" }), sCtx("s"))],
+      ["POST comments", () => POST_spotComments(makeReq("/attractions/s/comments", { method: "POST", body: '{"content":"hi"}' }), sCtx("s"))],
+      ["DELETE attraction-comments", () => DELETE_spotComment(makeReq("/attraction-comments/c1", { method: "DELETE" }), scCtx("c1"))],
+    ];
+    for (const [, call] of writes) {
+      const r = await call();
+      expect(r.status).toBe(403);
+      expect(((await r.json()) as { code: string }).code).toBe("BFF_CLIENT_REQUIRED");
+    }
+    const authed: Array<[string, () => Promise<Response>]> = [
+      ["POST favorite", () => POST_spotFavorite(makeReq("/attractions/s/favorite", { method: "POST", ...CLIENT }), sCtx("s"))],
+      ["DELETE favorite", () => DELETE_spotFavorite(makeReq("/attractions/s/favorite", { method: "DELETE", ...CLIENT }), sCtx("s"))],
+      ["POST comments", () => POST_spotComments(makeReq("/attractions/s/comments", { method: "POST", body: '{"content":"hi"}', ...CLIENT }), sCtx("s"))],
+      ["DELETE attraction-comments", () => DELETE_spotComment(makeReq("/attraction-comments/c1", { method: "DELETE", ...CLIENT }), scCtx("c1"))],
+    ];
+    for (const [, call] of authed) {
+      const r = await call();
+      expect(r.status).toBe(401);
+      expect(((await r.json()) as { code: string }).code).toBe("AUTH_REQUIRED");
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("Cookie 换 Bearer 并逐段编码 slug；201/204 原样透传", async () => {
+    const spy = stubFetch(async (url, init) => {
+      expect(url).toBe(`${BASE}/api/v1/attractions/a%2Fb/favorite`);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer AT1");
+      return jsonRes({ alreadyFavorited: false }, 201);
+    });
+    const r = await POST_spotFavorite(makeReq("/attractions/a%2Fb/favorite", { method: "POST", ...CLIENT, ...AUTH }), sCtx("a/b"));
+    expect(r.status).toBe(201);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

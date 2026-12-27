@@ -18,6 +18,7 @@ export function CommentForm({
   onCreated,
   onDone,
   adapter,
+  tracking,
 }: {
   postId: string;
   parentId?: string | null;
@@ -26,7 +27,10 @@ export function CommentForm({
   onCreated: (comment: CommentDto) => void;
   onDone?: () => void;
   adapter?: CommentAdapter;
+  /** 缺省 `adapter ? "off" : "post"`；景点真实数据源传 "spot"（design D6）。 */
+  tracking?: "post" | "spot" | "off";
 }) {
+  const mode = tracking ?? (adapter ? "off" : "post");
   const [locale] = useState(detectLocale);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,8 +57,12 @@ export function CommentForm({
       setText("");
       onCreated(created);
       onDone?.();
-      if (!adapter) {
-        track(isReply ? "comment_reply" : "comment_post", {
+      if (mode !== "off") {
+        const event =
+          mode === "spot"
+            ? isReply ? "spot_comment_reply" : "spot_comment_post"
+            : isReply ? "comment_reply" : "comment_post";
+        track(event, {
           postId,
           commentId: created.id,
           ...(isReply ? { parentCommentId: parentId } : {}),

@@ -351,9 +351,10 @@ class AttractionRelationsTest extends AbstractIntegrationTest {
         JsonNode attr = json(send("GET", "/api/v1/attractions/" + slug).body()).path("attraction");
         assertThat(attr.path("description").asText()).isEqualTo("Imperial garden lake halls.");
         assertThat(new ArrayList<>(attr.propertyNames()))
-                .as("键序钉位：description 在 nameZh 之后（S2.1）").containsExactly(
+                .as("键序钉位：description 在 nameZh 之后；connect-spots-to-backend 末键追加 tags（既有十二键零位移）")
+                .containsExactly(
                         "nameEn", "nameZh", "description", "cityCode", "addressEn", "lat", "lng",
-                        "openHours", "transport", "ticketPriceNote", "coverUrl", "images");
+                        "openHours", "transport", "ticketPriceNote", "coverUrl", "images", "tags");
 
         assertThat(json(get(ADMIN + "/attractions/" + attrId).body()).path("description").asText())
                 .as("admin 视图同字段（编辑回填）").isEqualTo("Imperial garden lake halls.");

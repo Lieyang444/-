@@ -24,13 +24,17 @@ export function BookmarkButton({
   signedIn,
   onNeedAuth,
   adapter,
+  tracking,
 }: {
   postId: string;
   favorited: boolean;
   signedIn: boolean;
   onNeedAuth: () => void;
   adapter?: FavoriteAdapter;
+  /** 缺省 `adapter ? "off" : "post"`；景点真实数据源传 "spot" 发 spot_* 域埋点（design D6）。 */
+  tracking?: "post" | "spot" | "off";
 }) {
+  const mode = tracking ?? (adapter ? "off" : "post");
   const [locale] = useState(detectLocale);
   const [saved, setSaved] = useState(favorited);
   const [tx, setTx] = useState<FavoriteTx | null>(null);
@@ -50,13 +54,15 @@ export function BookmarkButton({
     setErrorKey(null);
     try {
       // setFavorite 两面都返回最终收藏态（POST→true / DELETE→false）；commitFavorite 只认服务端那个值。
-      // 传 adapter 时走 mock 本地态，不发 BFF 请求、不 emit post_* 域埋点（add-mock-spot-detail D1/D6）。
+      // adapter 只切换数据源；tracking 决定埋点域（off 用于本地 mock，spot 用于景点真实 BFF）。
       const settled = commitFavorite(
         next,
         adapter ? await adapter.setFavorite(next.pending) : await setFavorite(postId, next.pending),
       );
       setSaved(settled);
-      if (!adapter) track("post_favorite", { postId, favorited: settled }); // 一事件两态（D10）
+      if (mode !== "off") {
+        track(mode === "spot" ? "spot_favorite" : "post_favorite", { postId, favorited: settled });
+      }
     } catch (err) {
       setSaved(rejectFavorite(next));
       setErrorKey(engagementErrorKey(err));

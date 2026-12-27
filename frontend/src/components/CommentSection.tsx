@@ -33,6 +33,7 @@ export function CommentSection({
   signedIn,
   onNeedAuth,
   adapter,
+  tracking,
 }: {
   postId: string;
   commentCount: number;
@@ -40,7 +41,10 @@ export function CommentSection({
   signedIn: boolean;
   onNeedAuth: () => void;
   adapter?: CommentAdapter;
+  /** 缺省 `adapter ? "off" : "post"`；景点真实数据源传 "spot"（design D6）。 */
+  tracking?: "post" | "spot" | "off";
 }) {
+  const mode = tracking ?? (adapter ? "off" : "post");
   const [locale] = useState(detectLocale);
   // total 先用详情带的静态数字占位（首屏就有"N comments"），拉到第一页后换成后端实时值。
   const [feed, setFeed] = useState<CommentFeed>({ list: [], total: commentCount, page: 0 });
@@ -146,7 +150,9 @@ export function CommentSection({
       if (adapter) await adapter.deleteComment(comment.id);
       else await deleteComment(comment.id); // 204：软删除，列表里直接消失（本 change 不做"已删除"占位）
       detach(comment);
-      if (!adapter) track("comment_delete", { postId, commentId: comment.id });
+      if (mode !== "off") {
+        track(mode === "spot" ? "spot_comment_delete" : "comment_delete", { postId, commentId: comment.id });
+      }
     } catch (err) {
       setErrorKey(engagementErrorKey(err)); // 非作者删 → 403 FORBIDDEN，按 D8 归一句文案
     } finally {
@@ -214,6 +220,7 @@ export function CommentSection({
                   onNeedAuth={onNeedAuth}
                   onCreated={attach}
                   adapter={adapter}
+                  tracking={mode}
                 />
               </div>
             ) : null}
@@ -235,7 +242,7 @@ export function CommentSection({
 
       {!loading ? (
         <div style={{ marginTop: 20 }}>
-          <CommentForm postId={postId} signedIn={signedIn} onNeedAuth={onNeedAuth} onCreated={attach} adapter={adapter} />
+          <CommentForm postId={postId} signedIn={signedIn} onNeedAuth={onNeedAuth} onCreated={attach} adapter={adapter} tracking={mode} />
         </div>
       ) : null}
     </section>

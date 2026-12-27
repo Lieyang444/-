@@ -81,7 +81,11 @@ public class SecurityConfig {
             // "/api/v1/articles/*" 匹配不到 "/api/v1/articles/*/comments"（多尾段必须逐条列，
             // 上面两段注释就是同一坑的两次记账），漏一条就是游客 401；写侧（POST 评论、
             // DELETE 评论）刻意不在此列，由 AUTH_REQUIRED 入口点兜底。
-            "/api/v1/articles/*/comments", "/api/v1/article-comments/*/replies"
+            "/api/v1/articles/*/comments", "/api/v1/article-comments/*/replies",
+            // connect-spots-to-backend R8：景点参与面三条公开读；Ant 语义下 "/api/v1/attractions/*"
+            // 匹配不到多尾段（同上面 articles 那段坑），漏一条就是游客 401；写侧刻意不在此列。
+            "/api/v1/attractions/*/engagement", "/api/v1/attractions/*/comments",
+            "/api/v1/attractions/*/comments/*/replies"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22：V4/V6/V10/V17/V19 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21");
+                        "21", "22");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -770,6 +770,96 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT passwordChangedAt FROM users WHERE id = ?",
                 LocalDateTime.class, userId))
                 .as("毫秒位保真（截断到秒就把 D3 的边界写进 DDL 了）").isEqualTo(epoch);
+        jdbc.update("DELETE FROM users WHERE id = ?", userId);
+    }
+
+    /**
+     * connect-spots-to-backend tasks 1.1（design D4）：V22 两张景点参与面表——真外键指向 attractions
+     * 而非 posts/articles（不做多态 owner），评论可自引用回复 + 软删 + 审核位，收藏以复合 PK 守住一人一收藏。
+     */
+    @Test
+    void attractionEngagementTablesSchemaInPlace() {
+        LocalDateTime now = LocalDateTime.now();
+        String userId = UUID.randomUUID().toString();
+        insertUser(userId, "attraction-engagement@x.com");
+        String attractionId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                + " VALUES (?, 'Spot', 'spot-v22', 'CN-BJ', 'published', ?, ?)", attractionId, now, now);
+
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_comments'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("id:char(36):NO", "attractionId:char(36):NO", "userId:char(36):NO",
+                        "parentCommentId:char(36):YES", "content:mediumtext:NO", "verified:tinyint(1):NO",
+                        "createdAt:datetime(3):NO", "updatedAt:datetime(3):NO", "deletedAt:datetime(3):YES");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_comments WHERE Key_name = 'idx_ac_attraction'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("attractionId", "createdAt");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_comments WHERE Key_name = 'idx_ac_parent'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("parentCommentId", "createdAt");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attraction_comments (id, attractionId, userId, content, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-attraction', ?, 'c', ?, ?)",
+                UUID.randomUUID().toString(), userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ata_attraction 钉死指向 attractions
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attraction_comments (id, attractionId, userId, content, createdAt, updatedAt)"
+                        + " VALUES (?, ?, 'no-such-user', 'c', ?, ?)",
+                UUID.randomUUID().toString(), attractionId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ata_user
+        String topId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attraction_comments (id, attractionId, userId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, 'top', ?, ?)", topId, attractionId, userId, now, now);
+        assertThat(jdbc.queryForMap("SELECT parentCommentId, deletedAt FROM attraction_comments WHERE id = ?", topId))
+                .containsEntry("parentCommentId", null).containsEntry("deletedAt", null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attraction_comments WHERE id = ? AND verified = 0",
+                Integer.class, topId)).as("verified 默认 0（A4 审核未接线）").isEqualTo(1);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO attraction_comments (id, attractionId, userId, parentCommentId, content, createdAt, updatedAt)"
+                        + " VALUES (?, ?, ?, 'no-such-comment', 'r', ?, ?)",
+                UUID.randomUUID().toString(), attractionId, userId, now, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ata_parent
+        String replyId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attraction_comments (id, attractionId, userId, parentCommentId, content, createdAt, updatedAt)"
+                + " VALUES (?, ?, ?, ?, 'reply', ?, ?)", replyId, attractionId, userId, topId, now, now);
+        jdbc.update("UPDATE attraction_comments SET deletedAt = ? WHERE id = ?", now, topId);
+        assertThat(jdbc.queryForObject("SELECT deletedAt IS NOT NULL FROM attraction_comments WHERE id = ?",
+                Boolean.class, topId)).isTrue();
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM attraction_comments WHERE id = ?", topId))
+                .isInstanceOf(DataIntegrityViolationException.class); // 自引用 FK RESTRICT，同 V20 两趟删收尾
+
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_favorites'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly("userId:char(36):NO", "attractionId:char(36):NO", "createdAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_favorites WHERE Key_name = 'PRIMARY'"))
+                .as("复合 PK (userId, attractionId) 即一人一收藏").extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "attractionId");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_favorites WHERE Key_name = 'idx_af_user'"))
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("userId", "createdAt");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_favorites (userId, attractionId, createdAt)"
+                + " VALUES ('no-such-user', ?, ?)", attractionId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ataf_user
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_favorites (userId, attractionId, createdAt)"
+                + " VALUES (?, 'no-such-attraction', ?)", userId, now))
+                .isInstanceOf(DataIntegrityViolationException.class); // fk_ataf_attraction
+        jdbc.update("INSERT INTO attraction_favorites (userId, attractionId, createdAt) VALUES (?, ?, ?)",
+                userId, attractionId, now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_favorites (userId, attractionId, createdAt)"
+                + " VALUES (?, ?, ?)", userId, attractionId, now))
+                .isInstanceOf(DuplicateKeyException.class);
+
+        // FK 全 RESTRICT：清明细后景点才删得动
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM attractions WHERE id = ?", attractionId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbc.update("DELETE FROM attraction_favorites WHERE userId = ?", userId);
+        jdbc.update("DELETE FROM attraction_comments WHERE attractionId = ? AND parentCommentId IS NOT NULL", attractionId);
+        jdbc.update("DELETE FROM attraction_comments WHERE attractionId = ?", attractionId);
+        jdbc.update("DELETE FROM attractions WHERE id = ?", attractionId);
         jdbc.update("DELETE FROM users WHERE id = ?", userId);
     }
 }

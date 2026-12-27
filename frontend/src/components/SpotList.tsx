@@ -1,4 +1,4 @@
-// 景点列表交互（add-mock-spot-list tasks 2.3，design D5/D6）：
+// 景点列表交互（connect-spots-to-backend tasks 5.2，design D7）：
 // 城市筛选 + 排序 + 卡片网格 + IntersectionObserver 无限滚动（可见按钮兜底）。
 // 派生列表不另存状态，恒由 filter → sort → page 单一链路计算，避免筛选切换后串批。
 "use client";
@@ -18,13 +18,13 @@ import {
 import { SpotCard } from "./SpotCard";
 import styles from "../app/spots/spots.module.css";
 
-const SORTS: readonly SpotSort[] = ["rating-desc", "rating-asc", "name-asc"];
+const SORTS: readonly SpotSort[] = ["publishedAt-desc", "name-asc"];
 
-export function SpotList({ spots }: { spots: readonly Spot[] }) {
+export function SpotList({ spots, unavailable = false }: { spots: readonly Spot[]; unavailable?: boolean }) {
   // D6：SSR 无 navigator，首帧恒 FALLBACK，挂载后再升级，避免水合失配。
   const [locale, setLocale] = useState<Locale>(FALLBACK);
   const [city, setCity] = useState<CityCode | "ALL">("ALL");
-  const [sort, setSort] = useState<SpotSort>("rating-desc");
+  const [sort, setSort] = useState<SpotSort>("publishedAt-desc");
   const [visibleCount, setVisibleCount] = useState(SPOT_PAGE_SIZE);
   // 切换筛选/排序时递增：让旧哨兵 effect 断开，并复位同帧重复触发的加载锁。
   const [generation, setGeneration] = useState(0);
@@ -78,7 +78,7 @@ export function SpotList({ spots }: { spots: readonly Spot[] }) {
         <p className={styles.eyebrow}>{t("spots.eyebrow", undefined, locale)}</p>
         <h1 className={styles.title}>{t("spots.title", undefined, locale)}</h1>
         <p className={styles.subtitle}>{t("spots.subtitle", undefined, locale)}</p>
-        <span className={styles.mockNotice}>{t("spots.mockNotice", undefined, locale)}</span>
+        {unavailable ? <span className={styles.unavailable}>{t("spots.unavailable", undefined, locale)}</span> : null}
       </header>
 
       <div className={styles.toolbar}>
@@ -127,11 +127,13 @@ export function SpotList({ spots }: { spots: readonly Spot[] }) {
 
       <div className={styles.content}>
         {visible.length === 0 ? (
-          <p className={styles.empty}>{t("spots.empty", undefined, locale)}</p>
+          <p className={styles.empty}>
+            {t(unavailable ? "spots.unavailable" : "spots.empty", undefined, locale)}
+          </p>
         ) : (
           <ul className={styles.grid}>
             {visible.map((spot) => (
-              <li key={spot.id}>
+              <li key={spot.slug}>
                 <SpotCard spot={spot} locale={locale} />
               </li>
             ))}

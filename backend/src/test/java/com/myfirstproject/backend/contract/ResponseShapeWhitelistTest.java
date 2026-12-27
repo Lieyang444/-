@@ -57,10 +57,13 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             {"id", "title", "bodyMd", "cardSlug", "publishedAt", "replyCount", "authorType",
                     "commentCount", "upCount", "downCount", "attractions"};
     private static final String[] ATTRACTING_ATTRACTION_KEYS = {"slug", "nameEn", "cityCode"};
-    // guides R2（同 change 的 MODIFIED 块）：attraction 块加 description、聚合加 relatedPosts
+    // guides R2（同 change 的 MODIFIED 块）：attraction 块加 description、聚合加 relatedPosts；
+    // connect-spots-to-backend D3：末键追加 tags，既有键序零位移
     private static final String[] ATTRACTION_BLOCK_KEYS =
             {"nameEn", "nameZh", "description", "cityCode", "addressEn", "lat", "lng", "openHours",
-                    "transport", "ticketPriceNote", "coverUrl", "images"};
+                    "transport", "ticketPriceNote", "coverUrl", "images", "tags"};
+    private static final String[] SPOT_CARD_KEYS =
+            {"slug", "nameEn", "cityCode", "coverUrl", "ticketPriceNote", "publishedAt", "stale", "tags"};
     private static final String[] GUIDE_BLOCK_KEYS =
             {"bodyMd", "requiresBooking", "passportChannelNote", "docsRequired", "paymentNote",
                     "checklist", "sourceLinks", "lastVerifiedAt", "stale"};
@@ -487,5 +490,55 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         Resp delComment = send("DELETE", "/api/v1/article-comments/" + commentId, AUTHORIZATION, bearer);
         assertThat(delComment.status()).as(delComment.body()).isEqualTo(204);
         assertThat(delComment.body()).isEmpty();
+    }
+
+    /**
+     * connect-spots-to-backend R8/R9：景点列表卡片八键、详情 attraction 十三键与参与面五端点的精确键集。
+     * 与 articles 一样全为公开扁平面（无 code/message/data 封套），由本用例逐键钉住。
+     */
+    @Test
+    @DisplayName("connect-spots-to-backend S9.2：景点卡片/参与面键集恰好（容器四键 / 评论七键 / {alreadyFavorited} / engagement 三键）")
+    void spotEngagementResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-spot-engagement@x.com");
+        String bearer = "Bearer " + s.accessToken();
+        String slug = "shape-spot-" + UUID.randomUUID().toString().substring(0, 8);
+        seedGuidePair(slug);
+        String base = "/api/v1/attractions/" + slug;
+
+        Resp list = send("GET", "/api/v1/attractions");
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        assertThat(keys(json(list.body()).path("items").get(0))).containsExactly(SPOT_CARD_KEYS);
+
+        Resp eng = send("GET", base + "/engagement", AUTHORIZATION, bearer);
+        assertThat(eng.status()).as(eng.body()).isEqualTo(200);
+        assertThat(keys(json(eng.body()))).containsExactly("favorited", "commentCount", "favoriteCount");
+
+        Resp fav = send("POST", base + "/favorite", AUTHORIZATION, bearer);
+        assertThat(fav.status()).as(fav.body()).isEqualTo(201);
+        assertThat(keys(json(fav.body()))).containsExactly("alreadyFavorited");
+        Resp favAgain = send("POST", base + "/favorite", AUTHORIZATION, bearer);
+        assertThat(favAgain.status()).as(favAgain.body()).isEqualTo(200);
+        assertThat(keys(json(favAgain.body()))).containsExactly("alreadyFavorited");
+
+        Resp top = sendBody("POST", base + "/comments", "{\"content\":\"hi\"}", AUTHORIZATION, bearer);
+        assertThat(top.status()).as(top.body()).isEqualTo(201);
+        assertThat(keys(json(top.body()))).containsExactly(COMMENT_KEYS);
+        String commentId = json(top.body()).path("id").asString();
+
+        Resp topList = send("GET", base + "/comments");
+        assertThat(topList.status()).as(topList.body()).isEqualTo(200);
+        assertThat(keys(json(topList.body()))).containsExactly(PAGE_KEYS);
+        assertThat(keys(json(topList.body()).path("list").get(0))).containsExactly(COMMENT_KEYS);
+
+        Resp replies = send("GET", base + "/comments/" + commentId + "/replies");
+        assertThat(replies.status()).as(replies.body()).isEqualTo(200);
+        assertThat(keys(json(replies.body()))).containsExactly(PAGE_KEYS);
+
+        Resp unfav = send("DELETE", base + "/favorite", AUTHORIZATION, bearer);
+        assertThat(unfav.status()).as(unfav.body()).isEqualTo(204);
+        assertThat(unfav.body()).isEmpty();
+        Resp del = send("DELETE", "/api/v1/attraction-comments/" + commentId, AUTHORIZATION, bearer);
+        assertThat(del.status()).as(del.body()).isEqualTo(204);
+        assertThat(del.body()).isEmpty();
     }
 }

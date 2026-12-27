@@ -296,4 +296,32 @@ class GuidesQueryTest extends AbstractIntegrationTest {
         }
         assertThat(found).isTrue();
     }
+
+    @Test
+    @DisplayName("connect-spots-to-backend S1.2：列表卡片与详情 attraction 均投影真实 tags（按 slug 升序、恒数组、零 N+1）")
+    void listAndDetailProjectRealTags() throws Exception {
+        String[] ids = seedGuide("tagged-spot", "CN-BJ", "Tagged Spot", "published",
+                LocalDateTime.now(), TODAY);
+        String palaces = seedTag("palaces");
+        String art = seedTag("art");
+        jdbc.update("INSERT INTO attraction_tags (attractionId, tagId) VALUES (?, ?)", ids[0], palaces);
+        jdbc.update("INSERT INTO attraction_tags (attractionId, tagId) VALUES (?, ?)", ids[0], art);
+        seedGuide("untagged-spot", "CN-SH", "Untagged Spot", "published",
+                LocalDateTime.now().minusMinutes(1), TODAY);
+
+        Resp list = send("GET", LIST);
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        JsonNode items = json(list.body()).path("items");
+        JsonNode tagged = items.get(0);
+        assertThat(tagged.path("slug").asText()).isEqualTo("tagged-spot");
+        assertThat(tagged.path("tags").isArray()).isTrue();
+        assertThat(tagged.path("tags").toString()).isEqualTo("[\"art\",\"palaces\"]");
+        assertThat(items.get(1).path("tags").isArray()).isTrue();
+        assertThat(items.get(1).path("tags")).isEmpty();
+
+        Resp detail = send("GET", LIST + "/tagged-spot");
+        assertThat(detail.status()).as(detail.body()).isEqualTo(200);
+        assertThat(json(detail.body()).path("attraction").path("tags").toString())
+                .isEqualTo("[\"art\",\"palaces\"]");
+    }
 }
