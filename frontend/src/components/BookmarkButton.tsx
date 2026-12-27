@@ -13,6 +13,7 @@ import {
   engagementErrorKey,
   rejectFavorite,
   setFavorite,
+  type FavoriteAdapter,
   type FavoriteTx,
 } from "../lib/engagement";
 import { track } from "../lib/track";
@@ -22,11 +23,13 @@ export function BookmarkButton({
   favorited,
   signedIn,
   onNeedAuth,
+  adapter,
 }: {
   postId: string;
   favorited: boolean;
   signedIn: boolean;
   onNeedAuth: () => void;
+  adapter?: FavoriteAdapter;
 }) {
   const [locale] = useState(detectLocale);
   const [saved, setSaved] = useState(favorited);
@@ -47,9 +50,13 @@ export function BookmarkButton({
     setErrorKey(null);
     try {
       // setFavorite 两面都返回最终收藏态（POST→true / DELETE→false）；commitFavorite 只认服务端那个值。
-      const settled = commitFavorite(next, await setFavorite(postId, next.pending));
+      // 传 adapter 时走 mock 本地态，不发 BFF 请求、不 emit post_* 域埋点（add-mock-spot-detail D1/D6）。
+      const settled = commitFavorite(
+        next,
+        adapter ? await adapter.setFavorite(next.pending) : await setFavorite(postId, next.pending),
+      );
       setSaved(settled);
-      track("post_favorite", { postId, favorited: settled }); // 一事件两态（D10）
+      if (!adapter) track("post_favorite", { postId, favorited: settled }); // 一事件两态（D10）
     } catch (err) {
       setSaved(rejectFavorite(next));
       setErrorKey(engagementErrorKey(err));

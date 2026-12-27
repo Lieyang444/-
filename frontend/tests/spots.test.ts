@@ -14,10 +14,18 @@ import {
 import { mockSpots } from "../src/lib/mockSpots";
 
 function fixture(): Spot[] {
+  const base = {
+    images: [{ url: "data:image/svg+xml,X", alt: null }],
+    summaryZh: "摘要",
+    summaryEn: "Summary",
+    openHours: "09:00-17:00",
+    ticketPriceNote: "Free",
+    addressEn: "Downtown",
+  };
   return [
-    { id: "b", nameZh: "乙", nameEn: "Beta", cityCode: "CN-BJ", rating: 4.8, coverUrl: "data:image/svg+xml,B", tags: ["heritage"] },
-    { id: "a", nameZh: "甲", nameEn: "Alpha", cityCode: "CN-SH", rating: 4.8, coverUrl: "data:image/svg+xml,A", tags: ["museum"] },
-    { id: "c", nameZh: "丙", nameEn: "Gamma", cityCode: "CN-BJ", rating: 4.2, coverUrl: "data:image/svg+xml,C", tags: ["nature", "scenic"] },
+    { ...base, id: "b", nameZh: "乙", nameEn: "Beta", cityCode: "CN-BJ", rating: 4.8, coverUrl: "data:image/svg+xml,B", tags: ["heritage"] },
+    { ...base, id: "a", nameZh: "甲", nameEn: "Alpha", cityCode: "CN-SH", rating: 4.8, coverUrl: "data:image/svg+xml,A", tags: ["museum"] },
+    { ...base, id: "c", nameZh: "丙", nameEn: "Gamma", cityCode: "CN-BJ", rating: 4.2, coverUrl: "data:image/svg+xml,C", tags: ["nature", "scenic"] },
   ];
 }
 

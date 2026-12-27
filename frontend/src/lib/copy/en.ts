@@ -381,6 +381,22 @@ export const en = {
   "spot.tag.scenic": "Scenic",
   "spot.tag.nightlife": "Nightlife",
   "spot.tag.family": "Family",
+
+  // add-mock-spot-detail 2.4：/spots/[id] 景点详情页（A1：en 默认，键与 zh 一一对应）
+  "spotDetail.backToList": "Back to places",
+  "spotDetail.mockNotice": "Sample data · changes stay in this browser only",
+  "spotDetail.gallery": "Gallery",
+  "spotDetail.prevImage": "Previous image",
+  "spotDetail.nextImage": "Next image",
+  "spotDetail.imagePosition": "{current} / {total}",
+  "spotDetail.infoTitle": "At a glance",
+  "spotDetail.city": "City",
+  "spotDetail.rating": "Rating",
+  "spotDetail.tags": "Tags",
+  "spotDetail.openHours": "Opening hours",
+  "spotDetail.ticket": "Tickets",
+  "spotDetail.address": "Address",
+  "spotDetail.summary": "Overview",
 } as const;
 
 export type CopyKey = keyof typeof en;

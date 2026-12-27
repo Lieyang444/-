@@ -7,7 +7,7 @@
 import { useState, type FormEvent } from "react";
 import { detectLocale, t } from "../lib/copy";
 import type { CopyKey } from "../lib/copy/en";
-import { engagementErrorKey, postComment, type CommentDto } from "../lib/engagement";
+import { engagementErrorKey, postComment, type CommentAdapter, type CommentDto } from "../lib/engagement";
 import { track } from "../lib/track";
 
 export function CommentForm({
@@ -17,6 +17,7 @@ export function CommentForm({
   onNeedAuth,
   onCreated,
   onDone,
+  adapter,
 }: {
   postId: string;
   parentId?: string | null;
@@ -24,6 +25,7 @@ export function CommentForm({
   onNeedAuth: () => void;
   onCreated: (comment: CommentDto) => void;
   onDone?: () => void;
+  adapter?: CommentAdapter;
 }) {
   const [locale] = useState(detectLocale);
   const [text, setText] = useState("");
@@ -45,15 +47,19 @@ export function CommentForm({
     setBusy(true);
     setErrorKey(null);
     try {
-      const created = await postComment(postId, content, parentId ?? null);
+      const created = adapter
+        ? await adapter.postComment(content, parentId ?? null)
+        : await postComment(postId, content, parentId ?? null);
       setText("");
       onCreated(created);
       onDone?.();
-      track(isReply ? "comment_reply" : "comment_post", {
-        postId,
-        commentId: created.id,
-        ...(isReply ? { parentCommentId: parentId } : {}),
-      });
+      if (!adapter) {
+        track(isReply ? "comment_reply" : "comment_post", {
+          postId,
+          commentId: created.id,
+          ...(isReply ? { parentCommentId: parentId } : {}),
+        });
+      }
     } catch (err) {
       // 草稿留着：写了半天的字不该被一次 429 或网络抖动清空（S11.10 的回滚口径）
       setErrorKey(engagementErrorKey(err));

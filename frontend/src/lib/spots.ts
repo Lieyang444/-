@@ -26,6 +26,11 @@ export const SPOT_TAGS = [
 ] as const;
 export type SpotTag = (typeof SPOT_TAGS)[number];
 
+export interface SpotImage {
+  url: string;
+  alt: string | null;
+}
+
 export interface Spot {
   id: string;
   nameZh: string;
@@ -33,7 +38,13 @@ export interface Spot {
   cityCode: CityCode;
   rating: number;
   coverUrl: string;
+  images: SpotImage[];
   tags: SpotTag[];
+  summaryZh: string;
+  summaryEn: string;
+  openHours: string;
+  ticketPriceNote: string;
+  addressEn: string;
 }
 
 export type SpotSort = "rating-desc" | "rating-asc" | "name-asc";
@@ -62,4 +73,14 @@ export function pageSpots(spots: readonly Spot[], visibleCount: number): Spot[] 
 
 export function citiesIn(spots: readonly Spot[]): CityCode[] {
   return CITY_CODES.filter((city) => spots.some((s) => s.cityCode === city));
+}
+
+export function getSpotById(spots: readonly Spot[], id: string): Spot | undefined {
+  return spots.find((s) => s.id === id);
+}
+
+/** 轮播索引循环；total <= 0 返回 -1（无图 sentinel），total=1 恒 0。 */
+export function stepGalleryIndex(current: number, total: number, delta: 1 | -1): number {
+  if (total <= 0) return -1;
+  return ((current + delta) % total + total) % total;
 }

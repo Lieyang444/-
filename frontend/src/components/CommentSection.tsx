@@ -19,6 +19,7 @@ import {
   fetchReplies,
   hasMore,
   removeComment,
+  type CommentAdapter,
   type CommentDto,
   type CommentFeed,
 } from "../lib/engagement";
@@ -31,12 +32,14 @@ export function CommentSection({
   meId,
   signedIn,
   onNeedAuth,
+  adapter,
 }: {
   postId: string;
   commentCount: number;
   meId: string | null;
   signedIn: boolean;
   onNeedAuth: () => void;
+  adapter?: CommentAdapter;
 }) {
   const [locale] = useState(detectLocale);
   // total 先用详情带的静态数字占位（首屏就有"N comments"），拉到第一页后换成后端实时值。
@@ -55,13 +58,13 @@ export function CommentSection({
     setLoading(true);
     setFailed(false);
     try {
-      setFeed(appendPage(emptyFeed(), await fetchComments(postId, 1)));
+      setFeed(appendPage(emptyFeed(), adapter ? await adapter.fetchComments(1) : await fetchComments(postId, 1)));
     } catch {
       setFailed(true); // 评论区挂掉不连带整页崩：帖子正文可读，这里只说"没加载出来"
     } finally {
       setLoading(false);
     }
-  }, [postId]);
+  }, [postId, adapter]);
 
   useEffect(() => {
     void load();
@@ -72,7 +75,7 @@ export function CommentSection({
     setLoadingMore(true);
     setErrorKey(null);
     try {
-      const data = await fetchComments(postId, feed.page + 1);
+      const data = adapter ? await adapter.fetchComments(feed.page + 1) : await fetchComments(postId, feed.page + 1);
       setFeed((f) => appendPage(f, data));
     } catch (err) {
       setErrorKey(engagementErrorKey(err));
@@ -121,7 +124,7 @@ export function CommentSection({
     setBusyId(id);
     setErrorKey(null);
     try {
-      const data = await fetchReplies(id);
+      const data = adapter ? await adapter.fetchReplies(id) : await fetchReplies(id);
       setReplies((prev) => ({ ...prev, [id]: data.list }));
     } catch (err) {
       setErrorKey(engagementErrorKey(err));
@@ -140,9 +143,10 @@ export function CommentSection({
     setBusyId(comment.id);
     setErrorKey(null);
     try {
-      await deleteComment(comment.id); // 204：软删除，列表里直接消失（本 change 不做"已删除"占位）
+      if (adapter) await adapter.deleteComment(comment.id);
+      else await deleteComment(comment.id); // 204：软删除，列表里直接消失（本 change 不做"已删除"占位）
       detach(comment);
-      track("comment_delete", { postId, commentId: comment.id });
+      if (!adapter) track("comment_delete", { postId, commentId: comment.id });
     } catch (err) {
       setErrorKey(engagementErrorKey(err)); // 非作者删 → 403 FORBIDDEN，按 D8 归一句文案
     } finally {
@@ -209,6 +213,7 @@ export function CommentSection({
                   signedIn={signedIn}
                   onNeedAuth={onNeedAuth}
                   onCreated={attach}
+                  adapter={adapter}
                 />
               </div>
             ) : null}
@@ -230,7 +235,7 @@ export function CommentSection({
 
       {!loading ? (
         <div style={{ marginTop: 20 }}>
-          <CommentForm postId={postId} signedIn={signedIn} onNeedAuth={onNeedAuth} onCreated={attach} />
+          <CommentForm postId={postId} signedIn={signedIn} onNeedAuth={onNeedAuth} onCreated={attach} adapter={adapter} />
         </div>
       ) : null}
     </section>

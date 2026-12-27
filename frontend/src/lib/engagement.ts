@@ -51,6 +51,22 @@ export interface CommentFeed {
   page: number;
 }
 
+/**
+ * 可选本地数据源接口（add-mock-spot-detail design D1/D2）：
+ * 三个参与面组件不传 adapter 时逐字保持真实 BFF 行为；传入时改调这些方法与本地内存态交互，
+ * 不发 /api/bff/* 请求、不触发 post_* 域埋点。
+ */
+export interface FavoriteAdapter {
+  setFavorite(favorited: boolean): Promise<boolean>;
+}
+
+export interface CommentAdapter {
+  fetchComments(page?: number, size?: number): Promise<PageData<CommentDto>>;
+  fetchReplies(parentId: string, page?: number, size?: number): Promise<PageData<CommentDto>>;
+  postComment(content: string, parentCommentId?: string | null): Promise<CommentDto>;
+  deleteComment(id: string): Promise<void>;
+}
+
 export const DEFAULT_PAGE_SIZE = 20;
 
 const isSide = (v: unknown): v is VoteSide => v === "up" || v === "down";

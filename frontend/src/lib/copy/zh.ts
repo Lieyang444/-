@@ -379,4 +379,20 @@ export const zh: Record<CopyKey, string> = {
   "spot.tag.scenic": "名胜",
   "spot.tag.nightlife": "夜景",
   "spot.tag.family": "亲子",
+
+  // add-mock-spot-detail 2.4：/spots/[id] 景点详情页（A1：zh 辅助，键集与 en 强制一致）
+  "spotDetail.backToList": "返回景点列表",
+  "spotDetail.mockNotice": "示例数据 · 操作仅保存在本地浏览器",
+  "spotDetail.gallery": "图集",
+  "spotDetail.prevImage": "上一张",
+  "spotDetail.nextImage": "下一张",
+  "spotDetail.imagePosition": "第 {current} / {total} 张",
+  "spotDetail.infoTitle": "基础信息",
+  "spotDetail.city": "城市",
+  "spotDetail.rating": "评分",
+  "spotDetail.tags": "标签",
+  "spotDetail.openHours": "开放时间",
+  "spotDetail.ticket": "门票",
+  "spotDetail.address": "地址",
+  "spotDetail.summary": "简介",
 };

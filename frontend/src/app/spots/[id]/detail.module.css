@@ -1,0 +1,267 @@
+/* 景点详情页（add-mock-spot-detail 2.5）：沿用 spots 列表页与首页杂志化色板/字体。
+   主内容两列（左轮播、右信息面板），信息面板内 <dl> 也两列；窄屏均收成单列。 */
+
+.page {
+  --paper: #f7f4ee;
+  --card: #fffdf9;
+  --ink: #141414;
+  --muted: #6f6a60;
+  --sand: #ddd6c8;
+  --accent: #e8442e;
+  --font-display: "Bodoni Moda", "Didot", "Bodoni MT", "Songti SC", Georgia, serif;
+  --font-ui: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 4rem;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.masthead {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1.25rem, 4vw, 3.5rem) 1.5rem;
+  border-bottom: 1px solid var(--sand);
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  font-size: 0.76rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 1px solid var(--sand);
+}
+
+.back:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.eyebrow {
+  margin: 0 0 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.titleZh {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4.5vw, 3.6rem);
+  line-height: 1.15;
+}
+
+.titleEn {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1rem, 2vw, 1.45rem);
+  color: var(--muted);
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+
+.tag {
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--sand);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mockNotice {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.columns {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1.25rem, 4vw, 3.5rem) 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.gallery {
+  background: var(--card);
+  border: 1px solid var(--sand);
+  padding: 0.85rem;
+  outline-offset: 3px;
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 800 / 520;
+  background: var(--sand);
+  overflow: hidden;
+}
+
+.mainImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mainPlaceholder {
+  width: 100%;
+  height: 100%;
+  background: var(--sand);
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.6rem;
+  height: 2.6rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.arrow:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--card);
+}
+
+.prev {
+  left: 0.75rem;
+}
+
+.next {
+  right: 0.75rem;
+}
+
+.counter {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.18rem 0.55rem;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.thumb {
+  padding: 0;
+  border: 2px solid transparent;
+  background: var(--sand);
+  cursor: pointer;
+  aspect-ratio: 800 / 520;
+  overflow: hidden;
+}
+
+.thumb[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.infoPanel {
+  background: var(--card);
+  border: 1px solid var(--sand);
+  padding: 1.5rem;
+}
+
+.infoTitle {
+  margin: 0 0 1.1rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+}
+
+.infoGrid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.25rem;
+}
+
+.infoGrid dt {
+  margin: 0 0 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.infoGrid dd {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.spanTwo {
+  grid-column: 1 / -1;
+}
+
+.summaryZh {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.engage {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--sand);
+}
+
+.comments {
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 30rem) {
+  .infoGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

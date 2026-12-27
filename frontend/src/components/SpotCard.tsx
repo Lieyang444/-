@@ -1,5 +1,6 @@
-// 景点卡片（add-mock-spot-list tasks 2.2）：封面图 + 评分 + 城市位置 + 中英文名 + 标签。
-// 城市与标签只带稳定 code/slug，文案按 locale 查词典（design D4）。
+// 景点卡片（add-mock-spot-list tasks 2.2；add-mock-spot-detail 2.6 接入详情链接）：
+// 封面图 + 评分 + 城市位置 + 中英文名 + 标签；城市与标签只带稳定 code/slug，文案查词典（design D4）。
+import Link from "next/link";
 import { t, type Locale } from "../lib/copy";
 import type { CopyKey } from "../lib/copy/en";
 import type { Spot } from "../lib/spots";
@@ -7,7 +8,7 @@ import styles from "../app/spots/spots.module.css";
 
 export function SpotCard({ spot, locale }: { spot: Spot; locale: Locale }) {
   return (
-    <article className={styles.card}>
+    <Link className={styles.card} href={`/spots/${spot.id}`}>
       <div className={styles.cover}>
         <img src={spot.coverUrl} alt={spot.nameEn} loading="lazy" />
         <span
@@ -27,6 +28,6 @@ export function SpotCard({ spot, locale }: { spot: Spot; locale: Locale }) {
           ))}
         </ul>
       </div>
-    </article>
+    </Link>
   );
 }
