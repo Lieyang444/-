@@ -22,7 +22,8 @@ import org.springframework.stereotype.Service;
 /**
  * home R1 聚合装配（S1.1–S1.4）：响应固定四键，每区块 {items, generatedAt} 整体进缓存；
  * 任区块数据源异常 → 该键值为 null（HTTP 仍 200）+ WARN 带 traceId（S1.2）。
- * 缓存两档：hotAttractions/hotPosts 走 rankCache 3600s，editorPicks/sceneEntries 走 blockCache 300s。
+ * 缓存：hotAttractions 走 SpotService → RankingCacheService（Redis spot:ranking:heat + 本地 rankCache 兜底 3600s），
+ * hotPosts 走 rankCache 3600s，editorPicks/sceneEntries 走 blockCache 300s。
  */
 @Service
 public class HomeService {
@@ -36,17 +37,17 @@ public class HomeService {
     private static final int EXCERPT_CODE_POINTS = 160;
 
     private final JdbcTemplate jdbc;
-    private final HotAttractionsRepository hotAttractions;
+    private final SpotService spots;
     private final BlockCache rankCache;
     private final BlockCache blockCache;
     private final SlidingWindowRateLimiter readLimiter;
 
-    public HomeService(JdbcTemplate jdbc, HotAttractionsRepository hotAttractions,
+    public HomeService(JdbcTemplate jdbc, SpotService spots,
             @Qualifier("homeRankCache") BlockCache rankCache,
             @Qualifier("homeBlockCache") BlockCache blockCache,
             @Qualifier("homeReadLimiter") SlidingWindowRateLimiter readLimiter) {
         this.jdbc = jdbc;
-        this.hotAttractions = hotAttractions;
+        this.spots = spots;
         this.rankCache = rankCache;
         this.blockCache = blockCache;
         this.readLimiter = readLimiter;
@@ -65,7 +66,7 @@ public class HomeService {
         body.put("editorPicks", safeBlock("editorPicks",
                 () -> blockCache.get("editorPicks", this::loadEditorPicks)));
         body.put("hotAttractions", safeBlock("hotAttractions",
-                () -> rankCache.get("rank", this::loadHotAttractions)));
+                () -> blockOf(spots.getRanking("heat"))));
         body.put("hotPosts", safeBlock("hotPosts",
                 () -> rankCache.get("posts", this::loadHotPosts)));
         body.put("sceneEntries", safeBlock("sceneEntries",
@@ -137,20 +138,7 @@ public class HomeService {
         return blockOf(items);
     }
 
-    // ===== R3 热门景点榜 =====
-
-    private Map<String, Object> loadHotAttractions() {
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (Map<String, Object> row : hotAttractions.rank()) {
-            Map<String, Object> item = new LinkedHashMap<>(); // pv7 原值不外泄（S3.1）
-            item.put("attractionId", row.get("attractionId"));
-            item.put("slug", row.get("slug"));
-            item.put("nameEn", row.get("nameEn"));
-            item.put("cityCode", row.get("cityCode"));
-            items.add(item);
-        }
-        return blockOf(items);
-    }
+    // ===== R3 热门景点榜：经 SpotService → RankingCacheService（Redis 优先 / 本地单飞兜底） =====
 
     // ===== R4 热帖流 =====
 

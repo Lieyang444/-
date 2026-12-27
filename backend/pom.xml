@@ -41,6 +41,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+        <!-- 景点排行榜 Redis 缓存层（cache-spot-ranking-with-redis）：版本由 Boot BOM 管理。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
         <!-- 邮箱验证（R12）的真实发信通道。Boot 4 的 MailSenderAutoConfiguration 只在
              spring.mail.host 存在时才建 JavaMailSender，故默认无凭据=无该 bean，
              MailConfig 据此回落到日志通道（见 mail/MailConfig 的分支）。 -->

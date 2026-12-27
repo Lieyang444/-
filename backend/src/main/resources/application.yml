@@ -14,6 +14,14 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/wanderchina?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:123456}
+  # 景点排行榜缓存（cache-spot-ranking-with-redis）：本机 Redis 8.12.2；
+  # Redis 不可用时 RankingCacheService fail-open 降级进程内 homeRankCache，不阻断首页。
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 2s
+      timeout: 2s
   # 图片上传（qa S5.1）：容器上限比业务判据（10MB）高一档——超限先走代码判定得
   # IMAGE_TOO_LARGE，容器分支（MaxUploadSizeExceededException→同码 413）只兜误配。
   servlet:
@@ -102,6 +110,10 @@ app:
   # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
   admin:
     user-ids: ${ADMIN_USER_IDS:}
+  # 景点排行榜缓存 key=spot:ranking:{type}，TTL 与 home S3.2 小时级缓存一致
+  ranking:
+    redis-enabled: ${RANKING_REDIS_ENABLED:true}
+    ttl-seconds: ${RANKING_TTL_SECONDS:3600}
   # RAG 索引管道（guides R7）：消费者轮询间隔；退避五档=第 1~5 次嵌入失败后的等待（S7.3，
   # 1m/5m/15m/1h/6h），初始 1 次 + 重试 5 次后进死信 FAILED。S7.5 口径 ≤60s ← 5s 轮询裕量充足。
   index:

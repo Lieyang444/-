@@ -21,6 +21,10 @@ spring:
 
 app:
   jwt-secret: test-secret-only-for-interface-tests
+  # 测试隔离：不写本机共享 Redis，避免 HomeCacheTest 的 mock 榜单串味到其他测试类；
+  # RankingCacheService 仍走 homeRankCache 单飞（HomeCacheTest A-缓存语义不变）。
+  ranking:
+    redis-enabled: false
   index:
     # 调度器停摆（1h 首跳），用例手动驱动 IndexConsumer.drainBatch()；S7.5 实时链路测试类用
     # @SpringBootTest properties 把间隔改回毫秒级覆盖本文件。退避归零使连败可在同秒推进到死信（S7.3）。
