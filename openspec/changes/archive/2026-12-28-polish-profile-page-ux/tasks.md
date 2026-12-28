@@ -43,4 +43,7 @@
 
 - [x] 9.1 `scripts/check.sh` 全绿（`RESULT: PASS`：`mvn test`、`tsc --noEmit`、`vitest`；另跑 `npm run build` 确认 `/profile` 编译）
 - [x] 9.2 按 `skills/requesting-code-review/` 自检一遍 diff（`next build` 顺带改写的 `frontend/next-env.d.ts` 不属本 change，已 `git restore`）
-- [ ] 9.3 归档：delta 合入 `specs/users/spec.md`，目录移入 `archive/`（见 openspec/AGENTS.md）
+- [x] 9.3 归档（2026-12-28 用户「apply」）：delta 的 MODIFIED R4 整块替换合入 `specs/users/spec.md`
+      （`git diff` 为 10 增 0 删：三段新条款 + S4.3，S4.1/S4.2 逐字未动），目录移入
+      `archive/2026-12-28-polish-profile-page-ux/`；`openspec/changes/README.md` 与
+      `openspec/specs/README.md` 的 users 行同轮登记
