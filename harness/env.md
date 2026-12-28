@@ -37,5 +37,16 @@
   ② **MySQL `max_connections` 需 ≥ 400**（默认 151：接口测试按属性集缓存多个 Spring 上下文，
   每份一个 Hikari 池，544 例跑到后段就把 151 耗光，症状是 Flyway `flywayInitializer` 报
   `"Too many connections"` 且只有少数几个类红）。重启 mysqld 会退回默认值，重设：
-  `mysql -uroot -p123456 -e "SET GLOBAL max_connections = 400;"`（运行时生效，不写 my.ini）。
+  `mysql -uroot -p123456 -e "SET GLOBAL max_connections = 400;"`（运行时生效，不写 my.ini）；
+  ③ **Windows 提交内存（commit）需留 ≥ 2 GB 余量**——不足时 `mvn` 连 `mvn -v` 都起不来
+  （`os::commit_memory ... 页面文件太小 (errno=1455)` + `hs_err_pid*.log`），`vitest` 则报
+  `Error: spawn UNKNOWN (errno -4094)`，两者都以"与被测代码无关"的红出现。判据看
+  `Get-CimInstance Win32_OperatingSystem` 的 `FreeVirtualMemory`（不是物理内存）；处置是释放
+  内存或调大页面文件，**不要靠压小 `-Xmx` 绕过**（跑出来的绿不作数）。
+- **离线采集作业不在 CI、不在后端进程内**（add-attraction-fact-collection R13/D7）：触发方式只有
+  `node docs/collect/run.mjs [--offline] --plan docs/collect/plan.example.json`（操作员在场手动跑），
+  依赖面是 `frontend/node_modules` 里已有的 `@playwright/test` chromium + node 内置模块——
+  **不装新包**（`backend/pom.xml`/`frontend/package.json` 零改）。合规前置：每次作业 SHALL 先重取
+  `<host>/robots.txt` 落 `docs/collect/robots/<host>-<YYYYMMDD>.txt` 再判定目标 URL，
+  限速 ≥5 s/请求、单次 ≤60 请求；禁列清单与 robots 复核记录见 `docs/collect/README.md`（复核过期即重取）。
 - 任何"我这跑得通"的争议，以在**干净 shell 里重跑验证命令**的结果为准。

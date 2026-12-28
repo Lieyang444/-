@@ -117,9 +117,29 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+
+> **批准记录（2026-12-28）**：用户原话「批准并实现」。与前件 `add-semantic-search` 同一口径：
+> 该答复按本节**建议默认口径对七点一并放行**，逐点落定如下（实现按此执行，偏离即回退）：
+>
+> 1. **向量库** — 不引 Chroma，`doc_embeddings` 为唯一向量源；需求 ③ 由
+>    `采纳 → index_outbox → IndexConsumer → doc_embeddings` 既有链路兑现（D6）。
+> 2. **采集执行形态** — 离线人工触发、产物进仓库受审；后端零爬虫/零浏览器/零定时任务，
+>    `backend/pom.xml` 与 `frontend/package.json` 零改（tasks 9.1 核对）。
+> 3. **来源与授权** — 走 ①**只用官方/自证来源**（景区官网、地方文旅公告、博物馆官网）为默认来源；
+>    携程 `/sight/*.html` 详情页属 robots 未禁列，可作为"允许试、预期空手"的第二来源，
+>    但 SHALL NOT 访问其禁列（含 `/*?*`）；用途边界按 **dev/演示**登记，公开展示需另过 A4 审核口径复核。
+> 4. **"自动采集"** — 自动＝采到候选 + 逐字段人工采纳，**不含自动上线**。
+> 5. **评分口径** — **未准用**：`rating` 不进 `apply` 白名单（S14.8），`docs/collect/README.md`
+>    登记"未准用"；提交 `rating` → 400 `UNKNOWN_FIELD`。
+> 6. **字段口径四问** — 按 proposal 建议：① `nameEn` 缺英文名 ⇒ 人工给，否则该景点不入库，
+>    禁 LLM 译名；② `description` 超 300 码点 ⇒ 人工截写或落 `bodyMd`；③ 票价接受"原样文案
+>    含票种/季节"落 `ticketPriceNote`；④ `openHours` **不扩形状**（保持按星期 ≤7 项），
+>    淡旺季文字写进 `bodyMd` 文案——即零 MODIFIED Requirement。
+> 7. **排队** — 本件优先；`add-ai-writing-and-attraction-tools` 继续待批准、不动代码。
 
 **需用户定调七点**（任一未定即不进入实现）：
+
 
 1. **向量库**：接受"本件不引 Chroma、`doc_embeddings` 为唯一向量源"？若坚持 Chroma，
    需另立 `revise-stack-chroma`（含 `qa`/`search` 读源迁移与一致性方案），本件按不含向量写入重画。

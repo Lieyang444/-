@@ -51,6 +51,7 @@
 | `QUOTA_EXCEEDED` | 409 | 后端 todo 创建配额闸 | 单用户 todo 总数达 5000（校验通过之后、INSERT 之前判定；无队列无软删回收额度） | add-todo-list |
 | `NOTIFICATION_NOT_FOUND` | 404 | 后端 POST `/api/v1/notifications/{id}/read` | 他人通知、不存在、非法 id 形状三态字节一致（防探测）；本人已读重复调为 204 幂等 | add-user-module |
 | `CONVERSATION_NOT_FOUND` | 404 | 后端 `/api/v1/dm/conversations/{id}/messages` GET/POST 与 `.../read` POST | 非会话参与方、未知、非法 id 形状三态字节一致（防探测） | add-user-module |
+| `FACT_STATE_CONFLICT` | 409 | 后端 admin facts accept/reject | 已 `accepted`/`rejected` 的候选再次裁决（终态不可复决，R14 S14.6）；未知 `{id}` 取 404 `NOT_FOUND`（与 R5 S5.8 同形，不另立候选专属 404） | add-attraction-fact-collection |
 
 > **SSE 流内侧码（add-ai-assistant，非 HTTP 封套）**：`/api/v1/ask` 响应恒 200 SSE，流内以
 > `error{code}`/`moderated{reasonCode}` 帧表达——`LLM_UNAVAILABLE`（供应商不可达/未配置）、
@@ -58,4 +59,4 @@
 > R7.3）；`done.finishReason` 集合=`answered|fallback|off_topic|moderated|truncated`；
 > `moderated.reasonCode`=`OUTPUT_MODERATED`。帧解析=`frontend/src/lib/ask.ts`，码→文案=`frontend/src/lib/copy/{en,zh}.ts` 的 `auth.err.*` 键。
 >
-> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在，add-user-module 个人中心兴趣标签同码复用）、`INVALID_GEO`（lat/lng 越界）、`USER_UNKNOWN`（私信创建会话时 recipientId 不存在，add-user-module）——均在 400 `VALIDATION_FAILED` 内；`TARGET_NOT_FOUND`/`TARGET_NOT_PUBLISHED`（recommend-slots PATCH 目标校验，field=`items[i].targetId`，add-home-feed S2.3）。
+> `fieldErrors[].code` 附加码：`CITY_UNKNOWN`（trip-profile cityCode 与 attractions 列表筛选共用）、`TAG_UNKNOWN`（列表筛选 tag 不存在，add-user-module 个人中心兴趣标签同码复用）、`INVALID_GEO`（lat/lng 越界）、`USER_UNKNOWN`（私信创建会话时 recipientId 不存在，add-user-module）、`FACT_NOT_MATCHED`（候选事实未对齐景点、或对齐的景点/guide 行已不存在，field=`attractionId`，add-attraction-fact-collection S14.3——采集面**刻意不按名称模糊匹配自动对齐**，故这是"人工还没做完这一步"而非路由不存在，取 400 内附加码而非 404）——均在 400 `VALIDATION_FAILED` 内；`TARGET_NOT_FOUND`/`TARGET_NOT_PUBLISHED`（recommend-slots PATCH 目标校验，field=`items[i].targetId`，add-home-feed S2.3）。

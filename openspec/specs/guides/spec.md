@@ -19,11 +19,16 @@
 与 home 帖详情 attractions 双读面，R10）⑪列表可选排序（`sort` 白名单两值 + 分页按排序分轨，
 R11）⑫RAG 索引运维面（`GET /api/v1/admin/index/health` 观测 + `POST /api/v1/admin/index/reindex`
 重建触发，R12——复用 outbox 路径，零新表零新错误码零新限流桶）。
-**明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、POI 爬虫、
+⑬来源采集与候选事实采纳（`attraction_facts` 候选表 + admin `facts/import`、`facts/{id}/accept`、
+`facts/{id}/reject` 三端点：逐字段证据子串门、逐字段采纳白名单、零自动发布，R13/R14——采集作业本身
+在运行时之外，见 `docs/collect/`）。
+**明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、在线 POI 爬虫（运行时抓取；离线合规采集 + 人工逐字段采纳由 R13/R14 管辖）、
 卡片多语言、过期自动下架、富文本编辑器、行前 checklist 的 AI 生成（`checklist` 由运营手填，
 发布闸门不校验其非空，无"生成待确认"中间态——2026-12-25 校准产品草案 §2.1 第 2 项，见
 `drafts/attraction-guides/spec.md` D4）。
-**依赖现状：** operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布，但积压量/最老积压时长/当前版本与维度经 R12 健康面可见
+**依赖现状：** 采集作业（`docs/collect/run.mjs` + `extract.mjs` + `import.mjs`）在运行时之外——后端零爬虫、
+零浏览器、零向量库客户端依赖（`backend/pom.xml`、`frontend/package.json` 零改）；`AI_CHAT_*` 缺位时提取轨
+如实登记待执行、不造数。operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布，但积压量/最老积压时长/当前版本与维度经 R12 健康面可见
 （S7.4：不报错不等于看不见）。**被依赖：** qa（问答语料四类 {guide,card,attraction,article}，
 `specs/qa` R3 引用面口径）、add-home-feed（榜单/推荐读 `page_view_stats`）。
 
@@ -276,6 +281,77 @@ R11）⑫RAG 索引运维面（`GET /api/v1/admin/index/health` 观测 + `POST /
 - **S12.4 观测零扰动**：本 Requirement SHALL NOT 改变 `ai_query_log`、PV 记录、`index_*` 既有日志
   语义，SHALL NOT 改变 S7.3 的退避档位与死信判据。
 
+### Requirement: R13 来源采集与候选事实表（离线作业产出，永不直接落业务表）
+
+系统 SHALL 提供 operator 专属的候选事实导入面，使任何外部来源的景点事实先进入
+`attraction_facts` 候选态（`pending`），并 SHALL NOT 存在任何把候选值直接写入
+`attractions`/`attraction_guides` 的自动通路（无触发器、无导入即覆盖、无自动发布）。
+
+- **S13.1 导入形状与体积**：`POST /api/v1/admin/attractions/facts/import`，body
+  `{facts:[{attractionId?, sourceKind, sourceUrl, sourceTitle?, capturedAt, snapshotPath,
+  snapshotSha, extractor, fields}]}`，`facts` ≤50 条（超出 400，`fieldErrors.code=TOO_MANY_FACTS`）；
+  `sourceKind ∈ {official,ota,manual}`（否则 `fieldErrors.code=UNKNOWN_FIELD`）；
+  `sourceUrl` 必须 `https://` 前缀且 ≤500 码点；`capturedAt` 为 ISO8601 毫秒 UTC 且 `≤ now`；
+  `snapshotSha` 为 64 位小写十六进制；`extractor` ≤60 码点。总体积仍受 R6「admin JSON body ≤64KB
+  → 413 `PAYLOAD_TOO_LARGE`」管辖（**证据文本不进 body**，只进仓库快照文件，故正常作业不触 413）。
+- **S13.2 证据子串门（反幻觉）**：`fields` 的每个键 SHALL 落
+  `{value, evidence}` 两键；`evidence` ≤200 码点且 SHALL 是 `snapshotPath` 指向的快照正文的
+  **子串**（服务端按 Unicode 码点做包含判定）。快照文件缺失、或正文 sha256 与 `snapshotSha`
+  不符 → 400 `VALIDATION_FAILED` + `fieldErrors.field="snapshotSha"`。任一条候选核验失败
+  SHALL 使**整批**在同一事务内零写入并一次报全所有违例（与 R6「多违例一次报全」同口径）。
+- **S13.3 值形状复用既有校验，不另立一套**：`fields[k].value` SHALL 经 `specs/guides` **R6 字段
+  校验矩阵同一条规则**校验（`nameEn`/`nameZh` 1–120 码点、`description` ≤300、
+  `ticketPriceNote` ≤200、`addressEn` ≤255、`openHours` JSON ≤7 项 `{day,open,close}` 且 `HH:mm`、
+  `rating` `0.0–9.9`、`sourceLinks` `[{title≤80,url}]` 0–5 条 `https://`）。
+  `fields` 的键 SHALL ⊆ 该白名单；出现 `lat`/`lng`/`coverUrl` 或任何表外键 → 400
+  `UNKNOWN_FIELD`（坐标与图片明确排除在采集面外：A6 与 D3）。
+- **S13.4 幂等＝快照内容寻址**：`attraction_facts.snapshotSha` 上 UNIQUE；重复导入同一快照
+  SHALL 返回 200 `{inserted:0, skipped:<条数>, configured 无关}` 且**不报 409**（重跑不是错误）；
+  同一来源页内容变化 ⇒ sha 变化 ⇒ 产生新候选行，历史候选 SHALL NOT 被覆盖。
+- **S13.5 合规元数据不可缺**：`robots.txt` 快照与作业清单 SHALL 落 `docs/collect/`
+  （每次作业开始时重新取源站 `robots.txt`）；被 robots 禁止的 URL（源站实测含
+  `Disallow: /*?*`、`/ajax`、`/ajaxnew`、`/search/*` 等）SHALL NOT 被访问，SHALL NOT
+  以改写 UA / 伪造 Referer / 调用未公开接口的方式规避。此类页 SHALL 以"该来源不产出候选"收口，
+  **SHALL NOT 由模型补齐缺失字段**。
+- **S13.6 鉴权与判定序**：非 operator → 403 `FORBIDDEN`；无 token → 401 `AUTH_REQUIRED`；
+  判定序恒 `429（复用既有 admin 限流桶，零新桶）→ MALFORMED_REQUEST → UNKNOWN_FIELD → 字段校验`
+  （与 R5 S5.1、R6 同形）。
+- **S13.7 候选零外泄**：`attraction_facts` 的任何内容 SHALL NOT 出现在任何公开读面
+  （`/api/v1/attractions*`、`/api/v1/search`、qa 引用面）；候选文本含未发布事实，
+  公开面可见即泄露。
+
+### Requirement: R14 候选采纳：逐字段白名单、出处落库、零自动发布
+
+系统 SHALL 提供 operator 采纳/驳回面；采纳 SHALL 只按操作者**逐字段点名**的白名单写入既有列，
+SHALL NOT 改变任何景点的 `status`，SHALL NOT 触发发布，且 SHALL 在同一事务内把采集出处
+落到 `attraction_guides`，使 `specs/guides` R5 S5.5 发布闸门与 R2 S2.4 `stale` 判定直接消费它。
+
+- **S14.1 逐字段采纳**：`POST /api/v1/admin/attractions/facts/{id}/accept`，body
+  `{apply:[字段名], lastVerifiedAt:"YYYY-MM-DD"}`；`apply` 元素 ⊆ S13.3 白名单；
+  `apply:[]` → 400 `VALIDATION_FAILED`（空数组必为误用，绝不解释为"整行覆盖"）；
+  `apply` 内含候选里不存在的字段 → 400 `VALIDATION_FAILED` + `fieldErrors.field=<字段>`。
+- **S14.2 零自动发布**：accept SHALL NOT 修改 `attractions.status` /
+  `attraction_guides.status`，SHALL NOT 调用发布闸门，SHALL NOT 写 `publishedAt`；
+  采纳后景点仍是它原来的状态。测试 SHALL 断言采纳前后 `status` 与 `publishedAt` 逐字节相同。
+- **S14.3 未对齐候选拒绝采纳**：候选 `attractionId` 为 `NULL`（新景点候选）时 accept SHALL
+  400 `VALIDATION_FAILED` + `fieldErrors.code=FACT_NOT_MATCHED`；系统 SHALL NOT 按名称模糊
+  匹配自动对齐，SHALL NOT 由来源标题生成 `slug`（实体对齐是人工动作）。
+- **S14.4 出处与复核时间**：`apply` 含 `sourceLinks` 时 SHALL 以 `{title: sourceTitle|host,
+  url: sourceUrl}` 追加进 `attraction_guides.sourceLinks`（仍受 0–5 条与 `https://` 约束，
+  越界 400）；`lastVerifiedAt` SHALL 取 body 值且 `≤ today`（R6 同律，未来日期 400）。
+  二者使"这条票价谁确认的、什么时候"可回答，且直接喂 R5 S5.5 与 R2 S2.4。
+- **S14.5 索引复用零新路径**：accept 成功后 SHALL 按 **R7 S7.1** 对该景点入 `index_outbox`
+  （UPSERT，版本 +1），SHALL NOT 引入第二套批量嵌入路径（与 R12 S12.2 同裁）；
+  嵌入端点未配置时业务写 SHALL 成功、积压 SHALL 经 R12 健康面可见（S7.4「不报错≠看不见」）。
+  采纳写入 SHALL NOT 记 PV、SHALL NOT 写 `ai_query_log`。
+- **S14.6 终态与幂等**：已 `accepted`/`rejected` 的候选再次裁决 → 409 `FACT_STATE_CONFLICT`；
+  未知 `{id}` → 404 `NOT_FOUND`（与 R5 S5.8 同形）；`reject` body `{reason}` ≤200 码点。
+- **S14.7 单事务**：accept 内所有列写入 + `lastVerifiedAt` + outbox 入队 SHALL 单事务；
+  任一字段在写侧被拒（越界/形状）→ 全部回滚，`attractions` 与 `attraction_guides` 零部分写入。
+- **S14.8 评分需先获准**：`rating` SHALL NOT 出现在 `apply` 白名单，除非 `docs/collect/README.md`
+  登记了用户对"第三方评分覆盖人工种子分"的明确准用（该列被 `specs/spots` R10 排行榜
+  `type=rating` 直接消费，口径变更影响他人）；未准用而提交 `rating` → 400 `UNKNOWN_FIELD`。
+
 ## 数据结构（MySQL 8.4，utf8mb4_0900_ai_ci；列驼峰）
 
 迁移：`V3__content.sql`（cities/tags/attractions/attraction_guides/attraction_tags/scene_cards/guide_revision_log/page_view_stats/page_view_visitors/index_outbox/doc_embeddings）+ `V4__seed_content.sql`（仅 main profile `db/seed` 通道；test profile 钉回仅 migration）。表形状见归档 change §3（逐字一致，另 `page_view_visitors` 为 PV 去重存在性键、`doc_embeddings` 形状取 ai-assistant spec §3.1 首写提前建）。
@@ -285,6 +361,16 @@ R11）⑫RAG 索引运维面（`GET /api/v1/admin/index/health` 观测 + `POST /
 景点参与面：`V22__attraction_engagement.sql`（`attraction_comments` + `attraction_favorites`，真 FK→attractions/users、复合 PK、软删与审核位；S1.1/S2.1 的 `tags` 投影复用本能力既有的 `attraction_tags` 表，端点与判定见 specs/spots R8/R9）。
 RAG 语料面：`V26__rag_knowledge_base.sql`（`index_outbox.sourceType` 与 `doc_embeddings.sourceType` 两处 `MODIFY COLUMN … ENUM('guide','card','attraction','article')`——旧 2 值域的严格超集，既有行零影响、零回填；`doc_embeddings ADD COLUMN dimension SMALLINT UNSIGNED NOT NULL`，S7.8 维度守卫的数据面）＋ 观测/重建面 `AdminIndexController`（R12，零新表零新错误码零新限流桶）。**上线次序**：装配分支（`IndexConsumer.bodyOf` 的 attraction/article case）必须晚于本迁移——先上代码会被 ENUM 判 1265 Data truncated。
 
+候选事实：`V27__attraction_facts.sql`（`attraction_facts`：`id` PK、`attractionId` **NULL** FK→attractions
+`ON DELETE SET NULL`（与 V20–V22 明细表一律 RESTRICT 相反——候选是证据不是明细，且未对齐候选本就可空，
+D3/S14.3）、`sourceKind` ENUM{official,ota,manual}、`sourceUrl`≤500、`sourceTitle`≤120、`listDate` DATE NULL、
+`capturedAt` DATETIME(3)、`userAgentNote`≤200、`snapshotPath`≤255、`snapshotSha` CHAR(64) **UNIQUE**
+（内容寻址幂等键，S13.4）、`extractor`≤60、`payloadJson` JSON（逐字段 `{value,evidence}`）、
+`status` ENUM{pending,accepted,rejected} 默认 pending、`rejectReason`/`appliedFields`/`appliedAt`/`decidedBy`、
+`createdAt`/`updatedAt`；`idx_fact_status(status,createdAt DESC,id DESC)`。**零 ALTER 既有表**（D3：六个需求字段
+全部映射到既有列）。`listDate`/`userAgentNote` 本件无写入方——S13.1 的 body 形状里没有这两键，榜单日期与
+UA 标识的实际落点是 `docs/collect/runs/<runId>/manifest.jsonl`。
+
 ## 验收（归档时全绿）
 
 - [x] A1–A9 全部达成 — 证据与实测数字（含 A8 性能 P95、三方对照修复记录）见 archive/2026-12-24-add-attraction-guides/{specs/guides/spec.md, tasks.md}
@@ -293,3 +379,16 @@ RAG 语料面：`V26__rag_knowledge_base.sql`（`index_outbox.sourceType` 与 `d
 - [x] R10/R11/S2.9 + R6 description（add-attraction-relations，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-relations/tasks.md：`AttractionRelationsTest` 11/11（写面门+GET/PUT 整组替换+判定顺序 413→MALFORMED→UNKNOWN_FIELD→404→条目、校验矩阵 TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID、offline 可挂链、relatedPosts 投影、description 标量、draft 防探测、帖侧 attractions 投影、三态 404 字节一致）＋ `GuidesSortTest` 8/8（缺省轨零漂移、offset 参数缺省轨 400、nameEn 定序+决胜位、筛选共存、页参越界、跨轨游标 INVALID_CURSOR、非法 sort 值集）＋ `SchemaMigrationTest` V18 表形/加列 ＋ 白名单键集（详情四键 / attraction 十二键 / relatedPosts 三键 / admin posts `{items}`×三键 / 帖详情十一键）＋ OpenAPI 快照重生成（162 行纯新增：新路径 + `sort/page/size`）＋ 后端全量 405 绿 ＋ V19 种子 dev 库 34/34 description ＋ 活体取证（V18/V19 首启→PUT 三帖→详情 relatedPosts 滤 offline→帖详情 attractions 滤 draft→违例五连→双轨排序→复原 12 行）＋ `sh scripts/check.sh` RESULT: PASS
 - [x] R1 S1.1 / R2 S2.1 `tags` 投影（connect-spots-to-backend，2026-12-27）— 证据见 archive/2026-12-27-connect-spots-to-backend/tasks.md：`GuidesQueryTest` 批量投影与键集断言 ＋ `ResponseShapeWhitelistTest`/`AttractionRelationsTest` 键序钉位（列表卡片 8 键、详情 attraction 13 键，`tags` 紧随 `cityCode`）＋ OpenAPI 快照结构化差集（既有操作/状态码 0 丢失）＋ 后端全量 `mvn test` 绿 ＋ `sh scripts/check.sh` RESULT: PASS
 - [x] R7 语料面扩张（S7.1/S7.2/S7.4/S7.6/S7.7/S7.8/S7.9）+ R12 索引运维面（expand-rag-knowledge-base，2026-12-28）— 证据见 archive/2026-12-28-expand-rag-knowledge-base/tasks.md：`SchemaMigrationTest` V26 枚举加宽+`dimension` 列 ＋ `ArticleIndexTest`/`IndexPipelineTest`（景点事实卡装配、文章装配、空装配≡DELETE、四类入队点）＋ `IndexAdminHealthTest`（health 七键/outbox 五键、未配置与空库 200、reindex 连点 `enqueued:0`、匿名 401/非 operator 403）＋ `ResponseShapeWhitelistTest` 键集 + OpenAPI 快照结构化差集（op 100→102、既有 op 零改动）＋ 活体探针（health `200` 七键 + `pending:57`/`oldestPendingSeconds:358250`、reindex 1st `enqueued:35` 2nd `enqueued:0`、探针数据已清净）＋ `sh scripts/check.sh` RESULT: PASS（518 例 0 失败）。**S7.9 的真实排空与阈值观察待 `AI_EMBED_*` 具备后执行**（登记于该 tasks §7，未造数）
+- [x] R13/R14 来源采集与候选事实采纳（add-attraction-fact-collection，2026-12-28）— 证据见
+  archive/2026-12-28-add-attraction-fact-collection/{tasks.md,docs-collect/README.md}：
+  `SchemaMigrationTest` V27 表形 + `snapshotSha` 唯一索引 + `attractions`/`attraction_guides`
+  `SHOW COLUMNS` 逐字节不变 ＋ `ImportValidatorTest` 18 例（D2 全矩阵：键越界、`evidence` >200 码点、
+  非子串含中英混排与代理对、快照缺失、sha 不符、`value` 复用 R6 矩阵、多违例一次报全、路径穿越四条）
+  ＋ `AttractionFactsTest` 11 例（门 401/403、429 在解析前、顶层分诊、单事务零部分写入、重复 sha
+  `200 inserted:0`、逐字段 `apply`、`apply:[]` 400、未对齐 400 `FACT_NOT_MATCHED`、终态 409
+  `FACT_STATE_CONFLICT`、零自动发布（`status`/`publishedAt` 逐字节不变）、`rating` 400 `UNKNOWN_FIELD`、
+  outbox 恰好 +1、零 PV 零 `ai_query_log`）＋ `ResponseShapeWhitelistTest` 三端点键集 + 三读面零外泄
+  ＋ OpenAPI 快照重生成（新增 3 operations）＋ `sh scripts/check.sh` RESULT: PASS（94 类 / 576 例 /
+  0 失败 / 6 skipped）。**离线作业已跑离线分支**（`docs/collect/runs/20261228T141250Z.md`：官方来源
+  产出 1 快照、携程壳页判 `no-fields` 零产出）；**提取轨与人工采纳演练待 `AI_CHAT_*` 具备后执行**
+  （tasks 3.4/3.6 登记，未造数）。

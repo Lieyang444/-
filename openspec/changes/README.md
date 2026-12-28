@@ -6,11 +6,41 @@
 
 ## 进行中
 
-> **排队问题（须先定调）**：本节现有两个待批准提案，而 `harness/guardrails.md:48` 明文
-> 「一次会话只推进一个 change」。两者互不依赖（一个动 `ai`/`qa`，一个动 `guides` 写面），
-> 但请指明先批准哪一件；未指定的那一件保持不动代码、不进入实现。
+> **排队**：2026-12-28 用户按 `add-attraction-fact-collection/proposal.md` 批准节第 7 点定调
+> 「本件优先」——该件已按此实现并于同日归档（见本节末与 `archive/`），本节现只剩
+> `add-ai-writing-and-attraction-tools/` 一件待批准，`harness/guardrails.md:48`
+> 「一次会话只推进一个 change」自此不再有并行歧义。
 
-- **`add-attraction-fact-collection/`** — **提案待批准（2026-12-29 立，未获批准不进入实现）**。
+
+- **`add-ai-writing-and-attraction-tools/`** — **提案待批准（2026-12-28 立，未获批准不进入实现）**。
+  两块能力共用一块新基座：①发帖 AI 辅助（`POST /api/v1/ai/assist`，`kind ∈ {title,tags,polish}`，
+  纯无状态、零落库、零迁移 ⇒ `specs/articles` **ADDED R9**，S9.1–S9.9）；
+  ②AI 助手查景点（流式生成**之前**的非流式 tool resolve pass，≤2 轮 ⇒ `specs/qa` **ADDED R10**，
+  S10.1–S10.7）。
+  三条立论前提已逐条取证并**与需求字面冲突，须在提案评审时定调**：
+  ①「发帖」在现状只有 articles 有写面（`post/PostController.java:69/78/85`；社区 `posts` 只有两条 GET、
+  帖子仅由 seed 写入、community R3 明写只读）⇒ AI 辅助只能落 `/articles/create`；
+  ②「注册 Function Calling Bean」在本仓**没有可注册的东西**——零 Spring AI 是三处明文判例
+  （`openspec/project.md:27`、`docs/architecture.md:16`、本 README:181），且现有对话抽象
+  `qa/LlmChatClient.java:18` 只有 `stream(List<Map<String,String>>, Consumer<String>)`、
+  `OpenAiLlmChatClient.java:41-45` 请求体逐字三键（无 `tools`、不解析 `finish_reason`），
+  `Map<String,String>` 本身就装不下 `tool_calls` ⇒ 路线二选一：自研 tool loop（零新依赖，本提案按此写）
+  或引入 Spring AI（属架构栈修订，须另立 `revise-stack-*`，本提案整体作废）；
+  ③本机无凭据（`env | grep -c '^AI_'` = 0），且 `qa/AiStubServer` 今天不会回 `tool_calls` ⇒
+  效果类断言（标题质量、润色不改变原意、工具触发率）本轮**不验收**，登记"待执行"、不造数。
+  四个已核实的坑写进了规格：PV 灌水（`GuidesService.detail:385` 与 `card:411` 无条件
+  `pv.recordAsync`，而控制器 `readGate` 只是限流桶——绕开控制器只躲得开限流躲不开 PV）；
+  工具结果不得进 `citations`（五字段含 `score`，工具命中无分数，进引用即伪造分数，违反 2026-12-28
+  刚定版的"零增删"）；AI 建议必须落在提交上限内（`PostService` title ≤200 / tags 每项 ≤50，
+  否则"点采纳后被自家表单拒收"）；AI 产物要进的是一个**今天零审核**的库（`article_comments.verified`
+  无写入方、A4 闸门未闭）⇒ 出服务端前强制过审自保，但不声称关闭 A4。
+  错误码净增 1 面（`MODERATION_UNAVAILABLE` 提升为 HTTP 503），其余全复用；零新依赖、零迁移。
+  **需用户定调四点**见 `proposal.md` 批准节。
+
+（最近三件 `add-attraction-fact-collection`、`add-semantic-search`、`expand-rag-knowledge-base`
+均已于 2026-12-28 归档，各自的立论事实与实现记录见下与 `archive/2026-12-28-<change-id>/`。）
+
+- **`add-attraction-fact-collection/`** — **已批准（2026-12-28，原话「批准并实现」）并已于同日归档**。
   需求原文：「从携程采集全国 Top 20 景点（名称/门票/开放时间/地址/简介/评分）+ Playwright MCP
   访问 + LLM 结构化提取 + 清洗后双写数据库与 Chroma 向量库」。四条前提逐条实测后**三条与仓库
   既成裁决硬冲突**，须在评审时定调：
@@ -42,35 +72,41 @@
   零新限流桶；`specs/guides` **ADDED R13/S13.1–S13.7（导入与证据门）+ R14/S14.1–S14.8（采纳与零发布）**。
   **需用户定调七点**见 `proposal.md` 批准节（数据来源三选一与用途边界、Chroma 是否另立件、
   评分是否准用第三方值覆盖种子分、地址只有 `addressEn` 一列怎么落、开放时间无淡旺季轨、
-  `description ≤300` 与长简介冲突、是否接受"离线作业 + 人工采纳"而非在线抓取）。
-
-- **`add-ai-writing-and-attraction-tools/`** — **提案待批准（2026-12-29 立，未获批准不进入实现）**。
-  两块能力共用一块新基座：①发帖 AI 辅助（`POST /api/v1/ai/assist`，`kind ∈ {title,tags,polish}`，
-  纯无状态、零落库、零迁移 ⇒ `specs/articles` **ADDED R9**，S9.1–S9.9）；
-  ②AI 助手查景点（流式生成**之前**的非流式 tool resolve pass，≤2 轮 ⇒ `specs/qa` **ADDED R10**，
-  S10.1–S10.7）。
-  三条立论前提已逐条取证并**与需求字面冲突，须在提案评审时定调**：
-  ①「发帖」在现状只有 articles 有写面（`post/PostController.java:69/78/85`；社区 `posts` 只有两条 GET、
-  帖子仅由 seed 写入、community R3 明写只读）⇒ AI 辅助只能落 `/articles/create`；
-  ②「注册 Function Calling Bean」在本仓**没有可注册的东西**——零 Spring AI 是三处明文判例
-  （`openspec/project.md:27`、`docs/architecture.md:16`、本 README:181），且现有对话抽象
-  `qa/LlmChatClient.java:18` 只有 `stream(List<Map<String,String>>, Consumer<String>)`、
-  `OpenAiLlmChatClient.java:41-45` 请求体逐字三键（无 `tools`、不解析 `finish_reason`），
-  `Map<String,String>` 本身就装不下 `tool_calls` ⇒ 路线二选一：自研 tool loop（零新依赖，本提案按此写）
-  或引入 Spring AI（属架构栈修订，须另立 `revise-stack-*`，本提案整体作废）；
-  ③本机无凭据（`env | grep -c '^AI_'` = 0），且 `qa/AiStubServer` 今天不会回 `tool_calls` ⇒
-  效果类断言（标题质量、润色不改变原意、工具触发率）本轮**不验收**，登记"待执行"、不造数。
-  四个已核实的坑写进了规格：PV 灌水（`GuidesService.detail:385` 与 `card:411` 无条件
-  `pv.recordAsync`，而控制器 `readGate` 只是限流桶——绕开控制器只躲得开限流躲不开 PV）；
-  工具结果不得进 `citations`（五字段含 `score`，工具命中无分数，进引用即伪造分数，违反 2026-12-28
-  刚定版的"零增删"）；AI 建议必须落在提交上限内（`PostService` title ≤200 / tags 每项 ≤50，
-  否则"点采纳后被自家表单拒收"）；AI 产物要进的是一个**今天零审核**的库（`article_comments.verified`
-  无写入方、A4 闸门未闭）⇒ 出服务端前强制过审自保，但不声称关闭 A4。
-  错误码净增 1 面（`MODERATION_UNAVAILABLE` 提升为 HTTP 503），其余全复用；零新依赖、零迁移。
-  **需用户定调四点**见 `proposal.md` 批准节。
-
-（最近一件 `add-semantic-search` 已于 2026-12-28 归档，其立论事实与实现记录见下与
-`archive/2026-12-28-add-semantic-search/`；上一件 `expand-rag-knowledge-base` 同轮归档。）
+  `description ≤300` 与长简介冲突、是否接受"离线作业 + 人工采纳"而非在线抓取）——
+  用户以「批准并实现」按建议默认口径**七点一并放行**，逐点落定见该节。
+  落地结果：delta 已合入 `specs/guides` —— **ADDED R13（S13.1–S13.7 导入与证据门）＋
+  ADDED R14（S14.1–S14.8 采纳与零发布）**；§模块边界新增 ⑬「来源采集与候选事实采纳」；
+  第 22 行「明确不做（本期）：… POI 爬虫」改写为「不做**在线**抓取（运行时抓取）；离线合规采集 +
+  人工逐字段采纳由 R13/R14 管辖」；`specs/README.md` guides 行与 V27 同轮登记。
+  **`git diff --stat backend/pom.xml frontend/package.json` 为空**——D6/D7 的最强断言：运行时
+  零爬虫、零浏览器、零定时任务、零新依赖。落地四件：`V27__attraction_facts.sql`（唯一新表，
+  业务表**零新列**——六个目标字段全映射既有列、`lat/lng` 明确排除、`UNIQUE(snapshotSha)` 即幂等键）
+  + `guides/facts/{ImportValidator,SnapshotStore,FactsService,AdminFactsController}`（**证据子串门**：
+  `evidence ≤200` 码点且必须是仓库内快照正文的子串、sha 由服务端**重算**比对、整批零写入一次报全；
+  `SnapshotStore` 先拒 `\0`/`/`/`\`/含 `:` 再 `normalize()` + `startsWith(root)`，越界与非文件一律
+  落 400 不落 500）+ 字段形状校验自 `AdminContentService` 提为 `guides/ContentFields` **单源**
+  （S13.3「复用 R6 矩阵」按"调用同一个方法"兑现而非各抄一遍数字，杜绝两套宽严不一的闸）。
+  三端点 `POST /api/v1/admin/attractions/facts/import`（≤50 条、判定序恒
+  `429 → MALFORMED → UNKNOWN_FIELD → 校验`、重复导入 200 `inserted:0`）、`.../facts/{id}/accept`
+  （逐字段 `apply` 白名单、**零自动发布**——`status`/`publishedAt` 逐字节不变、`index_outbox`
+  恰好 +1、零 PV 零 `ai_query_log`、单事务）、`.../facts/{id}/reject`。错误码**净增 1 顶层**
+  （`FACT_STATE_CONFLICT` 409：终态不可复决）＋ 1 枚 `fieldErrors[].code`（`FACT_NOT_MATCHED`——
+  刻意**不**按名称模糊匹配自动对齐，故它是"人工还没做完这一步"而非路由不存在，取 400 内附加码
+  而非 404）；零新限流桶。契约门：`contract.snapshot.json` **`+269/−0`**（三 operation
+  `importFacts`/`accept`/`reject`）、`ResponseShapeWhitelistTest` 锁 import 双键 / accept 三键 /
+  reject 三键，并以**键集差集**（而非敏感词扫描）钉 S13.7「候选零外泄」——三个公开读面在候选
+  入库后键集逐字不变。测试：新增 2 类 **29 例**（`ImportValidatorTest` 18 / `AttractionFactsTest` 11），
+  `sh scripts/check.sh` **`RESULT: PASS`**（2m14s，surefire 汇总 **94 类 / 576 tests / 0 failures /
+  0 errors / 6 skipped**）。作业面 `docs/collect/`（README + `run.mjs`/`extract.mjs`/`import.mjs`
+  + fixtures + run 记录，仅用 `frontend/node_modules` 既有的 `@playwright/test` chromium 与 node
+  内置模块）：robots **先落盘再判定**（`you.ctrip.com` 24 条 `Disallow` 原文逐字引用进 README）、
+  限速 ≥5s、单次 ≤60 请求、快照 ≤64 KB 按码点截断不切代理对；真实 run `20261228T141250Z` 对
+  `www.dpm.org.cn` 产 1 条快照、对 `you.ctrip.com` 判 `skipped:no-fields` **零产出**（proposal
+  前提③ 的实测复现）；提取轨缺 `AI_CHAT_*` ⇒ 如实输出 `awaiting-credentials`、导入 dry-run
+  `posted:0`、**tasks 3.6 人工采纳演练如实登记「待执行」且未造数**（本机 `env | grep -c '^AI_'` = 0）。
+  **自查登记一处口径缺口（不改契约）**：表里 `listDate` 与 `userAgentNote` 两列在 S13.1 的 body
+  形状里没有对应键 ⇒ 本件**没有写入方**，真实落点是 `docs/collect/runs/<runId>/manifest.jsonl`；
+  加键即 MODIFIED S13.1，须另立 change。
 
 - **`add-semantic-search/`** — **已批准（2026-12-28，原话「批准并实现」）并已于同日归档**。
   一句话：`doc_embeddings` 已装四类语料并被 `RagSearchService` 消费，但站内唯一面向用户的搜索
@@ -237,6 +273,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-28-add-attraction-fact-collection/` — 景点事实候选的**来源采集与人工采纳**（需求原文「从携程采集全国 Top 20 景点（名称/门票/开放时间/地址/简介/评分）+ Playwright + LLM 结构化提取 + 双写数据库与 Chroma 向量库」，四条前提逐条实测后**三条与仓库既成裁决硬冲突**，整件重写；2026-12-28 用户「批准并实现」，proposal 七点定调按建议默认口径一并放行；design D1–D10）。`specs/guides` **ADDED R13（S13.1–S13.7 导入与证据门）＋ ADDED R14（S14.1–S14.8 采纳与零发布）**，§模块边界新增 ⑬「来源采集与候选事实采纳」，第 22 行「明确不做（本期）：… POI 爬虫」改写为「不做**在线**抓取（运行时抓取）；离线合规采集 + 人工逐字段采纳由 R13/R14 管辖」。三项定调：**不引 Chroma**（`doc_embeddings` 为唯一向量源，需求 ③ 由 `采纳 → index_outbox → IndexConsumer` 既有链路兑现）、**采集画在运行时之外**（`git diff --stat backend/pom.xml frontend/package.json` **为空**＝最强断言：后端零爬虫/零浏览器/零定时任务）、**`rating` 未准用**（不进 `apply` 白名单，提交即 400 `UNKNOWN_FIELD`）。①**V27** `attraction_facts` 候选表：唯一新表、业务表**零新列**（D3 六字段全映射既有列，`lat/lng` 明确排除），`UNIQUE(snapshotSha)` 兼幂等键（重复导入 200 `inserted:0`）；②**证据子串门**（`ImportValidator` 纯函数）：`evidence ≤200` 码点且必须是仓库内快照正文的子串、sha 由服务端**重算**比对 ⇒ 把「LLM 提取」变成可机械证伪，整批零写入一次报全，判定序恒 `429 → MALFORMED → UNKNOWN_FIELD → 校验`；③`SnapshotStore` 防穿越：先拒 NUL 与 `/`、`\`、含 `:` 的 Windows 盘符，再 `normalize()` + `startsWith(root)`，越界与非普通文件一律落 400 不落 500；④字段形状校验自 `AdminContentService` 提为 `guides/ContentFields` **单源**（S13.3「复用 R6 校验矩阵」按"调用同一个方法"兑现而非各抄一遍数字，杜绝两套宽严不一的闸）；⑤三端点 `POST /api/v1/admin/attractions/facts/import`（≤50 条）／`.../facts/{id}/accept`／`.../facts/{id}/reject`——`accept` 逐字段 `apply` 白名单、**零自动发布**（`status`/`publishedAt` 逐字节不变）、`index_outbox` 恰好 +1、零 PV 零 `ai_query_log`、单事务；⑥错误码**净增 1 顶层**（`FACT_STATE_CONFLICT` 409：终态不可复决）＋ 1 枚 `fieldErrors[].code`（`FACT_NOT_MATCHED`：刻意**不**按名称 fuzzy 对齐，故它是「人工还没做完这一步」而非路由不存在），零新限流桶；⑦`docs/collect/` 作业面（README + `run.mjs`/`extract.mjs`/`import.mjs` + fixtures + run 记录，仅用 `frontend/node_modules` 既有 `@playwright/test` chromium 与 node 内置模块）：robots **先落盘再判定**（RFC 9309 子集 + `you.ctrip.com` 24 条 `Disallow` 原文逐字引用）、限速 ≥5s、单次 ≤60 请求、快照 ≤64 KB 按码点截断不切代理对。（完成：新增 2 类 **29 例**（`ImportValidatorTest` 18 / `AttractionFactsTest` 11），`sh scripts/check.sh` **`RESULT: PASS`**（2m14s，surefire **94 类 / 576 tests / 0 failures / 0 errors / 6 skipped**；归档 `mv` 后复跑亦 **`RESULT: PASS`**（1m45s，跑量逐项一致，§3 结构闸只列 `add-ai-writing-and-attraction-tools` 即证明移动被正确识别））；契约快照 **`+269/−0`**（三 operation `importFacts`/`accept`/`reject`），`ResponseShapeWhitelistTest` 以**键集差集**而非敏感词扫描钉 S13.7 候选零外泄——三个公开读面在候选入库后键集逐字不变。真实 run `20261228T141250Z`：`www.dpm.org.cn` 产 1 条快照、`you.ctrip.com` 判 `skipped:no-fields` **零产出**（proposal 前提③ 的实测复现，robots 未禁列不等于有字段）；**提取轨缺 `AI_CHAT_*` ⇒ 如实 `awaiting-credentials`、导入 dry-run `posted:0`、tasks 3.6 人工采纳演练登记「待执行」且未造数**（`env | grep -c '^AI_'` = 0）。自查登记口径缺口：表里 `listDate`/`userAgentNote` 两列在 S13.1 的 body 形状里没有对应键 ⇒ 本件**无写入方**，真实落点是 `docs/collect/runs/<runId>/manifest.jsonl`，加键即 MODIFIED S13.1 须另立 change。）
 
 - `archive/2026-12-28-add-semantic-search/` — 公开文档级混合检索 `GET /api/v1/search?q=`（**新建能力 `specs/search` R1–R8 / S1.1–S8.2**；2026-12-28 用户「批准并实现」，proposal 六点定调按默认口径放行；design D1–D9）。**零迁移、零新依赖、零新增顶层错误码、前端/BFF/埋点零改动**：①向量腿**即 `qa/RagSearchService` 本体**（`MAX(indexVersion)` 原子快照 + 维度守卫 + 应用层 cosine + `CANDIDATES=12` 一字未改），只是把 `Hit`/`ChunkView`/`Snapshot`/`snapshot()`/`rank` 开成公共接缝，`qa` 行为零变更；②关键词腿用同一快照 `chunkText` 的应用层**查询二元组码点覆盖**（`KEYWORD_CAP=20`、`KEYWORD_MIN=0.5`），换取"零 `FULLTEXT` 迁移"，代价是它不是词频/倒排而是覆盖度——此取舍写死在 design D2；③融合 `fused = max(vectorScore, keywordScore)`、关键词低于门槛不入融合、`fused == 0` 丢弃，文档去重键沿用 `CitationComposer` 的 `sourceType + "\u0001" + sourceId` 留最高分 chunk，同分取最小 `chunkIndex`，排序 `fused DESC, sourceType ASC, sourceId ASC`、上限 10；④标题与对外定位符只走四类既有 `metaSql`，meta 缺失的候选**当场剔除**（幻影剔除），`excerpt` 取最高分 chunk 文本按码点截 200 + `…`；⑤**零 PV 写入、零 `ai_query_log`、不调 `GuidesService.detail`/`card`**——这三处在控制器之外调用也会记 PV，故投影刻意只碰 SQL；⑥向量腿降级（嵌入未配置 / 调用异常 / 混版维度）绝不阻断关键词腿、不返 5xx，且降级结果里不得出现 `matchedBy: "vector"`；⑦`PERMIT_ALL_GET` 逐条追加**精确** `/api/v1/search`（`/api/v1/search*` 会把同路径 POST 一起放行，实测以 POST 401 钉住）+ 新桶 `searchLimiter`（`app.rate-limit.search-per-min: 10`）判于 `q` 校验之前，已认证键 `u:<sub>`、匿名键 `ip:<clientIp>`，两者各得独立预算。（完成：TDD 红→绿，新增 7 类 **25 例**（Keyword 7 / Hybrid 3 / Fusion 3 / Projection 1 / Degrade 4 / Endpoint 4 / RateLimit 3），向量播种用 `@MockitoBean EmbeddingClient` 绕开恒返 `[1,0]` 的 `qa/AiStubServer`；`sh scripts/check.sh` **`RESULT: PASS`**（1m52s），surefire 汇总 **92 类 / 544 tests / 0 failures / 0 errors / 6 skipped**；契约门：`ResponseShapeWhitelistTest` 锁 `items` 恰七键，`contract.snapshot.json` **`+48/−0`**、唯一新 operation `operationId: searchDocuments`（改名避与 `UserProfileController.search` 撞成 `search_1`）申报 200/400/429；`error-codes.md` **零新增行**，仅改 `VALIDATION_FAILED`（读面唯一例外：`q` 缺省/纯空白/超 200 codepoint）与 `RATE_LIMITED`（新增 `/search-per-min 10` 桶）两行的产生方与语义列。**§4 真实相关性/召回率与 400 chunk 规模外的性能观察点因本机无 `AI_EMBED_*` 凭据未执行，如实登记「待执行」、未造数、未新增评测 harness**。实现期自检修正四处（`RagSearchService` 两入口降级前置抽 `embedOrNull`；`SecurityConfig` 注释里的 HTML 标签；弱命中项 `matchedBy` 命名规则回写 delta R2 与 design D3——该规则是实施期自补、当时 spec 未覆盖的灰带；跑测两项本机前置回写 `harness/env.md`），刻意保留两处既有重复（`SearchService.metaSql` 与 `qa/AskService.metaSql` 同源四类 SQL；`SearchController.clientIp` 全仓已有 8 处同名私有方法）。**跑测期两次非代码拦路石**：Redis 未在 `:6379` 运行、MySQL 默认 `max_connections=151` 被"按属性集缓存多个 Spring 上下文 × Hikari 池"耗尽，均以少数测试类整批 `Failed to load ApplicationContext` 的面貌出现，处置与判据已登记 `harness/env.md`。）
 
