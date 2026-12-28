@@ -98,5 +98,6 @@
 
 ## 批准
 
-- [ ] 用户尚未批准本 proposal 与 tasks.md。按 `harness/guardrails.md` 与 `openspec/AGENTS.md`：
-      未获批准不进入实现（本目录仅四份文档，零代码改动）。
+- [x] 用户于 2026-12-28 批准（原话「批准并实现」），含两处需定调项：新增
+      `DELETE /api/v1/chat/sessions/{id}`（推翻 §1 Out of Scope 的「对话删除」半项）与
+      `done` 帧加 `contextTruncated`（定版契约双侧同轮改）。实现自 tasks 1.1 起。

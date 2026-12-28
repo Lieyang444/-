@@ -19,7 +19,7 @@
 + 引用卡 ④离线兜底 + 越界拒答双轨 ⑤拍照理解（上传端点 + vision 提取） ⑥反馈闭环（一次性）
 ⑦审核管线（输入 + 输出按句缓冲，fail-closed） ⑧会话历史（列表/详情/改题） ⑨`ai_query_log` 观测。
 **Out of Scope：** 通用闲聊/写作/翻译、外部实时 API、语音/TTS、跨会话长期记忆、摘要压缩
-（10 条窗口截断即一期口径）、对话删除/导出、多模态输出、模型微调。
+（10 条窗口截断即一期口径）、对话导出、多模态输出、模型微调。
 **依赖：** account（登录态）；guides（语料 outbox + 发布/下线同步）；revise-stack-nextjs（BFF SSE）。
 **被依赖：** 首页 CTA 流量入口（仅路由）。
 
@@ -29,7 +29,8 @@
 
 - **S1.1 正常**：WHEN 登录用户发 `message`（3–2000 码点），THEN 200 `text/event-stream`，事件序固定：
   `meta`（首帧：`{sessionId,messageId}`，新会话隐式建档）→ `delta`*（`{text}` 增量）→
-  `citations`（可空数组，见 R3）→ `done`（`{finishReason ∈ answered|fallback|off_topic|moderated|truncated}`）；
+  `citations`（可空数组，见 R3）→ `done`（`{finishReason ∈ answered|fallback|off_topic|moderated|truncated,
+  contextTruncated}`；`contextTruncated` 为布尔，语义见 R2 S2.6，本轮无消息被窗口丢弃时为 `false`）；
   全程每 15s 发 `: ping` 注释帧防代理断连。
 - **S1.2 空/超长消息**：<3 或 >2000 码点 → SSE 未开启前返回 400 `VALIDATION_FAILED`（field=message）。
 - **S1.3 流中失败**：LLM 首 token 前失败 → 流发 `error` 事件（§3.3 封套）后关闭；
@@ -50,6 +51,17 @@
 - **S2.4 历史读**：`GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{id}/messages`
   游标分页 20/页（游标机制同 todo spec 3.4）；`PATCH /chat/sessions/{id}` 仅 `{title}`（1–80 码点）。
 - **S2.5 归属**：会话/消息非本人一律 404（`SESSION_NOT_FOUND`/`MESSAGE_NOT_FOUND`），无 403。
+- **S2.6 窗口裁剪可见化**：本轮装配 Prompt 时若确有消息因 S2.2 窗口被丢弃，`done` 帧 SHALL 带
+  `contextTruncated: true`，否则 `false`。该事实 SHALL NOT 落库（`chat_messages.truncated` 语义不变，
+  仍专指 S1.3 的 15s 预算截断）、SHALL NOT 改变装配结果与答案内容。前端 SHALL 在其为真时于该答案下
+  显示常驻词典提示（说明只有最近若干条参与思考），SHALL NOT 为此另发请求或弹窗打断阅读。
+- **S2.7 会话删除**：`DELETE /api/v1/chat/sessions/{id}` → 204 空体。归属者只取自登录态主体
+  （与同控制器其余端点同源，SHALL NOT 接受请求体/查询参数里的 userId）；非本人与不存在同形
+  404 `SESSION_NOT_FOUND`（沿用 S1.5/S2.5 防探测）。
+  删除 SHALL 走应用层单事务、**先删 `chat_messages` 再删 `chat_sessions`**（§3.1 外键恒 RESTRICT、
+  删除走应用层；零迁移、零软删位）；重复删除同一 id 仍 404 而非 500。`chat_images` 与 `ai_query_log`
+  SHALL NOT 级联删除（前者由 R5 S5.2 既有 TTL 清扫在下一轮把失去引用的行整行删除，后者为观测事实，
+  与业务生命周期解耦）。删除成功后该会话的 messages 读面与 `PATCH` 改名 SHALL 一律 404。
 
 ### R3 RAG 检索与引用卡
 
@@ -127,6 +139,33 @@
 - **S8.2** 5xx 不自动重试（防重复计费）；客户端仅手动重试按钮（架构 §3.4）。
 - **S8.3** 新增字段全 camelCase；未知字段拒绝（400 `UNKNOWN_FIELD`）适用 ask/feedback/PATCH 全部 body。
 
+### R9 聊天窗 SHALL 可跟随、可打断、可寻址
+
+前端 `/ask` SHALL 呈现为可长期使用的聊天窗：滚动跟随可被用户接管、生成可被打断、会话可寻址、
+样式与可达性达标。下列条款 SHALL NOT 改变 R1 帧序、R2 窗口口径、R4 兜底双轨与 R7 审核策略。
+
+- **S9.1 滚动跟随**：新消息与流式增量 SHALL 使消息区跟随到底部；跟随判据为"用户当前是否贴底"
+  （距底 ≤80px 视为贴底），判据 SHALL 收进 `lib/chat.ts` 纯函数以便单测。用户上翻脱离贴底后
+  SHALL 停止自动跟随并显示「回到最新消息」入口，点击回到底部后 SHALL 恢复跟随。
+  SHALL NOT 引入虚拟列表或新依赖（历史读面每页 20 条已封顶渲染量）。
+- **S9.2 停止生成**：流式期间 SHALL 提供「停止」，点击 SHALL `abort()` 该次请求，并把**已收文本**
+  落为一条 assistant 消息、标注"已停止"。该条 SHALL NOT 显示重试按钮（重试为 S1.3 断流态专属）、
+  SHALL NOT 发 `ai_answer_shown`（无 `finishReason` 可报）；SHALL 发 `ai_answer_stop`
+  （`sessionId`、`charsShown`）。服务端 SHALL NOT 为此新增取消端点或跨请求状态：客户端停止后服务端
+  仍按既有路径冲刷落库，前端 SHALL NOT 自动重发（S1.3 口径不变）。
+- **S9.3 会话寻址**：`/ask` SHALL 支持 `?session=<id>`：带参进入即载入该会话；选中与新建 SHALL 以
+  `router.replace` 同步该参数（SHALL NOT 新增浏览器历史项）；参数指向非本人/不存在会话（后端 404
+  `SESSION_NOT_FOUND`）SHALL 原地显示词典提示并清空参数回到新会话，SHALL NOT 跳 `/login`；
+  删除当前会话后 SHALL 清空参数回到新会话。
+- **S9.4 呈现与可达性**：消息区 SHALL 为 `role="log"` + `aria-live="polite"`，播报 SHALL 只在稳定点
+  （`done`／停止／流内错误）触发整条内容并节流 ≥1200ms，SHALL NOT 逐 `delta` 播报；每条消息 SHALL 以
+  `<time dateTime>` 显示 `createdAt` 并按当前 locale 格式化；assistant 答案 SHALL 提供复制入口；
+  输入 `textarea` SHALL 带 `maxLength`（2000，与 S1.2 同码点口径）。`AskPanel` 与 `SessionHistory` 的
+  locale SHALL 首帧恒 `FALLBACK`、挂载后再 `detectLocale()` 升级（全局约定 A1，消除 SSR/CSR 文本失配）。
+  样式 SHALL 同源一个 CSS Module 并复用 `globals.css` 的 `:root` 令牌，SHALL NOT 使用内联 `style` 或
+  硬编码色值；窄屏（≤840px）SHALL 把会话侧栏折叠为顶部横向条且不出现横向滚动；正文宽度 SHALL 由
+  页面级 class 决定而非全站 `main` 宽度。
+
 ## 3. 数据结构
 
 ### 3.1 表（Flyway `V7__ai.sql`；utf8mb4_0900_ai_ci；外键均 RESTRICT，删除走应用层）
@@ -165,7 +204,7 @@ embedding JSON/indexVersion`，`UNIQUE uq_chunk`）建表在 **guides 的 `V3__c
 data: {"event":"meta","sessionId":"0193…","messageId":"0193…"}
 data: {"event":"delta","text":"Yes — the museum is "}
 data: {"event":"citations","items":[{"sourceType":"guide","sourceId":"0193…","title":"…","slug":"…","score":0.82}]}
-data: {"event":"done","finishReason":"answered"}
+data: {"event":"done","finishReason":"answered","contextTruncated":false}
 data: {"event":"moderated","reasonCode":"OUTPUT_MODERATED"}
 data: {"event":"error","code":"LLM_UNAVAILABLE","message":"…","traceId":"…"}
 : ping
@@ -176,7 +215,7 @@ data: {"event":"error","code":"LLM_UNAVAILABLE","message":"…","traceId":"…"}
 | 通道 | code | 场景 |
 |---|---|---|
 | HTTP 400 | `VALIDATION_FAILED` / `UNKNOWN_FIELD` / `INVALID_IMAGE` / `MODERATION_REJECTED` | S1.2/S8.3/S5.1/S7.1 |
-| HTTP 404 | `SESSION_NOT_FOUND` / `MESSAGE_NOT_FOUND` / `IMAGE_NOT_FOUND` | S1.5/S2.5/S5.2（同形状防探测） |
+| HTTP 404 | `SESSION_NOT_FOUND` / `MESSAGE_NOT_FOUND` / `IMAGE_NOT_FOUND` | S1.5/S2.5/S2.7/S5.2（同形状防探测） |
 | HTTP 409 | `ASK_IN_PROGRESS` / `FEEDBACK_LOCKED` | S1.4/S6.2 |
 | HTTP 413 / 429 / 502 | `IMAGE_TOO_LARGE` / `ASK_RATE_LIMITED`,`ASK_QUOTA_EXCEEDED` / `LLM_UNAVAILABLE` | S5.1/S1.6/S5.3 |
 | 流内 `error.code` | `LLM_UNAVAILABLE` / `LLM_TIMEOUT` / `MODERATION_UNAVAILABLE` | S1.3/S7.3 |
@@ -188,7 +227,7 @@ data: {"event":"error","code":"LLM_UNAVAILABLE","message":"…","traceId":"…"}
 
 `ai_question_submit`（sessionId, hasImage）/ `ai_answer_shown`（finishReason, citationCount）/
 `ai_citation_click`（sourceType, sourceId）/ `ai_feedback_submit`（solved, unsolvedReason?）/
-`ai_image_upload`（mimeType, sizeBytes）。
+`ai_image_upload`（mimeType, sizeBytes）/ `ai_answer_stop`（sessionId, charsShown）。
 
 ## 验收（归档时全绿）
 
@@ -198,3 +237,7 @@ data: {"event":"error","code":"LLM_UNAVAILABLE","message":"…","traceId":"…"}
   真实供应商 P95 = `QaRealProviderSmokeTest` 待配置登记（缺 env 出待执行报告，不作卡点）。
 - [x] A-断流一致性 / A-三方对照 / A-索引一致性 / A-配额 / A-fail-closed / A-反馈一次性：
   CI 用例逐条钉死，证据见 archive/2026-12-24-add-ai-assistant §4 各 A-box。
+- [x] A-聊天窗（upgrade-ai-chat-window，2026-12-28 归档轮）：S2.6/S2.7 与 S9.1–S9.4 均有自动化用例
+  （前端 `lib/chat.ts` 纯函数 + `ask-sse` 帧投影 + `chat-bff` 写门；后端 `ChatHistoryTest` 删除面 +
+  `AskContractTest` 帧面），`sh scripts/check.sh` PASS；证据与活体探针记录见
+  archive/2026-12-28-upgrade-ai-chat-window。

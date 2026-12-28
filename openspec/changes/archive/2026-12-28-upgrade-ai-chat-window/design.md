@@ -23,7 +23,7 @@
 | D5 | 会话寻址用 query 还是路径段 | **`/ask?session=<id>`** | `/ask/page.tsx` 现有 RSC 壳与 `force-dynamic` 零改动；只需在 `selectSession`/新建路径上补一次 `router.replace`；404 与非本人可原地降级为提示＋清参数，不需新增路由文件或重定向。`/ask/[id]` 会把未登录、坏 id、SSR 取会话三件事塞进 RSC，与既有"会话裁决落客户端"的判例（`specs/auth` R10：Cookie `Path` 只覆盖 `/api/bff*`）冲突。 |
 | D6 | 跟随滚动的实现 | **贴底判据（≤80px）纯函数 + 「回到最新消息」**，不做虚拟列表 | 判据收进 `lib/chat.ts` 才能进 vitest（本仓无组件渲染测试设施，判例 `polish-profile-page-ux` design）。历史每页 20 条游标加载已封顶渲染量，虚拟列表属过度设计。 |
 | D7 | 流式播报策略 | **`role="log"`+`aria-live="polite"`，只在稳定点播整条、节流 ≥1200ms** | 逐 `delta` 播报会让读屏被每帧打断，实际等于听不到答案；只在 done/停止/错误播一次，配合 `aria-busy` 表达"正在生成"。 |
-| D8 | 样式落点 | **新建 `AskChat.module.css`，`.page` 用 class 特异性压过 `main{max-width:40rem}`** | 判例：`UserModule.module.css` 的 `.page`（2026-12-28 `polish-profile-page-ux`）。用元素选择器改 `globals.css` 会全站改宽度，影响面失控；class 只作用本页。零新 token（`globals.css` `:root` 已有 `--muted` 等）、零新依赖。 |
+| D8 | 样式落点 | **新建 `AskChat.module.css`，`.page` 用 class 特异性压过 `main{max-width:40rem}`** | 判例：`UserModule.module.css` 的 `.page`（2026-12-28 `polish-profile-page-ux`）。用元素选择器改 `globals.css` 会全站改宽度，影响面失控；class 只作用本页。令牌口径按判例走：`globals.css` 的 `:root` 实为只有 `color-scheme`，色板在模块自己的容器类上就地声明（`.page`），零新依赖、零全站改动。 |
 | D9 | 页面 `metadata` 标题 | **不做** | 与 `/profile` 同案：标题口径与账户挂件入口文字需先定，已登记 `changes/README.md` 后续项。混进本 change 会让"聊天窗升级"的 diff 混入文案口径裁决。 |
 
 ## 2. 形状（新增/变更的接口面）

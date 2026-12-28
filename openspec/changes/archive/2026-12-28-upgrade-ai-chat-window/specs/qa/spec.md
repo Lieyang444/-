@@ -68,8 +68,9 @@
   `contextTruncated: true`，否则 `false`。该事实 SHALL NOT 落库（`chat_messages.truncated` 语义不变，
   仍专指 S1.3 的 15s 预算截断）、SHALL NOT 改变装配结果与答案内容。前端 SHALL 在其为真时于该答案下
   显示常驻词典提示（说明只有最近若干条参与思考），SHALL NOT 为此另发请求或弹窗打断阅读。
-- **S2.7 会话删除**：`DELETE /api/v1/chat/sessions/{id}` → 204 空体。归属只取
-  `AuthContext.require().sub()`；非本人与不存在同形 404 `SESSION_NOT_FOUND`（沿用 S1.5/S2.5 防探测）。
+- **S2.7 会话删除**：`DELETE /api/v1/chat/sessions/{id}` → 204 空体。归属者只取自登录态主体
+  （与同控制器其余端点同源，SHALL NOT 接受请求体/查询参数里的 userId）；非本人与不存在同形
+  404 `SESSION_NOT_FOUND`（沿用 S1.5/S2.5 防探测）。
   删除 SHALL 走应用层单事务、**先删 `chat_messages` 再删 `chat_sessions`**（§3.1 外键恒 RESTRICT、
   删除走应用层；零迁移、零软删位）；重复删除同一 id 仍 404 而非 500。`chat_images` 与 `ai_query_log`
   SHALL NOT 级联删除（前者由 R5 S5.2 既有 TTL 清扫在下一轮把失去引用的行整行删除，后者为观测事实，
