@@ -6,6 +6,44 @@
 
 ## 进行中
 
+> **排队问题（须先定调）**：本节现有两个待批准提案，而 `harness/guardrails.md:48` 明文
+> 「一次会话只推进一个 change」。两者互不依赖（一个动 `ai`/`qa`，一个动 `guides` 写面），
+> 但请指明先批准哪一件；未指定的那一件保持不动代码、不进入实现。
+
+- **`add-attraction-fact-collection/`** — **提案待批准（2026-12-29 立，未获批准不进入实现）**。
+  需求原文：「从携程采集全国 Top 20 景点（名称/门票/开放时间/地址/简介/评分）+ Playwright MCP
+  访问 + LLM 结构化提取 + 清洗后双写数据库与 Chroma 向量库」。四条前提逐条实测后**三条与仓库
+  既成裁决硬冲突**，须在评审时定调：
+  ①**Chroma 不能要**——`openspec/project.md:29` 已裁「RAG 向量与业务同库、规模化换 ANN 须另立
+  change」，`specs/guides` R12 S12.2 原文「SHALL NOT 引入第二套批量嵌入路径」；且现网向量侧
+  实测**从未生效**：`doc_embeddings` **0 行**、`MAX(indexVersion)` NULL、`index_outbox` **57 行全 PENDING**
+  （`guides/index/IndexConsumer.java:70` 未配置时静默 `return 0`）⇒ 再加一库等于把 `specs/qa` R3
+  维度守卫与原子换版在更弱的一处重写。本件按「采纳 → outbox → 既有 IndexConsumer」兑现需求 ③，
+  要 Chroma 须另立 `revise-stack-chroma`。
+  ②**在线抓取违反明文**——`specs/guides` 第 22 行「明确不做（本期）：… POI 爬虫」、
+  `project.md:46/48` 不引入需外部 SaaS 才跑得通的核心链路 + 依赖最小化 ⇒ 本件把采集画成
+  **离线作业 + 人工采纳**，`backend/pom.xml` 与 `frontend/package.json` 零改即是最强断言。
+  ③**携程详情页在合规前提下不含目标字段**（决定性取证）：`https://you.ctrip.com/sight/beijing1/1.html`
+  → 200 / **1,997,311 B**，`开放时间`/`地址`/`评分`/`¥`/时间串各 **0** 次、`__NEXT_DATA__` **0 字节**；
+  真实浏览器渲染后 `innerText` **65,910 码点**仍 `开放时间`/`地址`/`门票` 各 **0** 次、`iframe` **0** 个；
+  而能拿到字段的 `/ajax*`、`/do`、`/search/*`、`/destguides/` 与**任何带 query 的 URL**（`/*?*`）
+  被其 `robots.txt`（28 行）明文禁止 ⇒ 绕过不是技术问题而是不被授权，本件 SHALL NOT 做。
+  ④**"Top 20"无权威定义**⇒ 候选体必带 `sourceKind` + 榜单名 + 榜单日期，新增景点一律 `draft`，
+  人工对齐禁 fuzzy、禁 LLM 猜 `slug`。
+  另：dev 库实测 `attractions` 35 行全 published（8 城），`openHours` 只有 **24/35** 有值（缺 11）⇒
+  真实缺口在开放时间与出处，不在"再爬一遍"；`attraction_guides` 35 条 `lastVerifiedAt` 最新
+  **2026-12-24**，出处已是 `timeout.com`/`dpm.org.cn`/`wikipedia`（即"来源可信度"链路已在跑）。
+  做：新增 `attraction_facts` 候选表（**V27**，业务表零新列——D3 六字段全部映射到既有列，
+  `lat/lng` 明确排除）+ `fact/ImportValidator` 纯函数**证据子串门**（`evidence ≤200` 码点且必须是
+  仓库内快照正文的子串，sha256 核验 ⇒ 把"LLM 提取"变成可机械证伪）+ admin 三端点
+  （`facts/import` ≤50 条、`UNIQUE(snapshotSha)` 重复导入 200 `inserted:0`；`facts/{id}/accept`
+  逐字段 `apply`、**零自动发布**、`status`/`publishedAt` 逐字节不变；`/reject`）；
+  错误码建议只净增 `FACT_STATE_CONFLICT`（`SNAPSHOT_MISMATCH` 可并入 `VALIDATION_FAILED`）、
+  零新限流桶；`specs/guides` **ADDED R13/S13.1–S13.7（导入与证据门）+ R14/S14.1–S14.8（采纳与零发布）**。
+  **需用户定调七点**见 `proposal.md` 批准节（数据来源三选一与用途边界、Chroma 是否另立件、
+  评分是否准用第三方值覆盖种子分、地址只有 `addressEn` 一列怎么落、开放时间无淡旺季轨、
+  `description ≤300` 与长简介冲突、是否接受"离线作业 + 人工采纳"而非在线抓取）。
+
 - **`add-ai-writing-and-attraction-tools/`** — **提案待批准（2026-12-29 立，未获批准不进入实现）**。
   两块能力共用一块新基座：①发帖 AI 辅助（`POST /api/v1/ai/assist`，`kind ∈ {title,tags,polish}`，
   纯无状态、零落库、零迁移 ⇒ `specs/articles` **ADDED R9**，S9.1–S9.9）；
