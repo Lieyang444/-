@@ -30,4 +30,12 @@
 - 端口/库名/环境变量只在本文件与 `.env.example` 登记；代码里的默认值必须与此一致。
 - JDBC URL 时区参数必须成对：`connectionTimeZone=UTC`（驱动读写换算）+ `forceConnectionTimeZoneToSession=true`（真正 SET 会话时区）。只写前者时 `NOW()` 仍按系统 +08:00，与 UTC 存量 DATETIME 差 8 小时（16C 的 s2_1 集成测试实测踩中）。
 - 需要新工具链（如 pnpm、docker）→ 在所属 change 的 design.md 声明，装好后回填本文。
+- **跑 `mvn test` / `scripts/check.sh` 前的两项本机前置**（缺任一项都会以"个别测试类整批
+  `Failed to load ApplicationContext`"的面貌出现，与被测代码无关）：
+  ① **Redis 必须在 `localhost:6379` 运行**（`spring.data.redis` 指向它；本机发行版在仓库同级
+  `redis-8.12.2/`，起服务 `./redis-server.exe --port 6379 --save "" --appendonly no`，自检 `./redis-cli.exe PING`）；
+  ② **MySQL `max_connections` 需 ≥ 400**（默认 151：接口测试按属性集缓存多个 Spring 上下文，
+  每份一个 Hikari 池，544 例跑到后段就把 151 耗光，症状是 Flyway `flywayInitializer` 报
+  `"Too many connections"` 且只有少数几个类红）。重启 mysqld 会退回默认值，重设：
+  `mysql -uroot -p123456 -e "SET GLOBAL max_connections = 400;"`（运行时生效，不写 my.ini）。
 - 任何"我这跑得通"的争议，以在**干净 shell 里重跑验证命令**的结果为准。

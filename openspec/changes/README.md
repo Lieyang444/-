@@ -6,8 +6,51 @@
 
 ## 进行中
 
-（本目录当前无进行中 change。最近一件 `expand-rag-knowledge-base` 已于 2026-12-28 归档，
-其立论事实与实现记录见下与 `archive/2026-12-28-expand-rag-knowledge-base/`。）
+（最近一件 `add-semantic-search` 已于 2026-12-28 归档，其立论事实与实现记录见下与
+`archive/2026-12-28-add-semantic-search/`；上一件 `expand-rag-knowledge-base` 同轮归档。）
+
+- **`add-semantic-search/`** — **已批准（2026-12-28，原话「批准并实现」）并已于同日归档**。
+  一句话：`doc_embeddings` 已装四类语料并被 `RagSearchService` 消费，但站内唯一面向用户的搜索
+  只有一个昵称 `LIKE`（`GET /api/v1/users/search`）；需求「复用向量库 + 自然语言查询 + 混合检索」
+  缺的是一个文档级、两条腿都能走的检索端点。
+  三前提逐条取证：①「复用向量库」是复用既有 `doc_embeddings` 快照（`RagSearchService` 原子
+  `MAX(indexVersion)` / 维度守卫 / 应用层 cosine / `CANDIDATES=12`、`embed/OpenAiEmbeddingClient` 唯一
+  `/v1/embeddings`）⇒ 不改表、不加迁移；②现有搜索面极窄——景点列表仅 `city/tag`、文章列表仅
+  `page/size`、全仓无 `FULLTEXT|MATCH(`、无 `/api/v1/search` 路径/`searchLimiter`/`search` capability；
+  ⇒ 关键词腿一期用同快照 `chunkText` 的应用层二元组覆盖（零迁移）或备选 MySQL
+  `FULLTEXT WITH PARSER ngram`（需迁移）；③向量阈值 0.5/0.3 在调用方 `CitationComposer`，本提案不改，
+  新接受门槛单列（`fused=max(vector,keyword)`，`matchedBy` 判定 `vectorScore>=0.5`/`keywordScore>=0.5`）。
+  四个坑已写进规格：PV 灌水（`GuidesService.detail:385`/`card:411` 无条件 `pv.recordAsync` ⇒ 投影只走
+  四类 `metaSql`，零 PV/零落库/零 `ai_query_log`）；文档级聚合复用 `CitationComposer.dedup` 键口径
+  (`sourceType+"\u0001"+sourceId` 留最高)；向量腿不可用（嵌入未配置/异常/混版维度）不得让搜索变空
+  ⇒ 两腿独立降级；评测不得造数（`qa/AiStubServer:113-125` `/embeddings` 恒 `[1,0]`、本机无凭据）⇒
+  真实相关性/召回率登记「待执行」不进 CI。
+  做：新增 `search/SearchService`（文档级混合检索纯读）+ `GET /api/v1/search?q=`（`q` trim 后
+  1–200 码点，响应 `items` 恰七键 `{sourceType,sourceId,title,slug,excerpt,score,matchedBy}`，上限 10，
+  `excerpt` 200 码点截断）、`PERMIT_ALL_GET` 追加 `/api/v1/search`、新限流桶 `searchLimiter`
+  （`app.rate-limit.search-per-min:10`，键 `u:<sub>`/`ip:<ip>`）、契约门 `SEARCH_ITEM_KEYS`+快照重生成、
+  `error-codes.md` 产生方列补一行；错误码零新增、零迁移；新建 capability `search` R1–R8。
+  **需用户定调六点**见 `proposal.md` 批准节（能力归属、公开 vs 登录、限流桶、关键词实现、
+  融合公式与门槛、前端/BFF/埋点是否本期）——用户以「批准并实现」按默认口径六点一并放行。
+  落地结果：delta 已合入**新建能力** `specs/search` R1–R8（S1.1–S8.2），`specs/README.md` 新增
+  `search` 行；`search/SearchService`（同快照二元组覆盖的关键词腿 + 向量腿 + `fused =
+  max(vector, keyword)` 融合 + 文档去重 + 确定性排序 + 四类 `metaSql` 投影 + 幻影剔除 +
+  200 码点摘要）与 `search/SearchController`（`GET /api/v1/search`）落地；`RagSearchService`
+  只开公共接缝（`Hit`/`ChunkView`/`Snapshot`/`snapshot()`/`rank`），`qa` 侧行为零变更、
+  `CANDIDATES=12` 与阈值 0.5/0.3 一个数字未改；`PERMIT_ALL_GET` 逐条追加**精确** `/api/v1/search`
+  （刻意不写 `/api/v1/search*`，否则同路径 POST 一起放行）；新桶 `searchLimiter`
+  （`app.rate-limit.search-per-min: 10`）判于 `q` 校验之前，键 `u:<sub>`/`ip:<clientIp>`；
+  `error-codes.md` **零新增行**（只改 `VALIDATION_FAILED`/`RATE_LIMITED` 两行的产生方与语义列）、
+  契约快照 **`+48/−0`**（唯一新 operation `operationId: searchDocuments`，如实申报 200/400/429）、
+  `ResponseShapeWhitelistTest` 锁 `items` 恰七键；前端/BFF/埋点零改动。验证：新增 7 类 **25 例**
+  （Keyword 7 / Hybrid 3 / Fusion 3 / Projection 1 / Degrade 4 / Endpoint 4 / RateLimit 3），
+  `sh scripts/check.sh` **`RESULT: PASS`**（1m52s，surefire 汇总 **92 类 / 544 tests / 0 failures /
+  0 errors / 6 skipped**）。**§4 真实相关性与召回率、400 chunk 规模之外的性能观察点因缺
+  `AI_EMBED_*` 凭据未执行，登记为「待执行」且未造数**（`qa/AiStubServer` 的 `/embeddings`
+  恒 `[1,0]`，桩向量不能当观测）。**实现期自补并回写规格一处**：两腿均未达门槛、按 R3 仍以
+  `fused > 0` 保留的弱命中项按较大贡献腿命名 `matchedBy`（向量腿降级为 0 分时不得记 `vector`），
+  已同步 delta R2 与 design D3；`harness/env.md` 同轮登记跑测两项本机前置（Redis `:6379`、
+  MySQL `max_connections ≥ 400`）。
 
 - **`expand-rag-knowledge-base/`** — **已批准（2026-12-28，原话「批准并实现」）并已于同日归档**。
   立论事实（dev 库实跑普查）：`index_outbox` **57 行全 PENDING**（DONE 0 / FAILED 0）、
@@ -131,6 +174,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-28-add-semantic-search/` — 公开文档级混合检索 `GET /api/v1/search?q=`（**新建能力 `specs/search` R1–R8 / S1.1–S8.2**；2026-12-28 用户「批准并实现」，proposal 六点定调按默认口径放行；design D1–D9）。**零迁移、零新依赖、零新增顶层错误码、前端/BFF/埋点零改动**：①向量腿**即 `qa/RagSearchService` 本体**（`MAX(indexVersion)` 原子快照 + 维度守卫 + 应用层 cosine + `CANDIDATES=12` 一字未改），只是把 `Hit`/`ChunkView`/`Snapshot`/`snapshot()`/`rank` 开成公共接缝，`qa` 行为零变更；②关键词腿用同一快照 `chunkText` 的应用层**查询二元组码点覆盖**（`KEYWORD_CAP=20`、`KEYWORD_MIN=0.5`），换取"零 `FULLTEXT` 迁移"，代价是它不是词频/倒排而是覆盖度——此取舍写死在 design D2；③融合 `fused = max(vectorScore, keywordScore)`、关键词低于门槛不入融合、`fused == 0` 丢弃，文档去重键沿用 `CitationComposer` 的 `sourceType + "\u0001" + sourceId` 留最高分 chunk，同分取最小 `chunkIndex`，排序 `fused DESC, sourceType ASC, sourceId ASC`、上限 10；④标题与对外定位符只走四类既有 `metaSql`，meta 缺失的候选**当场剔除**（幻影剔除），`excerpt` 取最高分 chunk 文本按码点截 200 + `…`；⑤**零 PV 写入、零 `ai_query_log`、不调 `GuidesService.detail`/`card`**——这三处在控制器之外调用也会记 PV，故投影刻意只碰 SQL；⑥向量腿降级（嵌入未配置 / 调用异常 / 混版维度）绝不阻断关键词腿、不返 5xx，且降级结果里不得出现 `matchedBy: "vector"`；⑦`PERMIT_ALL_GET` 逐条追加**精确** `/api/v1/search`（`/api/v1/search*` 会把同路径 POST 一起放行，实测以 POST 401 钉住）+ 新桶 `searchLimiter`（`app.rate-limit.search-per-min: 10`）判于 `q` 校验之前，已认证键 `u:<sub>`、匿名键 `ip:<clientIp>`，两者各得独立预算。（完成：TDD 红→绿，新增 7 类 **25 例**（Keyword 7 / Hybrid 3 / Fusion 3 / Projection 1 / Degrade 4 / Endpoint 4 / RateLimit 3），向量播种用 `@MockitoBean EmbeddingClient` 绕开恒返 `[1,0]` 的 `qa/AiStubServer`；`sh scripts/check.sh` **`RESULT: PASS`**（1m52s），surefire 汇总 **92 类 / 544 tests / 0 failures / 0 errors / 6 skipped**；契约门：`ResponseShapeWhitelistTest` 锁 `items` 恰七键，`contract.snapshot.json` **`+48/−0`**、唯一新 operation `operationId: searchDocuments`（改名避与 `UserProfileController.search` 撞成 `search_1`）申报 200/400/429；`error-codes.md` **零新增行**，仅改 `VALIDATION_FAILED`（读面唯一例外：`q` 缺省/纯空白/超 200 codepoint）与 `RATE_LIMITED`（新增 `/search-per-min 10` 桶）两行的产生方与语义列。**§4 真实相关性/召回率与 400 chunk 规模外的性能观察点因本机无 `AI_EMBED_*` 凭据未执行，如实登记「待执行」、未造数、未新增评测 harness**。实现期自检修正四处（`RagSearchService` 两入口降级前置抽 `embedOrNull`；`SecurityConfig` 注释里的 HTML 标签；弱命中项 `matchedBy` 命名规则回写 delta R2 与 design D3——该规则是实施期自补、当时 spec 未覆盖的灰带；跑测两项本机前置回写 `harness/env.md`），刻意保留两处既有重复（`SearchService.metaSql` 与 `qa/AskService.metaSql` 同源四类 SQL；`SearchController.clientIp` 全仓已有 8 处同名私有方法）。**跑测期两次非代码拦路石**：Redis 未在 `:6379` 运行、MySQL 默认 `max_connections=151` 被"按属性集缓存多个 Spring 上下文 × Hikari 池"耗尽，均以少数测试类整批 `Failed to load ApplicationContext` 的面貌出现，处置与判据已登记 `harness/env.md`。）
 
 - `archive/2026-12-28-upgrade-ai-chat-window/` — `/ask` 聊天窗升级（模块四既成事实缺口补齐，零迁移零新依赖）：S9.1 滚动跟随（贴底 ≤80px 判据收 `lib/chat.ts/shouldFollowScroll`，上翻即停 + 「回到最新消息」）、S9.2 停止生成（`abort()` 后已收文本落一条 assistant 消息、不发 `ai_answer_shown` 改发 `ai_answer_stop`、**零服务端改动**——`AskFlowTest` 早已钉死断连后照常冲刷落库）、S9.3 `?session=<id>` 深链（`router.replace` 同步、404 原地提示并清参数、不跳 `/login`）、S9.4 可达性与呈现（`role="log"`+`aria-live` 且播报节流 ≥1200ms、`<time dateTime>` 按 locale 格式化、复制入口、`maxLength=2000`、样式全量收敛到 `AskChat.module.css` 并修掉 A1 水合违规，窄屏 ≤840px 侧栏折叠为顶部横向条）＋ S2.6 `done` 帧新增布尔 `contextTruncated`（后端多取 1 条只为如实申报，装配行数与答案内容不变、不落库）＋ S2.7 `DELETE /api/v1/chat/sessions/{id}`（204 空体、单事务先删 `chat_messages` 再删 `chat_sessions`、`chat_images`/`ai_query_log` 零级联、非本人与不存在同形 404、重复删第二次自然 404）（2026-12-28 用户「批准并实现」；完成：`sh scripts/check.sh` **`RESULT: PASS`**（backend **494 tests / 0 failures / 5 skipped** + `tsc --noEmit` 无输出 + vitest **305 passed**）、`npm run build` 列 `/ask` 为 `ƒ`、契约快照 `contract.snapshot.json` 仅 +59 行（新 delete operation，`operationId: deleteSession`，响应 204/401/403/429 与同族写端点同形）、活体探针取证（`done` 帧带 `contextTruncated`、删 204→重删 404→messages 404、带 `x-bff-client: 1` 经 :3000 BFF 删 204、缺该头 403 `BFF_CLIENT_REQUIRED`、`/ask?session=` SSR 200；一次性 OpenAI 兼容桩 + 双服务用完即停，探针账号与会话/消息/`ai_query_log`/`refresh_tokens` 行删净）。行为已合入 `specs/qa`（**ADDED R9 ＋ MODIFIED R1 S1.1 ＋ MODIFIED R2 新增 S2.6/S2.7**），§3.2 帧 schema 的 `done` 行、§1 Out of Scope（删「对话删除」留「对话导出」）、§3.3 404 行场景、§3.4 埋点 `ai_answer_stop` 同轮手工同步；零新增顶层错误码。**实现期更正**：design D8 原称"复用 `globals.css` 的 `:root` 令牌、零新令牌"经核实不成立——`:root` 实际只有 `color-scheme`，调色板按 `UserModule.module.css` 判例在模块容器上声明；spec-delta S2.7 归属主体措辞由 `AuthContext.require().sub()` 更正为"只取自登录态主体（与同控制器其余端点同源）"；`formatChatTime` 把后端 naive ISO 按 UTC 解释并留 `timeZone` 注入口仅供测试，避免断言随 runner 时区漂移）
 
