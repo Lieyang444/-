@@ -6,7 +6,10 @@
 
 ## 进行中
 
-- **`expand-rag-knowledge-base/`** — **待批准（2026-12-28 提案，纯文档，`src/` 零改动）**。
+（本目录当前无进行中 change。最近一件 `expand-rag-knowledge-base` 已于 2026-12-28 归档，
+其立论事实与实现记录见下与 `archive/2026-12-28-expand-rag-knowledge-base/`。）
+
+- **`expand-rag-knowledge-base/`** — **已批准（2026-12-28，原话「批准并实现」）并已于同日归档**。
   立论事实（dev 库实跑普查）：`index_outbox` **57 行全 PENDING**（DONE 0 / FAILED 0）、
   `doc_embeddings` **0 行**、`MAX(indexVersion)` NULL，而 57 恰等于 published guides 35 + cards 22
   ⇒ 索引消费者从未执行过一次，每次提问都走 `specs/qa` R4 S4.1 兜底轨、`citations` 恒为空数组。
@@ -28,8 +31,17 @@
   `VectorSearchBenchmarkTest` 已钉的 400 chunk ⇒ **D3/D5「不引向量库、不换 ANN」维持**；
   阈值 0.5/0.3 本轮一个数字不改（等 `qa-recall` 出数后另案）；SSE 帧与 `citations` 五字段零改动；
   UGC（posts/两类评论）不入索引（A4 审核闸门）。
-  **需用户定调三点**（见 proposal 批准节）：①`article` 做不做（dev 存量 0 行，纯为将来铺路）；
-  ②`slug` 语义澄清为"对外定位符"（article 用 id）以换取帧字段零增删；③确认本轮不调阈值。
+  **需用户定调三点**（见 proposal 批准节，用户裁决：①做 ②认 ③确认）：①`article` 做不做（dev 存量
+  0 行，纯为将来铺路）；②`slug` 语义澄清为"对外定位符"（article 用 id）以换取帧字段零增删；
+  ③确认本轮不调阈值。
+  落地结果：delta 已合入 `specs/guides`（**MODIFIED R7 整块** S7.1/S7.2/S7.4 改写 +
+  S7.6/S7.7/S7.8/S7.9 新增，**ADDED R12** 索引运维面）与 `specs/qa`（**MODIFIED R3 整块**：
+  S3.1 维度守卫、S3.2 四类来源与"五字段零增删"、S3.3 探测面、S3.4 维度归口、**新增 S3.5** 评测轨），
+  并同轮手工同步 `specs/guides` 模块边界覆盖⑦/⑫与依赖现状、§数据结构 V26 登记、`specs/qa` §1
+  In Scope 与 §3.1 表形状扩张；`specs/error-codes.md` 零改（如实测）。
+  `sh scripts/check.sh` RESULT: PASS（518 例 0 失败）＋ 活体探针（health 七键 / reindex 连点
+  `enqueued:0` / 探测面两态）。**§7 首次真实排空与阈值观察因缺 `AI_EMBED_/AI_CHAT_/AI_MODERATION_`
+  三组凭据未执行，登记为「待执行」且未造数**——索引在 dev 仍 0 行，"配完即生效"这一刀只到门口。
 
 （`upgrade-ai-chat-window` 已于 2026-12-28 归档（delta 已合入 `specs/qa` **ADDED R9 ＋ MODIFIED R1 S1.1／R2 S2.6、S2.7**，并同轮手工同步 §3.2 帧 schema、§1 Out of Scope、§3.4 埋点）；
 `polish-profile-page-ux` 已于 2026-12-28 归档（delta 已合入 `specs/users` R4）；`add-user-module`、`close-spec-coverage-gaps`、`add-spot-ranking-page-and-api`、`refine-ranking-cache-ttl-and-eviction`、`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 归档。）

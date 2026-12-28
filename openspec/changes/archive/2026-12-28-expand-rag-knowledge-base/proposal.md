@@ -159,14 +159,17 @@ doc_embeddings : 0 行，MAX(indexVersion) = NULL
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户于 2026-12-28 批准（原话「批准并实现」），同意进入实现。
 
-**需用户定调的三点（定了才动 `src/`）**：
+**定调三点的落定结果**：
 
-1. **语料面扩到哪一步**：`attraction`（事实卡口径，即本文取定的方案）与 `article` 是否都做？
-   `article` 当前 dev 库存量 **0 行**，做了是"零存量、纯为将来铺路"（代价：一个装配分支 + 三处入队点
-   + 引用卡第 4 类）。若只想要"立刻能答对"，可以只做 `attraction`。
-2. **`slug` 语义澄清**：`citations` 帧五字段零增删，把 `slug` 定义为"对外定位符"（article 用 id）。
-   另一条路是给帧加一字段（如 `locator`），但那要动 §3.2 定版契约并双侧换帧测试（判例：
-   `upgrade-ai-chat-window` 为一个布尔字段就动了 §3.2 + 双向契约测试）。本文取前者。
-3. **阈值**：确认本轮**不调** 0.5/0.3，等 `qa-recall` 出数后另案。
+1. **语料面**：`attraction` **与** `article` **都做**（用户选项原文「attraction + article 都做」）
+   ⇒ `V26` 一次把两表 `sourceType` ENUM 加宽到四值，不做两次迁移。`article` 按本文取定方案执行
+   （dev 库存量 0 行属已知事实，本轮为将来铺路面）。
+2. **`slug` 语义**：随整体方案一并批准 ⇒ `citations` 帧五字段零增删，`slug` 为对外定位符
+   （article 取 `articles.id`），§3.2 定版帧 schema 不动。
+3. **阈值**：随整体方案一并批准 ⇒ 本轮 `ANSWER_MIN`/`ANSWER_MAX`/`CARD_MIN`/`CARD_MAX`
+   四枚常量零改动，`S4.1` 次级回落池仍只认 `card`；调参等 `qa-recall` 出数后另立 change。
+
+实现自 tasks 1.1 起。
+

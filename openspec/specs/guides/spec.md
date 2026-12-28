@@ -12,16 +12,20 @@
 
 **覆盖：** ①攻略列表（city+tag 筛选） ②攻略详情四区块 ③场景卡详情 ④stale 判定
 ⑤admin CRUD（cities/tags/attractions/guides/scene_cards） ⑥状态机+发布闸门+修订日志
-⑦RAG 索引管道（outbox→切块→嵌入→原子换版） ⑧PV 异步记录（visitor 日去重）
+⑦RAG 索引管道（outbox→按 sourceType 装配→切块→嵌入→原子换版；语料四类
+{guide,card,attraction,article}，R7） ⑧PV 异步记录（visitor 日去重）
 ⑨景点图集（`attraction_images` 行表：admin GET/PUT 整组替换 + 详情 images 读面，R9）
 ⑩景点↔帖子关联（`attraction_posts` 复合 PK 行表：admin GET/PUT 整组替换 + 详情 relatedPosts
 与 home 帖详情 attractions 双读面，R10）⑪列表可选排序（`sort` 白名单两值 + 分页按排序分轨，
-R11）。
+R11）⑫RAG 索引运维面（`GET /api/v1/admin/index/health` 观测 + `POST /api/v1/admin/index/reindex`
+重建触发，R12——复用 outbox 路径，零新表零新错误码零新限流桶）。
 **明确不做（本期）：** UGC 投稿、内嵌地图（外链代替）、评分评论、版本回滚 UI、POI 爬虫、
 卡片多语言、过期自动下架、富文本编辑器、行前 checklist 的 AI 生成（`checklist` 由运营手填，
 发布闸门不校验其非空，无"生成待确认"中间态——2026-12-25 校准产品草案 §2.1 第 2 项，见
 `drafts/attraction-guides/spec.md` D4）。
-**依赖现状：** operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布（S7.4）。**被依赖：** add-ai-assistant（语料）、add-home-feed（榜单/推荐读 `page_view_stats`）。
+**依赖现状：** operator = JWT sub ∈ `ADMIN_USER_IDS`（env 逗号分隔，拦截器每请求读 Environment，轮换免重启；空白名单=全员 403 安全默认）；embedding 未配置时索引管道积压不阻塞发布，但积压量/最老积压时长/当前版本与维度经 R12 健康面可见
+（S7.4：不报错不等于看不见）。**被依赖：** qa（问答语料四类 {guide,card,attraction,article}，
+`specs/qa` R3 引用面口径）、add-home-feed（榜单/推荐读 `page_view_stats`）。
 
 ## Requirements
 
@@ -94,11 +98,55 @@ R11）。
 
 ### Requirement: R7 RAG 索引管道
 
-- **S7.1 发布/更新触发**：转 published 或 published 内容 PATCH 的**同事务**写 `index_outbox`（sourceType∈{guide,card}，op=UPSERT，version++；景点本身不入索引）；消费者异步：Markdown 切块（目标 800 码点、重叠 100、标题边界优先，emoji 码点不劈叉）→ 嵌入 → 按 `(sourceType,sourceId,newVersion)` 整批写入 → 提交点后删旧 version 行（**按文档原子换版**，检索只见单一版本）。
-- **S7.2 下线触发**：同事务 op=DELETE；消费者删除该文档全部向量行。
-- **S7.3 嵌入失败**：单文档退避重试（1m/5m/15m/1h/6h）5 次后进死信（outbox=FAILED+error 日志含 MDC traceId）；**攻略公开读全程不受影响**（内容可用性优先于索引新鲜度——裁决记录）。
+- **S7.1 发布/更新触发**：转 published 或 published 内容 PATCH 的**同事务**写 `index_outbox`
+  （sourceType∈{guide,card,attraction,article}，op=UPSERT，version++）；景点与文章本轮纳入触发面：
+  `attractions` 的 publish／（已 published 态）PATCH／offline 三处 SHALL 入队（此前该三处**零入队**，
+  景点侧从未产生过 outbox 行），`articles` 的 create(published)／update(进出 published 或正文改动)／
+  delete SHALL 入队；`draft` 态内容 SHALL NOT 产生任何 outbox 行（与 `specs/articles` 的 draft
+  存在性零泄漏同口径，索引 SHALL NOT 成为该口径的旁路）。入队口径两处同源，SHALL NOT 复制两套
+  `COALESCE(MAX(version),0)+1` SQL。消费者异步：按 sourceType 装配正文文本（guide/card 取 `bodyMd`，
+  attraction 取事实卡文本见 S7.6，article 取标题+正文见 S7.7）→ Markdown 切块（目标 800 码点、
+  重叠 100、标题边界优先，emoji 码点不劈叉）→ 嵌入 → 按 `(sourceType,sourceId,newVersion)` 整批写入
+  （每行 SHALL 落 `dimension`=该向量长度）→ 提交点后删旧 version 行（**按文档原子换版**，
+  检索只见单一版本）。
+- **S7.2 下线触发**：同事务 op=DELETE；消费者删除该文档全部向量行。**装配结果为空文本 SHALL 等价于
+  op=DELETE**（删旧行、不写新行、outbox 置 DONE）：UPSERT 遇空装配若只置 DONE 而不删旧行，
+  旧版本向量会继续可检索，形成"内容已空/已下架却仍被引用"——比答不出更伤。
+  `articles` 为硬删表（`specs/articles` DELETE 端点真删行），故"源行消失"在本文是正常态而非数据事故，
+  SHALL NOT 一律按死信处理。
+- **S7.3 嵌入失败**：单文档退避重试（1m/5m/15m/1h/6h）5 次后进死信（outbox=FAILED+error 日志含 MDC
+  traceId）；**攻略公开读全程不受影响**（内容可用性优先于索引新鲜度——裁决记录）。
 - **S7.4 无 embedding 配置**：outbox 积压不报错、不阻塞发布；配置就绪后自动排空（drainBatch）。
-- **S7.5 一致性口径**：本地环境发布→消费侧可检索 ≤60s（实测秒级）；问答侧引用可达闭环归 add-ai-assistant。
+  **"不报错"SHALL NOT 等于"看不见"**：积压量、最老积压时长、失败数、当前索引版本与维度
+  SHALL 经 R12 健康面可见。机理登记：`drainBatch()` 未配置时直接 `return 0`（不置状态、不计数），
+  因此"配错变量名"这类事故在零观测面下与"什么都没发生"完全同形——本条是 S7.4 的成立前提而非附带说明。
+- **S7.5 一致性口径**：本地环境发布→消费侧可检索 ≤60s（实测秒级）；问答侧引用可达闭环归
+  add-ai-assistant。
+- **S7.6 景点事实卡装配**：`attraction` 的语料 SHALL 为由 `attractions` 结构化字段派生的**事实卡文本**，
+  口径固定为：字段序固定（名称 → 城市 → 开放时间 → 到达方式 → 票价 → 短导语 → 地址），每字段渲染为
+  一行 `字段名: 值`，**NULL/空字段整行跳过**（实测覆盖非 100%：published 35 个中 `ticketPriceNote`
+  35/35、`transport` 34/35、`description` 34/35、`openHours` 24/35）；`openHours`
+  （`[{day,open,close}]` ≤7）与 `transport`（`[{mode,line,station,note}]` ≤6）SHALL 展开为可读行而非
+  JSON 字面量；SHALL NOT 拼接任何 `bodyMd`（攻略正文由 `guide` 语料承载，两者不重叠）。
+  同景点的事实卡与该景点的攻略是**不同 sourceType**，`uq_chunk` 含 `sourceType` ⇒ 互不覆盖、
+  互不去重，允许在同一答案里同时被引用（一条给"怎么逛"、一条给"几点开门"）。
+  **裁决沿革登记**：`drafts/attraction-guides/spec.md` D6 原裁「景点本体不入索引，会产出噪声 chunk」，
+  其动机（异构字段直切成块确实产噪声）保留，但其立论前提（景点行只有名称+空壳字段）已被上组覆盖率
+  实测推翻；本条的回应是**改装配口径而非推翻结论**——渲染为自含语义的行式事实卡后，单个 chunk 内
+  不再混装异构字段。
+- **S7.7 文章装配**：`article` 的语料 SHALL 为 `articles.title` 一行 + `articles.content` 原文
+  （`content` 即 Markdown 源，MEDIUMTEXT），SHALL NOT 剥离 Markdown 标记（与 guide/card 同口径：
+  索引存原文、渲染侧转义）；仅 `status='published'` 可入索引，`draft` SHALL NOT 产生 outbox 行，
+  `draft→published` 入 UPSERT、`published→draft` 入 DELETE。
+  UGC 面（`posts`/`comments`/`article_comments`）SHALL NOT 入索引——A4 上线闸门（审核未接线不得公开
+  部署 UGC，`specs/community` R 末与 `specs/articles` A4），且"进索引"等于给审核面开旁路：
+  命中 chunk 会原样进 prompt 并被复述进答案。
+- **S7.8 维度一致性**：`doc_embeddings` SHALL 落 `dimension SMALLINT UNSIGNED NOT NULL`
+  （=该行向量长度，写入时取，禁止事后推断）；同一 `(sourceType,sourceId,indexVersion)` 批次内维度
+  SHALL 一致；换 embedding 模型后旧行 SHALL NOT 与新查询向量混算——消费侧守卫见 `specs/qa` R3 S3.1
+  （不等长 SHALL 判为"未发生检索"而非算出分数）；运维侧 SHALL 经 R12 看到当前维度并触发 S7.9 重灌。
+- **S7.9 全量重建**：SHALL 经 R12 的 reindex 端点触发，且 SHALL 复用本 Requirement 的 outbox 路径
+  （退避、死信、原子换版、`LIMIT`/轮询限速），SHALL NOT 另起第二条索引写入路径（批量脚本或独立任务）。
 
 ### Requirement: R8 全局防线
 
@@ -204,6 +252,30 @@ R11）。
 - **THEN** 400 `VALIDATION_FAILED` 且 `fieldErrors[].field="sort"`（`pv`/`rating`/`favorite`
   属 change 2 未开区间，现值集恰 {publishedAt, nameEn}，登记）
 
+### Requirement: R12 RAG 索引运维面
+
+系统 SHALL 提供 operator 专属的索引健康读面与重建触发面，使 R7 S7.4 的"不报错"不再等于"看不见"。
+
+- **S12.1 健康读面**：`GET /api/v1/admin/index/health` → 200
+  `{configured, indexVersion, dimension, documents, chunks, outbox:{pending,done,failed,
+  oldestPendingSeconds,maxAttempts}, lastError}`。`configured` 取嵌入端点判据（`model` + `base-url`
+  齐备，同 S7.4）；`indexVersion` 取当前单一索引版本；`documents`/`chunks` 取该版本下的文档数与 chunk
+  数；`dimension` 为该版本内一致的向量维度，**库内维度不一致时 SHALL 报 `null`** 并在 `lastError`
+  位置给出 `mixed-dimension` 标记串；`lastError` 取最近一条 FAILED 行的 `lastError`（无则 `null`，
+  原样 ≤500 码点）。**未配置或空库 SHALL 返回 200 带 `null`/0 计数，SHALL NOT 返回 5xx**
+  （观测面不得因"没料"而失败，与 R8「PV/embedding 异常永不升级为 5xx」同源）。
+- **S12.2 全量重建**：`POST /api/v1/admin/index/reindex` → 200 `{enqueued, configured}`。
+  SHALL 对当前全部可索引文档（published 的 guides/cards/attractions + published 的 articles）
+  按 S7.1 入队 UPSERT；SHALL NOT 引入第二套批量嵌入路径（D7 口径）；SHALL 幂等——已存在
+  `PENDING`/`FAILED` 行的文档 SHALL NOT 重复入队（连续两次调用第二次的 `enqueued` SHALL 为 0，
+  避免重复计费）；`configured=false` 时 SHALL 照常入队（S7.4 排空语义）并在响应体如实报
+  `configured:false`，SHALL NOT 为此新增 4xx 错误码（"补配后自动排空"是既有正确行为，不是错误）。
+- **S12.3 门禁与限流**：两端点 SHALL 落在 `/api/v1/admin/**` 的 operator 门（`ADMIN_USER_IDS`）内，
+  匿名 401、非 operator 403；SHALL 复用 R8 既有 admin 桶（30 次/min/operator），
+  SHALL NOT 新增限流桶、SHALL NOT 新增顶层错误码。
+- **S12.4 观测零扰动**：本 Requirement SHALL NOT 改变 `ai_query_log`、PV 记录、`index_*` 既有日志
+  语义，SHALL NOT 改变 S7.3 的退避档位与死信判据。
+
 ## 数据结构（MySQL 8.4，utf8mb4_0900_ai_ci；列驼峰）
 
 迁移：`V3__content.sql`（cities/tags/attractions/attraction_guides/attraction_tags/scene_cards/guide_revision_log/page_view_stats/page_view_visitors/index_outbox/doc_embeddings）+ `V4__seed_content.sql`（仅 main profile `db/seed` 通道；test profile 钉回仅 migration）。表形状见归档 change §3（逐字一致，另 `page_view_visitors` 为 PV 去重存在性键、`doc_embeddings` 形状取 ai-assistant spec §3.1 首写提前建）。
@@ -211,6 +283,7 @@ R11）。
 关联：`V18__attraction_relations.sql`（`attraction_posts`：**复合 PK `PRIMARY KEY(attractionId,postId)`**（无代理 id——D1 行表裁决，同一帖在同一景点下不可能两行，去重是结构性的而非校验性的）、`sortOrder SMALLINT NOT NULL`、`createdAt DATETIME(3)`；`idx_ap_attr_order(attractionId,sortOrder)`（景点侧读，R2 S2.9）+ `idx_ap_post(postId)`（帖侧反查，home R5）；双向 FK →attractions/posts）＋ 同迁移 `ALTER TABLE attractions ADD description VARCHAR(300) NULL`（纯加列，R2 S2.1 / R6）+ `db/seed/V19__seed_attraction_relations.sql`（34 篇 description 人工短句 + V6 种子帖 ↔ 对应景点互挂，仅 dev `db/seed` 通道，V10/V17 同法；**撇号必须 `''` 转义**——V17 事故登记）。
 图集：`V16__attraction_images.sql`（`attraction_images`：`id CHAR(36)` PK、`attractionId CHAR(36) NOT NULL` FK→attractions、`url VARCHAR(500) NOT NULL`、`alt VARCHAR(200) NULL`、`sortOrder SMALLINT NOT NULL`、`createdAt DATETIME(3)`；`uk_img_attr_url(attractionId,url)` + `idx_img_attr_order(attractionId,sortOrder)`，R9/D1 行表裁决）+ `db/seed/V17__seed_attraction_images.sql`（34 景点 × 3 张 picsum 异角度 = 102 行，alt 人工整理含 `''` 撇号转义，仅 dev `db/seed` 通道，V10 同法）。
 景点参与面：`V22__attraction_engagement.sql`（`attraction_comments` + `attraction_favorites`，真 FK→attractions/users、复合 PK、软删与审核位；S1.1/S2.1 的 `tags` 投影复用本能力既有的 `attraction_tags` 表，端点与判定见 specs/spots R8/R9）。
+RAG 语料面：`V26__rag_knowledge_base.sql`（`index_outbox.sourceType` 与 `doc_embeddings.sourceType` 两处 `MODIFY COLUMN … ENUM('guide','card','attraction','article')`——旧 2 值域的严格超集，既有行零影响、零回填；`doc_embeddings ADD COLUMN dimension SMALLINT UNSIGNED NOT NULL`，S7.8 维度守卫的数据面）＋ 观测/重建面 `AdminIndexController`（R12，零新表零新错误码零新限流桶）。**上线次序**：装配分支（`IndexConsumer.bodyOf` 的 attraction/article case）必须晚于本迁移——先上代码会被 ENUM 判 1265 Data truncated。
 
 ## 验收（归档时全绿）
 
@@ -219,3 +292,4 @@ R11）。
 - [x] R9/S2.8 景点图集（add-attraction-images，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-images/tasks.md：`AttractionImagesTest` 6/6（门/整组替换/判定顺序/校验矩阵/读面投影/draft 防探测）＋ `SchemaMigrationTest` V16 表形 ＋ 白名单键集（GET/PUT `items`→`{id,url,alt,sortOrder}`）＋ OpenAPI 快照 ＋ 后端全量 389 绿 ＋ 前端 `gallery.test.ts` 5例/241 全绿 ＋ V17 种子 dev 库 102 行/34 景点 ＋ 活体取证（admin PUT→详情投影仅{url,alt}→前端渲染 lazy+alt 兜底→违例 INVALID_IMAGE_URL/TOO_MANY_IMAGES→复原）＋ `sh scripts/check.sh` RESULT: PASS
 - [x] R10/R11/S2.9 + R6 description（add-attraction-relations，2026-12-26）— 证据见 archive/2026-12-26-add-attraction-relations/tasks.md：`AttractionRelationsTest` 11/11（写面门+GET/PUT 整组替换+判定顺序 413→MALFORMED→UNKNOWN_FIELD→404→条目、校验矩阵 TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID、offline 可挂链、relatedPosts 投影、description 标量、draft 防探测、帖侧 attractions 投影、三态 404 字节一致）＋ `GuidesSortTest` 8/8（缺省轨零漂移、offset 参数缺省轨 400、nameEn 定序+决胜位、筛选共存、页参越界、跨轨游标 INVALID_CURSOR、非法 sort 值集）＋ `SchemaMigrationTest` V18 表形/加列 ＋ 白名单键集（详情四键 / attraction 十二键 / relatedPosts 三键 / admin posts `{items}`×三键 / 帖详情十一键）＋ OpenAPI 快照重生成（162 行纯新增：新路径 + `sort/page/size`）＋ 后端全量 405 绿 ＋ V19 种子 dev 库 34/34 description ＋ 活体取证（V18/V19 首启→PUT 三帖→详情 relatedPosts 滤 offline→帖详情 attractions 滤 draft→违例五连→双轨排序→复原 12 行）＋ `sh scripts/check.sh` RESULT: PASS
 - [x] R1 S1.1 / R2 S2.1 `tags` 投影（connect-spots-to-backend，2026-12-27）— 证据见 archive/2026-12-27-connect-spots-to-backend/tasks.md：`GuidesQueryTest` 批量投影与键集断言 ＋ `ResponseShapeWhitelistTest`/`AttractionRelationsTest` 键序钉位（列表卡片 8 键、详情 attraction 13 键，`tags` 紧随 `cityCode`）＋ OpenAPI 快照结构化差集（既有操作/状态码 0 丢失）＋ 后端全量 `mvn test` 绿 ＋ `sh scripts/check.sh` RESULT: PASS
+- [x] R7 语料面扩张（S7.1/S7.2/S7.4/S7.6/S7.7/S7.8/S7.9）+ R12 索引运维面（expand-rag-knowledge-base，2026-12-28）— 证据见 archive/2026-12-28-expand-rag-knowledge-base/tasks.md：`SchemaMigrationTest` V26 枚举加宽+`dimension` 列 ＋ `ArticleIndexTest`/`IndexPipelineTest`（景点事实卡装配、文章装配、空装配≡DELETE、四类入队点）＋ `IndexAdminHealthTest`（health 七键/outbox 五键、未配置与空库 200、reindex 连点 `enqueued:0`、匿名 401/非 operator 403）＋ `ResponseShapeWhitelistTest` 键集 + OpenAPI 快照结构化差集（op 100→102、既有 op 零改动）＋ 活体探针（health `200` 七键 + `pending:57`/`oldestPendingSeconds:358250`、reindex 1st `enqueued:35` 2nd `enqueued:0`、探针数据已清净）＋ `sh scripts/check.sh` RESULT: PASS（518 例 0 失败）。**S7.9 的真实排空与阈值观察待 `AI_EMBED_*` 具备后执行**（登记于该 tasks §7，未造数）
