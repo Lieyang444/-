@@ -6,6 +6,31 @@
 
 ## 进行中
 
+- **`add-ai-writing-and-attraction-tools/`** — **提案待批准（2026-12-29 立，未获批准不进入实现）**。
+  两块能力共用一块新基座：①发帖 AI 辅助（`POST /api/v1/ai/assist`，`kind ∈ {title,tags,polish}`，
+  纯无状态、零落库、零迁移 ⇒ `specs/articles` **ADDED R9**，S9.1–S9.9）；
+  ②AI 助手查景点（流式生成**之前**的非流式 tool resolve pass，≤2 轮 ⇒ `specs/qa` **ADDED R10**，
+  S10.1–S10.7）。
+  三条立论前提已逐条取证并**与需求字面冲突，须在提案评审时定调**：
+  ①「发帖」在现状只有 articles 有写面（`post/PostController.java:69/78/85`；社区 `posts` 只有两条 GET、
+  帖子仅由 seed 写入、community R3 明写只读）⇒ AI 辅助只能落 `/articles/create`；
+  ②「注册 Function Calling Bean」在本仓**没有可注册的东西**——零 Spring AI 是三处明文判例
+  （`openspec/project.md:27`、`docs/architecture.md:16`、本 README:181），且现有对话抽象
+  `qa/LlmChatClient.java:18` 只有 `stream(List<Map<String,String>>, Consumer<String>)`、
+  `OpenAiLlmChatClient.java:41-45` 请求体逐字三键（无 `tools`、不解析 `finish_reason`），
+  `Map<String,String>` 本身就装不下 `tool_calls` ⇒ 路线二选一：自研 tool loop（零新依赖，本提案按此写）
+  或引入 Spring AI（属架构栈修订，须另立 `revise-stack-*`，本提案整体作废）；
+  ③本机无凭据（`env | grep -c '^AI_'` = 0），且 `qa/AiStubServer` 今天不会回 `tool_calls` ⇒
+  效果类断言（标题质量、润色不改变原意、工具触发率）本轮**不验收**，登记"待执行"、不造数。
+  四个已核实的坑写进了规格：PV 灌水（`GuidesService.detail:385` 与 `card:411` 无条件
+  `pv.recordAsync`，而控制器 `readGate` 只是限流桶——绕开控制器只躲得开限流躲不开 PV）；
+  工具结果不得进 `citations`（五字段含 `score`，工具命中无分数，进引用即伪造分数，违反 2026-12-28
+  刚定版的"零增删"）；AI 建议必须落在提交上限内（`PostService` title ≤200 / tags 每项 ≤50，
+  否则"点采纳后被自家表单拒收"）；AI 产物要进的是一个**今天零审核**的库（`article_comments.verified`
+  无写入方、A4 闸门未闭）⇒ 出服务端前强制过审自保，但不声称关闭 A4。
+  错误码净增 1 面（`MODERATION_UNAVAILABLE` 提升为 HTTP 503），其余全复用；零新依赖、零迁移。
+  **需用户定调四点**见 `proposal.md` 批准节。
+
 （最近一件 `add-semantic-search` 已于 2026-12-28 归档，其立论事实与实现记录见下与
 `archive/2026-12-28-add-semantic-search/`；上一件 `expand-rag-knowledge-base` 同轮归档。）
 
