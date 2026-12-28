@@ -112,6 +112,11 @@ class AskContractTest extends AbstractIntegrationTest {
         assertThat(cits.get(0).path("title").asText()).isEqualTo("Stub Corpus");
         assertThat(cits.get(0).path("score").asDouble()).isCloseTo(0.8, org.assertj.core.api.Assertions.within(0.01));
         assertThat(sse.event("done").json().path("finishReason").asText()).isEqualTo("answered");
+        // S2.6：新会话首问无历史可裁 → 恰三键，contextTruncated=false（恒发布尔，不缺字段）
+        var done = sse.event("done").json();
+        assertThat(done.path("contextTruncated").isBoolean()).isTrue();
+        assertThat(done.path("contextTruncated").asBoolean()).isFalse();
+        assertThat(streamFieldNames(done)).containsExactlyInAnyOrder("event", "finishReason", "contextTruncated");
         // meta 帧内零未知字段（§3.2 字段固定）
         assertThat(streamFieldNames(meta)).containsExactlyInAnyOrder("event", "sessionId", "messageId");
 
@@ -195,6 +200,48 @@ class AskContractTest extends AbstractIntegrationTest {
         var err = sse.event("error").json();
         assertThat(err.path("code").asText()).isEqualTo("LLM_UNAVAILABLE");
         assertThat(err.path("message").isTextual()).isTrue();
+    }
+
+    // ---- S2.6 窗口裁剪可见化（upgrade-ai-chat-window 4.1）：done 如实申报，不改装配 ----
+
+    /** 直插 n 条既有消息（新→旧依次早 1 秒），返回 sessionId。 */
+    String seedSessionWithMessages(String userId, int n) {
+        String sessionId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO chat_sessions (id, userId, title, createdAt, updatedAt) VALUES (?, ?, 'ctx', ?, ?)",
+                sessionId, userId, now.minusSeconds(n + 1L), now);
+        for (int i = 0; i < n; i++) {
+            jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, createdAt) VALUES (?, ?, ?, ?, ?)",
+                    UUID.randomUUID().toString(), sessionId, i % 2 == 0 ? "user" : "assistant",
+                    "m-" + i, now.minusSeconds(n - i));
+        }
+        return sessionId;
+    }
+
+    @Test
+    void windowDropIsDeclaredOnDoneFrameAndWindowItselfStaysTen() throws Exception {
+        String user = register();
+        // 9 条既有 + 本轮 user = 恰好 10 条：窗口没丢东西
+        var exact = AskClient.ask(port, access.get(),
+                "{\"message\":\"Does the window still fit?\",\"sessionId\":\""
+                        + seedSessionWithMessages(user, 9) + "\"}").event("done").json();
+        assertThat(exact.path("contextTruncated").asBoolean()).isFalse();
+
+        // 11 条既有 + 本轮 user = 12 条：最早两条被丢，必须申报
+        String sid = seedSessionWithMessages(user, 11);
+        var sse = AskClient.ask(port, access.get(), "{\"message\":\"And now?\",\"sessionId\":\"" + sid + "\"}");
+        var done = sse.event("done").json();
+        assertThat(done.path("contextTruncated").asBoolean()).isTrue();
+        assertThat(done.path("finishReason").asText()).isEqualTo("answered");
+
+        // 装配口径未动：Prompt 仍只带 10 条——由 stub 收到的 messages 数自证（S2.2 零改动）
+        var prompt = stub.lastBody.get().path("messages");
+        assertThat(prompt).hasSize(12); // system + 语料块 + 10 条窗口（AskFlowTest 同口径）
+        assertThat(prompt.get(prompt.size() - 1).path("content").asText()).isEqualTo("And now?");
+        // 且该事实不落库：chat_messages.truncated 仍只表达 15s 预算截断（S1.3）——取本轮最新那条 assistant
+        assertThat(jdbc.queryForObject(
+                "SELECT truncated FROM chat_messages WHERE sessionId = ? ORDER BY createdAt DESC LIMIT 1",
+                Boolean.class, sid)).isFalse();
     }
 
     @Test

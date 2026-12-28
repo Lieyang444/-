@@ -13,7 +13,9 @@ export type AskFrame =
   | { event: "meta"; sessionId: string; messageId: string }
   | { event: "delta"; text: string }
   | { event: "citations"; items: CitationItem[] }
-  | { event: "done"; finishReason: string }
+  // contextTruncated：本轮装配 Prompt 时确有消息被 10 条窗口丢弃（qa S2.6）。
+  // 接收侧投影式：缺字段/非布尔降级 false（design §0），旧流读新前端不报错。
+  | { event: "done"; finishReason: string; contextTruncated: boolean }
   | { event: "moderated"; reasonCode: string }
   | { event: "error"; code: string; message: string; traceId?: string };
 
@@ -74,7 +76,9 @@ function narrowFrame(j: unknown): AskFrame | null {
         ? { event: "citations", items: o.items as CitationItem[] }
         : null;
     case "done":
-      return str(o.finishReason) ? { event: "done", finishReason: o.finishReason } : null;
+      return str(o.finishReason)
+        ? { event: "done", finishReason: o.finishReason, contextTruncated: o.contextTruncated === true }
+        : null;
     case "moderated":
       return str(o.reasonCode) ? { event: "moderated", reasonCode: o.reasonCode } : null;
     case "error":

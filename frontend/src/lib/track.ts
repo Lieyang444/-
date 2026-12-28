@@ -20,6 +20,8 @@ export const TRACK_EVENTS = [
   "ai_citation_click",
   "ai_feedback_submit",
   "ai_image_upload",
+  // upgrade-ai-chat-window 1.4（qa R9 S9.2：仅用户主动停止时发，断流不发）：
+  "ai_answer_stop",
   // add-posts-frontend（A5 命名法 域_动作）：
   "article_publish",
   // add-community-placeholder（community spec R2，proposal 登记名逐字）：

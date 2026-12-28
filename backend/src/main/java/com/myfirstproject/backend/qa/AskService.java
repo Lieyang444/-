@@ -271,7 +271,9 @@ public class AskService {
                         "fallback", res.topScore(), 0, t0);
                 return;
             }
-            List<Map<String, String>> window = lastWindow(p.sessionId());
+            Window win = lastWindow(p.sessionId());
+            List<Map<String, String>> window = win.rows();
+            boolean ctxCut = win.truncated(); // S2.6：随 done 帧申报，不落库、不改装配结果
             long budgetMs = Long.parseLong(env.getProperty("app.ai.budget-ms", "15000"));
             String finishReason;
             SentenceBuffer sentences = new SentenceBuffer();
@@ -297,7 +299,7 @@ public class AskService {
                 finishReason = "truncated"; // 已冲刷(=已审)片段保留落库（S1.3）；未审余段丢弃（S7.2）
             } catch (OutputFlagged e) {
                 s.moderated("OUTPUT_MODERATED"); // S7.2：已冲刷即已审（逐句即时下发），补发 moderated+done
-                s.done("moderated");
+                s.done("moderated", ctxCut);
                 persistCut(p, flushed, firstTokenMs[0], "moderated", t0, res, cited, 1, 1);
                 return;
             } catch (ModerationDown e) {
@@ -321,7 +323,7 @@ public class AskService {
                 return;
             }
             s.citations(itemsOf(cited)); // 帧序 meta→delta*→citations→done（§3.2；delta=过审整句，S7.2）
-            s.done(finishReason);
+            s.done(finishReason, ctxCut);
             persistAndLog(p, flushed, firstTokenMs[0], finishReason, t0, res, cited);
         } finally {
             if (pinger != null) {
@@ -364,10 +366,17 @@ public class AskService {
     }
 
     /**
+     * 窗口装配结果 + 申报位：`truncated` 只为 S2.6 如实申报——多取 1 条，第 11 条存在即证明
+     * 有消息被丢弃，装配进 Prompt 的行数不变。
+     */
+    private record Window(List<Map<String, String>> rows, boolean truncated) {
+    }
+
+    /**
      * S2.2 最近 10 条（含本轮 user；DATETIME(3)+UUIDv7 双键定序）→ 升序进 Prompt。
      * S5.4：挂图轮以 visionDescription 代图（图片本体永不进 prompt），往轮同样成立。
      */
-    private List<Map<String, String>> lastWindow(String sessionId) {
+    private Window lastWindow(String sessionId) {
         List<Map<String, String>> rows = jdbc.query(
                 "SELECT cm.role, cm.content, ci.visionDescription FROM chat_messages cm"
                         + " LEFT JOIN chat_images ci ON ci.id = cm.imageId"
@@ -378,9 +387,13 @@ public class AskService {
                             ? rs.getString(2)
                             : rs.getString(2) + "\n[uploaded image description]: " + vd);
                 },
-                sessionId, PromptBuilder.WINDOW_MESSAGES);
+                sessionId, PromptBuilder.WINDOW_MESSAGES + 1);
+        boolean truncated = rows.size() > PromptBuilder.WINDOW_MESSAGES;
+        if (truncated) {
+            rows = new java.util.ArrayList<>(rows.subList(0, PromptBuilder.WINDOW_MESSAGES));
+        }
         java.util.Collections.reverse(rows); // DESC 取最近 → 升序进 Prompt
-        return rows;
+        return new Window(rows, truncated);
     }
 
     /**
@@ -392,7 +405,7 @@ public class AskService {
             String finishReason, Double topScore, int offTopic, long t0) {
         s.delta(text);
         s.citations(itemsOf(cards));
-        s.done(finishReason);
+        s.done(finishReason, false); // 兜底轨不装配窗口（S2.2 只作用于 LLM Prompt）→ 恒无裁剪可申报
         jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, truncated, createdAt)"
                         + " VALUES (?, ?, 'assistant', ?, ?, 0, ?)",
                 p.assistantMessageId(), p.sessionId(), text, citationsJson(cards), LocalDateTime.now());

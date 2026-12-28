@@ -228,4 +228,97 @@ class ChatHistoryTest extends AbstractIntegrationTest {
         assertThat(r.status()).isEqualTo(404);
         assertThat(json(r.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
     }
+
+    // ---- S2.7 会话删除（upgrade-ai-chat-window 3.1）：204 幂等语义 / 应用层两条 DELETE / 零级联 ----
+
+    /** 造一条带图带引用带观测行的会话，返回 sessionId。 */
+    String seedDeletableSession(String userId) {
+        String sessionId = seedSessions(userId, 1).get(0);
+        LocalDateTime now = LocalDateTime.now();
+        String imageId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO chat_images (id, userId, mime, sizeBytes, body, visionDescription, expiresAt,"
+                + " createdAt) VALUES (?, ?, 'image/png', 3, X'00', 'a photo', ?, ?)",
+                imageId, userId, now.plusDays(1), now);
+        jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, imageId, createdAt)"
+                + " VALUES (?, ?, 'user', 'q', ?, ?)", UUID.randomUUID().toString(), sessionId, imageId, now);
+        jdbc.update("INSERT INTO chat_messages (id, sessionId, role, content, citations, createdAt)"
+                + " VALUES (?, ?, 'assistant', 'a', '[]', ?)", UUID.randomUUID().toString(), sessionId, now);
+        jdbc.update("INSERT INTO ai_query_log (sessionId, queryText, hit, latencyMs, finishReason, createdAt)"
+                + " VALUES (?, 'q', 1, 10, 'answered', ?)", sessionId, now);
+        return sessionId;
+    }
+
+    Resp del(String path) throws Exception {
+        return send("DELETE", path, "authorization", "Bearer " + access.get());
+    }
+
+    @Test
+    void deleteRemovesSessionAndMessagesOnlyAndReturns204() throws Exception {
+        String user = register("his");
+        String sessionId = seedDeletableSession(user);
+
+        Resp r = del("/api/v1/chat/sessions/" + sessionId);
+        assertThat(r.status()).isEqualTo(204);
+        assertThat(r.body()).isEmpty();
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_sessions WHERE id = ?", Integer.class, sessionId))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE sessionId = ?", Integer.class,
+                sessionId)).isZero();
+        // 零级联：图片行与观测行是既有事实，分别归 R5 S5.2 TTL 清扫与观测解耦管
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_images", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_query_log WHERE sessionId = ?", Integer.class,
+                sessionId)).isEqualTo(1);
+        // 侧栏不再见到它
+        assertThat(json(get("/api/v1/chat/sessions").body()).path("items")).hasSize(0);
+    }
+
+    @Test
+    void deletedSessionReadsAndRenewsAll404AndSecondDeleteStays404() throws Exception {
+        String user = register("his");
+        String sessionId = seedDeletableSession(user);
+        assertThat(del("/api/v1/chat/sessions/" + sessionId).status()).isEqualTo(204);
+
+        Resp again = del("/api/v1/chat/sessions/" + sessionId); // 重复删：404 而非 500
+        assertThat(again.status()).isEqualTo(404);
+        assertThat(json(again.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+
+        Resp msgs = get("/api/v1/chat/sessions/" + sessionId + "/messages");
+        assertThat(msgs.status()).isEqualTo(404);
+        assertThat(json(msgs.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+
+        Resp patch = sendBody("PATCH", "/api/v1/chat/sessions/" + sessionId, "{\"title\":\"ghost\"}",
+                "authorization", "Bearer " + access.get());
+        assertThat(patch.status()).isEqualTo(404);
+        assertThat(json(patch.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+    }
+
+    @Test
+    void deleteForeignOrMissingSessionSharesSameFourOhFourAndKeepsOwnerRows() throws Exception {
+        String owner = register("his");
+        String sessionId = seedDeletableSession(owner);
+        register("his2"); // access 现在是入侵者
+
+        Resp r = del("/api/v1/chat/sessions/" + sessionId);
+        assertThat(r.status()).isEqualTo(404);
+        assertThat(json(r.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+
+        Resp gone = del("/api/v1/chat/sessions/" + UUID.randomUUID());
+        assertThat(gone.status()).isEqualTo(404);
+        assertThat(json(gone.body()).path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+        assertThat(json(gone.body()).path("message").asText())
+                .isEqualTo(json(r.body()).path("message").asText()); // 同形：不暴露"存在但不是你的"
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_sessions WHERE id = ?", Integer.class, sessionId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE sessionId = ?", Integer.class,
+                sessionId)).isEqualTo(2);
+    }
+
+    @Test
+    void anonymousDeleteGetsAuthRequired() throws Exception {
+        Resp r = send("DELETE", "/api/v1/chat/sessions/" + UUID.randomUUID());
+        assertThat(r.status()).isEqualTo(401);
+        assertThat(json(r.body()).path("code").asText()).isEqualTo("AUTH_REQUIRED");
+    }
 }

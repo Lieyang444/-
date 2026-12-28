@@ -24,6 +24,7 @@
 | `ai_citation_click` | 引用卡点击 | `sourceType`、`sourceId` | add-ai-assistant |
 | `ai_feedback_submit` | 答案反馈提交（一次性） | `messageId`、`solved` | add-ai-assistant |
 | `ai_image_upload` | 提问图片上传成功 | `mimeType`、`sizeBytes` | add-ai-assistant |
+| `ai_answer_stop` | 用户主动点「停止」中断流式生成（断流/审核不发；此时不发 `ai_answer_shown`） | `sessionId`、`charsShown` | upgrade-ai-chat-window |
 | `article_publish` | 文章发布/更新成功 | — | add-articles-crud |
 | `community_waitlist_join` | `/community` waitlist 提交成功（含幂等命中） | `already_on_list`（`true`=邮箱已在名单） | add-community-placeholder |
 | `post_vote` | 投票/撤票被后端确认后（`PUT` 用返回的 `value`、`DELETE` 204 记 `none`；失败回滚不计数） | `postId`、`value`（`up`/`down`/`none`） | add-post-engagement-ui |

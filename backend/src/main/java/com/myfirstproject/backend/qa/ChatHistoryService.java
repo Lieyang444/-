@@ -15,6 +15,7 @@ import com.myfirstproject.backend.common.CursorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * R8 会话历史 + R6 反馈（qa spec S8.1/S8.2/S8.4/S6.1/S6.3）。私有性：userId 一律进 SQL/游标
@@ -141,6 +142,22 @@ public class ChatHistoryService {
         out.put("title", row.get("title"));
         out.put("updatedAt", ((LocalDateTime) row.get("updatedAt")).format(ISO));
         return out;
+    }
+
+    // ---- S2.7 会话删除（upgrade-ai-chat-window 3.1）----
+
+    /**
+     * 硬删（design D4）：单事务两条 DELETE，**先子后父**——§3.1 外键恒 RESTRICT、删除走应用层，
+     * 加软删位要给全部读面加谓词，本面唯一诉求是清干净。归属判定复用 requireSession：
+     * 非本人与不存在同形 404（S2.5 防探测），重复删第二次自然落 404 而非 500。
+     * chat_images / ai_query_log 零级联：前者归 R5 S5.2 TTL 清扫（变孤儿行后整行删除），
+     * 后者是观测事实，与业务生命周期解耦。
+     */
+    @Transactional
+    public void delete(String userId, String sessionId) {
+        requireSession(userId, sessionId);
+        jdbc.update("DELETE FROM chat_messages WHERE sessionId = ?", sessionId);
+        jdbc.update("DELETE FROM chat_sessions WHERE id = ?", sessionId);
     }
 
     // ---- S6.1/S6.3 一次性反馈 ----

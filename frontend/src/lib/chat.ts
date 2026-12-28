@@ -3,6 +3,7 @@
 import { apiFetch, ApiError, type ApiErrorBody } from "./api";
 import { feedSse, type AskFrame, type CitationItem } from "./ask";
 import type { CopyKey } from "./copy/en";
+import type { Locale } from "./copy";
 
 export type { CitationItem };
 
@@ -16,6 +17,68 @@ export function validateQuestion(s: string): boolean {
   return n >= 3 && n <= 2000;
 }
 
+/** 输入框硬限（与后端 S1.2 同码点口径：>2000 后端 400，这里先拦住键入）。 */
+export const QUESTION_MAX_CODEPOINTS = 2000;
+
+// —— 聊天窗可测层（upgrade-ai-chat-window 1.1）：本仓无组件渲染测试设施，判据一律收这儿 ——
+export interface ScrollMetrics {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+}
+
+/**
+ * S9.1 跟随判据：用户是否"贴底"。距底 ≤ threshold 视为贴底；
+ * 内容还没超出视口（scrollHeight ≤ clientHeight）恒视为贴底——否则空会话首帧不跟随。
+ */
+export function shouldFollowScroll(s: ScrollMetrics, threshold = 80): boolean {
+  if (s.scrollHeight - s.clientHeight <= 0) return true;
+  return s.scrollHeight - s.scrollTop - s.clientHeight <= threshold;
+}
+
+const ZONE_SUFFIX = /(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/** 后端 createdAt 是 UTC 裸串（ISO_LOCAL_DATE_TIME）：补 Z 成机器可读瞬时（`<time dateTime>`）。 */
+export function chatInstantIso(iso: string): string {
+  if (!iso) return "";
+  return ZONE_SUFFIX.test(iso) ? iso : `${iso}Z`;
+}
+
+/**
+ * S9.4 消息时间显示。timeZone 缺省 = 浏览器时区（组件里就是本地时间）；
+ * 单测传 "UTC" 求确定性——裸串按 UTC 解释，绝不被当成本地时间改写。
+ */
+export function formatChatTime(iso: string, locale: Locale, timeZone?: string): string {
+  if (!iso) return "";
+  const d = new Date(chatInstantIso(iso));
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(timeZone ? { timeZone } : {}),
+    }).format(d);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * S9.4 播报节流：稳定点（首个 token / 流式期间每 ≥ minIntervalMs / 收尾）才写 aria-live 区，
+ * 否则每个 delta 都进播报队列——读屏会被自己的答案逐字轰炸。
+ */
+export function shouldAnnounce(nowMs: number, lastAtMs: number | null, minIntervalMs = 1200): boolean {
+  return lastAtMs === null || nowMs - lastAtMs >= minIntervalMs;
+}
+
+/**
+ * S9.2 用户主动"停止"的收尾口径（收进纯函数便于钉死三件事）：已收文本保留、
+ * 不挂重试（停是人意不是故障）、横幅走 stopped 文案；埋点侧不发 ai_answer_shown 由调用方保证。
+ */
+export function stoppedTurn(text: string): { content: string; bannerKey: CopyKey; retry: null } {
+  return { content: text, bannerKey: "ask.banner.stopped", retry: null };
+}
+
 // —— ask 流消费 ——
 export interface AskHandlers {
   onMeta?: (sessionId: string, messageId: string) => void;
@@ -24,7 +87,8 @@ export interface AskHandlers {
 }
 
 export type AskOutcome =
-  | { kind: "done"; finishReason: string }
+  /** contextTruncated：10 条窗口丢弃过更早轮次（S2.6）→ 该答案下挂常驻提示 */
+  | { kind: "done"; finishReason: string; contextTruncated: boolean }
   | { kind: "moderated"; reasonCode: string }
   /** 流内 error 帧：已收正文由调用方保留（S1.3），code 走 errCopyKey */
   | { kind: "streamError"; code: string }
@@ -111,7 +175,7 @@ function dispatch(
       finish({ kind: "streamError", code: f.code });
       break;
     case "done":
-      finish({ kind: "done", finishReason: f.finishReason });
+      finish({ kind: "done", finishReason: f.finishReason, contextTruncated: f.contextTruncated });
       break;
   }
 }
@@ -162,6 +226,11 @@ export function renameSession(id: string, title: string): Promise<{ id: string; 
     method: "PATCH",
     body: JSON.stringify({ title }),
   });
+}
+
+/** S2.7 会话删除：204 空体；非本人与不存在同形 404 SESSION_NOT_FOUND（ApiError 上抛）。 */
+export function deleteSession(id: string): Promise<void> {
+  return apiFetch<void>(`/chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 // —— 反馈（S6.2 一次性；409 FEEDBACK_LOCKED → 锁定态非错误态）——

@@ -43,8 +43,12 @@ final class AskStream {
         frame(Map.of("event", "citations", "items", items)); // 空数组不发 null（S3.2）
     }
 
-    synchronized void done(String finishReason) {
-        frame(Map.of("event", "done", "finishReason", finishReason));
+    /**
+     * S2.6：`contextTruncated` 如实申报"本轮装配 Prompt 时确有消息被 S2.2 的 10 条窗口丢弃"。
+     * 恒发布尔（不发 null、不发缺字段）——§3.2 禁未知字段，也禁接收侧猜缺省。
+     */
+    synchronized void done(String finishReason, boolean contextTruncated) {
+        frame(Map.of("event", "done", "finishReason", finishReason, "contextTruncated", contextTruncated));
     }
 
     synchronized void moderated(String reasonCode) {

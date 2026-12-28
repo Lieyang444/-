@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +61,14 @@ public class ChatController {
     public Map<String, Object> renameSession(@PathVariable("id") String id, HttpServletRequest req)
             throws IOException {
         return history.rename(userId(), id, raw(req));
+    }
+
+    /** S2.7：删除整条会话（含其消息）。成功 204 无体；非本人与不存在同形 404（防探测）。 */
+    @DeleteMapping("/api/v1/chat/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public ResponseEntity<Void> deleteSession(@PathVariable("id") String id) {
+        history.delete(userId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     /** S6.1/S6.3：成功 204 无体（写状态即全部结果）。 */
