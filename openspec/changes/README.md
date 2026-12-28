@@ -6,7 +6,9 @@
 
 ## 进行中
 
-（无进行中 change。`polish-profile-page-ux` 已于 2026-12-28 归档（delta 已合入 `specs/users` R4）；`add-user-module`、`close-spec-coverage-gaps`、`add-spot-ranking-page-and-api`、`refine-ranking-cache-ttl-and-eviction`、`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 归档。）
+- `upgrade-ai-chat-window/` — `/ask` 聊天窗升级（**提案待批准，零代码改动**）。前提已核实：模块四 AI 助手并非待建功能，`specs/qa` R1–R8 自 2026-12-24 生效（SSE 帧序 `meta→delta*→citations→done`、10 条上下文窗口、游标历史、RAG 引用卡、兜底双轨、fail-closed 审核，`docs/spec-coverage-audit.md` §9 为 ✅34/❌0），故本 change 只做**既成事实缺口的补齐**：滚动跟随与「停止生成」、`?session=` 深链、`DELETE /api/v1/chat/sessions/{id}`（推翻 §1 Out of Scope 的「对话删除」半项）、`done` 帧加 `contextTruncated` 让 10 条窗口裁剪可见、样式收敛到 `AskChat.module.css` 与窄屏折叠、时间戳/复制/播报可达性，并修 `AskPanel.tsx:45` 残留的 A1 水合违规。摘要压缩、跨会话记忆、多实例锁、向量索引（D3/D10 裁决）一律不动。
+
+（`polish-profile-page-ux` 已于 2026-12-28 归档（delta 已合入 `specs/users` R4）；`add-user-module`、`close-spec-coverage-gaps`、`add-spot-ranking-page-and-api`、`refine-ranking-cache-ttl-and-eviction`、`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 归档。）
 
 > **【更正】2026-12-26 那份登记的立论前提是假的，已作废。** 原文写作：
 > 「后续项……`unify-auth-envelope`（capability `api-contract`）——①auth 八个端点的成功体仍是扁平
