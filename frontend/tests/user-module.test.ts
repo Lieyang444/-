@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  BFF_PATHS, INTEREST_TAGS, NOTIFICATION_TYPES, codePointLength, isValidAvatarUrl,
-  isValidBio, isValidDmBody, isValidNickname, notificationHref, notificationLabel,
-  previewOf, avatarInitial,
+  BFF_PATHS, INTEREST_TAGS, NOTIFICATION_TYPES, codePointLength, fieldErrorCopyKey,
+  isValidAvatarUrl, isValidBio, isValidDmBody, isValidNickname, notificationHref,
+  notificationLabel, previewOf, publicProfileFieldErrors, avatarInitial,
 } from "../src/lib/userModule";
 
 describe("userModule pure helpers (add-user-module R1–R4)", () => {
@@ -44,5 +44,36 @@ describe("userModule pure helpers (add-user-module R1–R4)", () => {
     expect(BFF_PATHS.notificationRead("n1")).toBe("/notifications/n1/read");
     expect(BFF_PATHS.conversationMessages("c/1")).toBe("/dm/conversations/c%2F1/messages");
     expect(BFF_PATHS.conversationRead("c1")).toBe("/dm/conversations/c1/read");
+  });
+});
+
+describe("profile form validation helpers (polish-profile-page-ux)", () => {
+  const clean = { nickname: "阿岚", avatarUrl: "https://cdn.test/a.png", bio: "爱逛博物馆", interestTags: ["museums"] };
+
+  it("marks each failing public-profile field with its own copy key", () => {
+    expect(publicProfileFieldErrors(clean)).toEqual({});
+    // 空昵称是"必填"、超长/坏值是"检查该字段"：两种事实不能混成一句
+    expect(publicProfileFieldErrors({
+      nickname: "   ", avatarUrl: "http://cdn.test/a.png", bio: "x".repeat(301), interestTags: [],
+    })).toEqual({
+      nickname: "form.err.required",
+      avatarUrl: "form.err.field",
+      bio: "form.err.field",
+    });
+    expect(publicProfileFieldErrors({ ...clean, nickname: "😀".repeat(41) })).toEqual({ nickname: "form.err.field" });
+    expect(publicProfileFieldErrors({ ...clean, avatarUrl: "https://cdn.test/" + "a".repeat(500) }))
+      .toEqual({ avatarUrl: "form.err.field" });
+  });
+
+  it("accepts the whole tag catalog and flags only an over-cap list", () => {
+    expect(publicProfileFieldErrors({ ...clean, interestTags: [...INTEREST_TAGS] })).toEqual({});
+    expect(publicProfileFieldErrors({ ...clean, interestTags: [...INTEREST_TAGS, "extra"] }))
+      .toEqual({ interestTags: "form.err.field" });
+  });
+
+  it("maps backend field error codes to keys without parsing messages", () => {
+    expect(fieldErrorCopyKey("CITY_UNKNOWN")).toBe("form.err.CITY_UNKNOWN");
+    expect(fieldErrorCopyKey("TAG_UNKNOWN")).toBe("form.err.field");
+    expect(fieldErrorCopyKey(undefined)).toBe("form.err.field");
   });
 });

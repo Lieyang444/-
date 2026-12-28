@@ -1,4 +1,18 @@
 /* add-user-module 7.x：个人中心/通知/私信共享样式，沿用纸白/墨黑/朱红杂志化色板。 */
+/* 个人中心页面级容器：一个 <main> 包住「行程档案」「个人资料」两个 section。
+   用 class 特异性压过 globals.css 的元素选择器 main{max-width:40rem}（不改全局，影响面锁在本页）。 */
+.page {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
+
+.page > .section {
+  margin-top: 0;
+}
+
 .section {
   --paper: #f7f4ee;
   --card: #fffdf9;
@@ -59,7 +73,8 @@
 }
 
 .input,
-.textarea {
+.textarea,
+.select {
   width: 100%;
   box-sizing: border-box;
   padding: 0.55rem 0.7rem;
@@ -68,6 +83,13 @@
   color: var(--ink);
   font: inherit;
   font-size: 0.92rem;
+}
+
+/* 字段级常驻提示（日期窗口、"暂不支持清空"），与字段错误共用 .row 的纵向节奏。 */
+.hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .textarea {

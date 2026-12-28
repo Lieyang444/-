@@ -146,6 +146,33 @@ export function isValidDmBody(value: string): boolean {
   return len >= 1 && len <= MAX_DM_BODY;
 }
 
+/**
+ * 个人资料表单的本地校验：一次提交算出所有失败字段 → 字段级 copy key（polish-profile-page-ux 2.3）。
+ * 空必填说"请填写该字段"，超长/坏值说"请检查该字段"——两种事实不混成一句；后端仍是最终闸。
+ */
+export type PublicProfileField = "nickname" | "avatarUrl" | "bio" | "interestTags";
+
+export function publicProfileFieldErrors(patch: {
+  nickname: string;
+  avatarUrl: string;
+  bio: string;
+  interestTags: readonly string[];
+}): Partial<Record<PublicProfileField, CopyKey>> {
+  const errors: Partial<Record<PublicProfileField, CopyKey>> = {};
+  if (!isValidNickname(patch.nickname)) {
+    errors.nickname = patch.nickname.trim() === "" ? "form.err.required" : "form.err.field";
+  }
+  if (!isValidAvatarUrl(patch.avatarUrl.trim())) errors.avatarUrl = "form.err.field";
+  if (!isValidBio(patch.bio)) errors.bio = "form.err.field";
+  if (patch.interestTags.length > MAX_INTEREST_TAGS) errors.interestTags = "form.err.field";
+  return errors;
+}
+
+/** 后端 `fieldErrors[].code` → 字段级 copy key（A1：只认稳定 code，未登记一律通用那句，永不解析 message）。 */
+export function fieldErrorCopyKey(code?: string): CopyKey {
+  return code === "CITY_UNKNOWN" ? "form.err.CITY_UNKNOWN" : "form.err.field";
+}
+
 /** 通知目标跳转：回复/评论落到对应内容页，点赞/收藏同理（A1 只传稳定 id）。 */
 export function notificationHref(item: NotificationItem): string {
   if (item.targetType === "attraction") return "/spots";
