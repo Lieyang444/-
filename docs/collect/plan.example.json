@@ -1,0 +1,20 @@
+[
+  {
+    "attractionId": null,
+    "sourceKind": "official",
+    "sourceTitle": "故宫博物院 · 参观服务",
+    "listDate": null,
+    "url": "https://www.dpm.org.cn/Visit.html",
+    "slug": "visit",
+    "fixture": "docs/collect/fixtures/official__www.dpm.org.cn__visit.html"
+  },
+  {
+    "attractionId": null,
+    "sourceKind": "ota",
+    "sourceTitle": "携程景点详情页（对本机 UA 为壳页）",
+    "listDate": null,
+    "url": "https://you.ctrip.com/sight/beijing1/1.html",
+    "slug": "sight__beijing1__1",
+    "fixture": "docs/collect/fixtures/ota__you.ctrip.com__sight__beijing1__1.html"
+  }
+]

@@ -42,8 +42,7 @@ public class AdminContentService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final Pattern CITY_CODE = Pattern.compile("^[A-Z]{2}-[A-Z]{2}$");
-    private static final Pattern HH_MM = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
-    private static final Set<String> DAYS = Set.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
+    // add-attraction-fact-collection tasks 1.3：HH_MM / DAYS 随 openHoursJson 一并提至 ContentFields（单源）
     // improve-guide-practical-info S2.7：交通到达方式枚举（R6 transport 行同一份口径）
     private static final Set<String> TRANSPORT_MODES = Set.of("metro", "bus", "ferry", "train", "taxi", "walk", "other");
     private static final Set<String> SCENARIO_TAGS =
@@ -660,23 +659,7 @@ public class AdminContentService {
      * （Markdown 无换行不成立）；\r 一并剥除（换行统一 LF 口径）。required=必须给且非空。
      */
     private String textOrErr(JsonNode body, String field, int maxCp, boolean required, List<FieldError> errs) {
-        JsonNode v = body.get(field);
-        if (v == null || v.isNull()) {
-            if (required) {
-                errs.add(new FieldError(field, "This field is required."));
-            }
-            return null;
-        }
-        if (!v.isTextual()) {
-            errs.add(new FieldError(field, "This field must be a string."));
-            return null;
-        }
-        String s = v.asText().replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "");
-        int cp = s.codePointCount(0, s.length());
-        if (cp > maxCp || (required && cp == 0)) {
-            errs.add(new FieldError(field, "Length or format is out of bounds."));
-        }
-        return s;
+        return ContentFields.textOrErr(body, field, maxCp, required, errs);
     }
 
     private Boolean boolOrErr(JsonNode body, String field, List<FieldError> errs) {
@@ -743,27 +726,7 @@ public class AdminContentService {
     }
 
     private String openHoursJson(JsonNode body, List<FieldError> errs) {
-        JsonNode v = body.get("openHours");
-        if (v == null || v.isNull()) {
-            return null;
-        }
-        if (!v.isArray() || v.size() > 7) {
-            errs.add(new FieldError("openHours", "Must be an array of at most 7 day windows."));
-            return null;
-        }
-        for (JsonNode item : v) {
-            JsonNode day = item.get("day");
-            JsonNode open = item.get("open");
-            JsonNode close = item.get("close");
-            boolean ok = item.isObject() && day != null && day.isTextual() && DAYS.contains(day.asText())
-                    && open != null && open.isTextual() && HH_MM.matcher(open.asText()).matches()
-                    && close != null && close.isTextual() && HH_MM.matcher(close.asText()).matches();
-            if (!ok) {
-                errs.add(new FieldError("openHours", "Each window needs day Mon..Sun and HH:mm open/close."));
-                return null;
-            }
-        }
-        return v.toString();
+        return ContentFields.openHoursJson(body, errs);
     }
 
     /** S2.7/R6 transport 行：[{mode,line,station,note}] ≤6 项；mode 必落枚举，line/station ≤80、note ≤200 码点且可缺省。 */
@@ -831,48 +794,12 @@ public class AdminContentService {
 
     /** 写入面只管形状（≤5 条、https 前缀、题长）；"≥1 条"是发布闸门的活（S5.5，draft 可空装）。 */
     private String sourceLinksJson(JsonNode body, List<FieldError> errs) {
-        JsonNode v = body.get("sourceLinks");
-        if (v == null || v.isNull()) {
-            return null;
-        }
-        if (!v.isArray() || v.size() > 5) {
-            errs.add(new FieldError("sourceLinks", "Must be an array of at most 5 links."));
-            return null;
-        }
-        for (JsonNode item : v) {
-            JsonNode title = item.get("title");
-            JsonNode url = item.get("url");
-            boolean ok = item.isObject() && title != null && title.isTextual()
-                    && title.asText().codePointCount(0, title.asText().length()) <= 80
-                    && url != null && url.isTextual() && url.asText().startsWith("https://");
-            if (!ok) {
-                errs.add(new FieldError("sourceLinks", "Each link needs title<=80 and an https URL."));
-                return null;
-            }
-        }
-        return v.toString();
+        return ContentFields.sourceLinksJson(body, errs);
     }
 
     /** R6：YYYY-MM-DD 且 ≤ today（未来拒）；缺省语义（POST 置今天）在调用处。 */
     private LocalDate dateOrErr(JsonNode body, String field, List<FieldError> errs) {
-        JsonNode v = body.get(field);
-        if (v == null || v.isNull()) {
-            return null;
-        }
-        if (!v.isTextual()) {
-            errs.add(new FieldError(field, "This field must be a string."));
-            return null;
-        }
-        try {
-            LocalDate d = LocalDate.parse(v.asText());
-            if (d.isAfter(todayUtc())) {
-                errs.add(new FieldError(field, "Date must not be in the future."));
-            }
-            return d;
-        } catch (java.time.format.DateTimeParseException e) {
-            errs.add(new FieldError(field, "Date must be YYYY-MM-DD."));
-            return null;
-        }
+        return ContentFields.dateOrErr(body, field, errs, todayUtc());
     }
 
     /** 景点挂标签（tags=slug 数组，admin 侧扩展字段，公开筛选的数据入口）；未知 → TAG_UNKNOWN。 */

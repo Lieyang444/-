@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import com.myfirstproject.backend.guides.facts.SnapshotStore;
 import com.myfirstproject.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -692,5 +693,128 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(item.path("slug").asString()).startsWith("shape-search-");
         assertThat(item.path("score").isNumber()).isTrue();
         assertThat(item.path("matchedBy").asString()).isEqualTo("keyword");
+    }
+
+    /**
+     * add-attraction-fact-collection S13.7/S14：三条 admin 写路径的响应键集恰好，
+     * 且<b>候选躺在库里的时候</b>三个公开读面的键集与候选入库前逐字相同。
+     *
+     * <p>比"键集不变"而不是扫敏感词：扫词会漏掉"多放一个看起来无害的 capturedAt"，
+     * 而键集差集对任何新键都红——这才是 S13.7 想要的门。读面里刻意把景点发布出来，
+     * 否则空投影的键集比较是空对空，等于没测。
+     */
+    @Test
+    @DisplayName("fact-collection S13.7/S14：import 双键 / accept 三键 / reject 三键恰好，三读面键集零变化")
+    void factAdminResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-collect@x.com");
+        setAdminUserIds(s.userId());
+        String auth = AUTHORIZATION, bearer = "Bearer " + s.accessToken();
+        String slug = "shape-collect-" + s.userId().substring(0, 8);
+        Resp created = sendBody("POST", "/api/v1/admin/attractions",
+                "{\"slug\":\"" + slug + "\",\"nameEn\":\"Shape Collect\",\"cityCode\":\"CN-BJ\"}", auth, bearer);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String attrId = json(created.body()).path("id").asString();
+        Resp guide = sendBody("POST", "/api/v1/admin/guides",
+                "{\"attractionId\":\"" + attrId + "\",\"bodyMd\":\"# Visit\\n\",\"sourceLinks\":"
+                        + "[{\"title\":\"official\",\"url\":\"https://official.test\"}],"
+                        + "\"lastVerifiedAt\":\"2026-01-01\"}", auth, bearer);
+        assertThat(guide.status()).as(guide.body()).isEqualTo(201);
+        jdbc.update("UPDATE attractions SET status = 'published' WHERE id = ?", attrId);
+        jdbc.update("UPDATE attraction_guides SET status = 'published', publishedAt = NOW(3) WHERE id = ?",
+                json(guide.body()).path("id").asString());
+
+        java.util.Map<String, java.util.Set<String>> before = readSurfaceKeys();
+        assertThat(before.get("/api/v1/attractions")).as("公开列表没投影任何景点，键集比较就是空对空")
+                .contains("slug");
+
+        SnapshotStore.Snapshot snap = new SnapshotStore("docs/collect/snapshots")
+                .read(SNAPSHOT).orElseThrow();
+        String fact = "{\"attractionId\":\"" + attrId + "\",\"sourceKind\":\"official\","
+                + "\"sourceUrl\":\"https://www.dpm.org.cn/visit/hours.html\",\"sourceTitle\":\"参观服务\","
+                + "\"capturedAt\":\"2026-01-05T01:02:03.456Z\",\"snapshotPath\":\"" + SNAPSHOT + "\","
+                + "\"snapshotSha\":\"" + snap.sha256() + "\",\"extractor\":\"run.mjs@test\","
+                + "\"fields\":{\"openHours\":{\"value\":[{\"day\":\"Tue\",\"open\":\"08:30\","
+                + "\"close\":\"17:00\"}],\"evidence\":\"08:30 开馆\"},"
+                + "\"ticketPriceNote\":{\"value\":\"大门票 旺季 60 元\",\"evidence\":\"大门票 旺季 60 元\"}}}";
+        Resp imported = sendBody("POST", FACTS + "/import", "{\"facts\":[" + fact + "]}", auth, bearer);
+        assertThat(imported.status()).as(imported.body()).isEqualTo(200);
+        assertThat(keys(json(imported.body()))).containsExactly("inserted", "skipped");
+        String factId = jdbc.queryForObject("SELECT id FROM attraction_facts WHERE snapshotSha = ?",
+                String.class, snap.sha256());
+
+        // 候选已入库、尚未裁决：三个读面的键集必须与入库前逐字相同（S13.7 零外泄）
+        assertThat(readSurfaceKeys()).isEqualTo(before);
+
+        Resp accepted = sendBody("POST", FACTS + "/" + factId + "/accept",
+                "{\"apply\":[\"openHours\"],\"lastVerifiedAt\":\"2026-01-05\"}", auth, bearer);
+        assertThat(accepted.status()).as(accepted.body()).isEqualTo(200);
+        assertThat(keys(json(accepted.body()))).containsExactly("id", "status", "applied");
+
+        // 第二条候选必须换快照（幂等键就是 sha）：证据取壳页确有的一句"下载 App"
+        String otaSha = new SnapshotStore("docs/collect/snapshots").read(OTA_SNAPSHOT).orElseThrow().sha256();
+        Resp second = sendBody("POST", FACTS + "/import", "{\"facts\":[{\"sourceKind\":\"ota\","
+                + "\"sourceUrl\":\"https://you.ctrip.com/sight/beijing1/1.html\","
+                + "\"capturedAt\":\"2026-01-05T01:02:03.456Z\",\"snapshotPath\":\"" + OTA_SNAPSHOT + "\","
+                + "\"snapshotSha\":\"" + otaSha + "\",\"extractor\":\"run.mjs@test\",\"fields\":"
+                + "{\"description\":{\"value\":\"页面为无字段壳页\",\"evidence\":\"下载 App\"}}}]} ",
+                auth, bearer);
+        assertThat(second.status()).as(second.body()).isEqualTo(200);
+        String secondId = jdbc.queryForObject("SELECT id FROM attraction_facts ORDER BY createdAt DESC,"
+                + " id DESC LIMIT 1", String.class);
+        Resp rejected = sendBody("POST", FACTS + "/" + secondId + "/reject",
+                "{\"reason\":\"壳页无字段\"}", auth, bearer);
+        assertThat(rejected.status()).as(rejected.body()).isEqualTo(200);
+        assertThat(keys(json(rejected.body()))).containsExactly("id", "status", "reason");
+
+        // 裁决完成后读面仍零新键：此时 openHours/ticketPriceNote 已落业务列，本就该可见
+        assertThat(readSurfaceKeys()).isEqualTo(before);
+    }
+
+    private static final String FACTS = "/api/v1/admin/attractions/facts";
+    private static final String SNAPSHOT = "fixture/official__www.dpm.org.cn__visit.txt";
+    private static final String OTA_SNAPSHOT = "fixture/ota__you.ctrip.com__sight__beijing1__1.txt";
+
+    /** 三个公开读面的全部键名（递归、含嵌套），按面分组——S13.7 的"键集不变"以此比对。 */
+    private java.util.Map<String, java.util.Set<String>> readSurfaceKeys() throws Exception {
+        java.util.Map<String, java.util.Set<String>> out = new java.util.LinkedHashMap<>();
+        // 三条公开读面（tasks 2.6 的"三读面"）：注意排行榜的公开路径是 /api/spots/ranking，
+        // 写成 /api/v1/spots/* 会被 anyRequest().authenticated() 兜成 401——那不是 S13.7，是没打中门
+        for (String path : new String[]{"/api/v1/attractions", "/api/spots/ranking?type=rating",
+                "/api/v1/home/sections"}) {
+            Resp r = send("GET", path);
+            assertThat(r.status()).as(path + " " + r.body()).isEqualTo(200);
+            out.put(path, keysOf(json(r.body())));
+        }
+        return out;
+    }
+
+    /**
+     * S13.7 的另一半：采集面必须整个挂在 admin 前缀后面。放行表里只要出现 {@code facts}，
+     * 就说明有人给候选开了公网口子——那是最坏的一种"顺手"，让它在 CI 里直接红。
+     */
+    @Test
+    @DisplayName("fact-collection S13.7：SecurityConfig 零新增放行（采集面只归 AdminGate）")
+    void securityConfigGrantsNothingToTheFactsSurface() throws Exception {
+        java.nio.file.Path p = java.nio.file.Path.of(
+                "src/main/java/com/myfirstproject/backend/config/SecurityConfig.java");
+        if (!java.nio.file.Files.exists(p)) {
+            p = java.nio.file.Path.of("..").resolve(p);   // 从仓库根跑 mvn 时的相对位置
+        }
+        assertThat(java.nio.file.Files.readString(p)).as(p.toString()).doesNotContain("facts");
+    }
+
+    private static java.util.Set<String> keysOf(JsonNode n) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        if (n.isObject()) {
+            for (String k : n.propertyNames()) {
+                out.add(k);
+                out.addAll(keysOf(n.path(k)));
+            }
+        } else if (n.isArray()) {
+            for (JsonNode c : n) {
+                out.addAll(keysOf(c));
+            }
+        }
+        return out;
     }
 }

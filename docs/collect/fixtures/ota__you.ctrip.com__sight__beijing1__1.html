@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!--
+  壳页 fixture（tasks 3.3 / D7.2）：这是"来源无业务字段"的固定判据载体。
+  实测携程详情页对本机 UA / 无 Cookie 会话返回的就是这种壳——可见文本只剩导航与页脚。
+  离线分支跑它必须得到 skipped:"no-fields" 且该来源 0 产出（不写快照、不进 candidates）。
+-->
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>【携程攻略】介绍,网上景点门票查询/景点首页/路线</title></head>
+<body>
+<div id="nav"><a href="/">首页</a><a href="/sight">景点</a><a href="/hotel">住宿</a>
+  <a href="/restaurant">餐饮</a><a href="/shopping">购物</a><a href="/trip">行程</a>
+  <a href="/community">社区</a><a href="/guide">指南</a><a href="/login">登录</a>
+  <a href="/reg">注册</a><span>搜索</span><a href="/app">下载 App</a></div>
+<div id="content"></div>
+<div id="footer"><a href="/about">客户服务</a><a href="/partner">合作伙伴</a>
+  <a href="/disclaimer">免责声明</a><a href="/contact">联系携程</a>
+  <span>营业执照</span><span>沪公网备</span><span>旅游投诉处理电话</span></div>
+</body>
+</html>

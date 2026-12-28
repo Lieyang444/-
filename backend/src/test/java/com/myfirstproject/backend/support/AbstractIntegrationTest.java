@@ -80,6 +80,7 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM attraction_images");   // add-attraction-relations 补登记：V16 行不跨用例残留（id 不复用但聚合读会数到幽灵行）
         jdbc.update("DELETE FROM attraction_tags");
+        jdbc.update("DELETE FROM attraction_facts");   // add-attraction-fact-collection V27：候选不跨用例残留（UNIQUE(snapshotSha) 幂等键会被上一例占住）
         jdbc.update("DELETE FROM attraction_guides");
         jdbc.update("DELETE FROM attractions");
         jdbc.update("DELETE FROM scene_cards");

@@ -1,0 +1,29 @@
+User-agent: *
+Disallow: /search/*
+Disallow: /ajax
+Disallow: /ajaxnew 
+Disallow: /do
+Disallow: /email
+Disallow: /Tool
+Disallow: /Uploads
+Disallow: /360guide/*
+Disallow: /destguides/
+Disallow: /community/
+Disallow: /shangwu/*
+Disallow: /*Alliance*
+Disallow: /*alliance*
+Disallow: /*Ouid*
+Disallow: /*ouid*
+Disallow: /*utm_*
+Disallow: /*?*
+
+Disallow: /sitemap-*
+Disallow: /tourism-*
+Disallow: /attraction_*
+Disallow:/destinationsite/Shared/
+Disallow:/destinationsite/TTDSecond/
+Disallow:/destinationsite/SharedComm/
+Disallow:/asksite/Ajax/
+
+
+Sitemap:http://you.ctrip.com/sitemap/sitemap.xml

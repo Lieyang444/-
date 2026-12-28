@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26/27：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22", "23", "25", "26");
+                        "21", "22", "23", "25", "26", "27");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -986,5 +986,95 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                         + " VALUES ('bogus', ?, 'UPSERT', 1, ?)", UUID.randomUUID().toString(), now))
                 .isInstanceOf(DataIntegrityViolationException.class); // ENUM 仍拒未知值
         jdbc.update("DELETE FROM index_outbox WHERE sourceType IN ('attraction','article')");
+    }
+
+    /**
+     * add-attraction-fact-collection tasks 1.1（design D1/D3）：V27 候选事实表——
+     * ①采集结果只能落这张表（业务表零新列，故这里同时钉"零 ALTER"）；
+     * ②{@code UNIQUE(snapshotSha)} 是幂等唯一判据（S13.4），不是"先查后插"；
+     * ③{@code attractionId} 可空 + FK SET NULL：未对齐候选是合法态，景点被删时证据不该卡住删除。
+     */
+    @Test
+    void attractionFactsTableAndZeroBusinessColumnChangeInPlace() {
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_facts'"
+                        + " ORDER BY ORDINAL_POSITION"))
+                .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                .containsExactly(
+                        "id:char(36):NO",
+                        "attractionId:char(36):YES",
+                        "sourceKind:enum('official','ota','manual'):NO",
+                        "sourceUrl:varchar(500):NO",
+                        "sourceTitle:varchar(120):YES",
+                        "listDate:date:YES",
+                        "capturedAt:datetime(3):NO",
+                        "userAgentNote:varchar(200):YES",
+                        "snapshotPath:varchar(255):NO",
+                        "snapshotSha:char(64):NO",
+                        "extractor:varchar(60):NO",
+                        "payloadJson:json:NO",
+                        "status:enum('pending','accepted','rejected'):NO",
+                        "rejectReason:varchar(200):YES",
+                        "appliedFields:json:YES",
+                        "appliedAt:datetime(3):YES",
+                        "decidedBy:char(36):YES",
+                        "createdAt:datetime(3):NO",
+                        "updatedAt:datetime(3):NO");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_facts WHERE Key_name = 'uq_fact_snapshot'"))
+                .as("内容寻址幂等键：重跑撞的就是这一把（S13.4）")
+                .extracting(r -> String.valueOf(r.get("Column_name"))).containsExactly("snapshotSha");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_facts WHERE Key_name = 'idx_fact_status'"))
+                .as("运营待办队列读键 (status, createdAt, id)——id 是 DDL 里的游标 tie-breaker，"
+                        + "InnoDB 亦会把主键补进二级索引尾部，两者同序不可分")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("status", "createdAt", "id");
+
+        LocalDateTime now = LocalDateTime.now();
+        String attrId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                + " VALUES (?, 'Fact Attr', 'fact-attr', 'CN-BJ', 'draft', ?, ?)", attrId, now, now);
+        jdbc.update("INSERT INTO attraction_facts (id, attractionId, sourceKind, sourceUrl, capturedAt,"
+                        + " snapshotPath, snapshotSha, extractor, payloadJson, createdAt, updatedAt)"
+                        + " VALUES (?, ?, 'official', 'https://official.test/a', ?, 'docs/collect/snapshots/a.txt',"
+                        + " ?, 'manual-1', '{\"description\":{\"value\":\"x\",\"evidence\":\"x\"}}', ?, ?)",
+                UUID.randomUUID().toString(), attrId, now, "0".repeat(64), now, now);
+        assertThat(jdbc.queryForObject("SELECT status FROM attraction_facts WHERE attractionId = ?",
+                String.class, attrId)).as("候选默认态恒 pending（D1：导入即待裁）").isEqualTo("pending");
+        jdbc.update("INSERT INTO attraction_facts (id, sourceKind, sourceUrl, capturedAt, snapshotPath,"
+                        + " snapshotSha, extractor, payloadJson, createdAt, updatedAt)"
+                        + " VALUES (?, 'ota', 'https://ota.test/b', ?, 'docs/collect/snapshots/b.txt', ?,"
+                        + " 'llm-1', '{}', ?, ?)",
+                UUID.randomUUID().toString(), now, "1".repeat(64), now, now);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attraction_facts WHERE attractionId IS NULL",
+                Integer.class)).as("未对齐候选（S14.3 的输入态）是合法行").isEqualTo(1);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_facts (id, sourceKind, sourceUrl, capturedAt,"
+                        + " snapshotPath, snapshotSha, extractor, payloadJson, createdAt, updatedAt)"
+                        + " VALUES (?, 'official', 'https://official.test/c', ?, 'docs/collect/snapshots/c.txt', ?,"
+                        + " 'manual-1', '{}', ?, ?)", UUID.randomUUID().toString(), now, "0".repeat(64), now, now))
+                .isInstanceOf(DuplicateKeyException.class);  // 同快照 = 同候选，撞 UNIQUE 而不是长出第二行
+        assertThatThrownBy(() -> jdbc.update("UPDATE attraction_facts SET sourceKind = 'scraped'"
+                + " WHERE snapshotSha = ?", "0".repeat(64)))
+                .isInstanceOf(DataIntegrityViolationException.class);  // 来源类别是枚举，不是自由文本
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO attraction_facts (id, attractionId, sourceKind, sourceUrl,"
+                        + " capturedAt, snapshotPath, snapshotSha, extractor, payloadJson, createdAt, updatedAt)"
+                        + " VALUES (?, 'no-such-attraction', 'official', 'https://official.test/d', ?,"
+                        + " 'docs/collect/snapshots/d.txt', ?, 'manual-1', '{}', ?, ?)",
+                UUID.randomUUID().toString(), now, "2".repeat(64), now, now))
+                .isInstanceOf(DataIntegrityViolationException.class);  // FK：对齐过的 id 必须真存在
+
+        // D3 的另一半：本件 SHALL NOT 给业务表加列——列集是零 ALTER 的可证伪断言（不靠人眼看 diff）
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attractions' ORDER BY COLUMN_NAME"))
+                .extracting(r -> String.valueOf(r.get("COLUMN_NAME")))
+                .doesNotContain("factSource", "factCapturedAt", "sourceUrl", "price", "addressZh");
+        assertThat(jdbc.queryForList("SELECT COLUMN_NAME FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_guides' AND COLUMN_NAME = 'attractionId'"))
+                .as("攻略仍只有 attractionId 一列承载归属（零新列）").hasSize(1);
+
+        // FK = SET NULL：删景点不卡删除，证据留在表里等人工重对齐
+        jdbc.update("DELETE FROM attractions WHERE id = ?", attrId);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attraction_facts WHERE attractionId IS NULL",
+                Integer.class)).as("SET NULL：证据不阻塞业务删除（与 V20–V22 明细表 RESTRICT 相反，理由见迁移注释）")
+                .isEqualTo(2);
     }
 }
