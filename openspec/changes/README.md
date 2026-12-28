@@ -6,7 +6,30 @@
 
 ## 进行中
 
-（无进行中 change。）
+- **`expand-rag-knowledge-base/`** — **待批准（2026-12-28 提案，纯文档，`src/` 零改动）**。
+  立论事实（dev 库实跑普查）：`index_outbox` **57 行全 PENDING**（DONE 0 / FAILED 0）、
+  `doc_embeddings` **0 行**、`MAX(indexVersion)` NULL，而 57 恰等于 published guides 35 + cards 22
+  ⇒ 索引消费者从未执行过一次，每次提问都走 `specs/qa` R4 S4.1 兜底轨、`citations` 恒为空数组。
+  根因四条（逐条 file:line 取证见 proposal Why 节）：①`.env.example:21-28` 的六枚 `AI_*` /
+  `MODERATION_*` 变量名与 `application.yml:128-152` 实读名不符 ⇒ 照文档配必然 `isConfigured()=false`，
+  而 `drainBatch()` 未配置直接 `return 0`（不置状态不计数）使积压**完全无声**；②23 个 admin 端点里
+  没有任何索引健康面，S7.4 的"不报错"被执行成了"看不见"；③语料面只有 `guide`/`card`
+  （`IndexConsumer.bodyOf:152-156` 的 switch，`default → throw`；两表 `sourceType` 均为
+  `ENUM('guide','card')`），而用户最常问的开放时间/票价/交通**只在 `attractions` 本体**
+  （published 35 个覆盖 `ticketPriceNote` 35/35、`transport` 34/35、`openHours` 24/35），
+  挡路的是 D6 裁决「景点本体不入索引，会产出噪声 chunk」——其前提已被实测推翻，本轮**改装配口径
+  而非推翻结论**（事实卡文本，一行 `bodyMd` 都不拼）；④`RagSearchService.cosine` 以
+  `Math.min(a.length,b.length)` 容忍不等长 ⇒ **换 embedding 模型即静默出错乱分数并自信引用错文档**，
+  且 `docs/eval/` 五轨里没有一轨问"库里的东西答得出来吗"。
+  做：配置文档纠偏（A，唯一"配完即生效"的一刀）→ 索引 health + reindex（新 guides **R12**）→
+  `V26` ENUM 加宽 + `dimension` 列 + `attraction`/`article` 装配与入队（MODIFIED guides **R7**
+  整块，S7.6/S7.7/S7.8 新增）→ 维度守卫降级（MODIFIED qa **R3** 整块）→ `qa-recall` 评测轨（S3.5）。
+  **规模结论先行钉死**：实测每篇 ≈1 chunk、当前理论语料 57 chunk、扩容后 ≈92 chunk，仍低于
+  `VectorSearchBenchmarkTest` 已钉的 400 chunk ⇒ **D3/D5「不引向量库、不换 ANN」维持**；
+  阈值 0.5/0.3 本轮一个数字不改（等 `qa-recall` 出数后另案）；SSE 帧与 `citations` 五字段零改动；
+  UGC（posts/两类评论）不入索引（A4 审核闸门）。
+  **需用户定调三点**（见 proposal 批准节）：①`article` 做不做（dev 存量 0 行，纯为将来铺路）；
+  ②`slug` 语义澄清为"对外定位符"（article 用 id）以换取帧字段零增删；③确认本轮不调阈值。
 
 （`upgrade-ai-chat-window` 已于 2026-12-28 归档（delta 已合入 `specs/qa` **ADDED R9 ＋ MODIFIED R1 S1.1／R2 S2.6、S2.7**，并同轮手工同步 §3.2 帧 schema、§1 Out of Scope、§3.4 埋点）；
 `polish-profile-page-ux` 已于 2026-12-28 归档（delta 已合入 `specs/users` R4）；`add-user-module`、`close-spec-coverage-gaps`、`add-spot-ranking-page-and-api`、`refine-ranking-cache-ttl-and-eviction`、`cache-spot-ranking-with-redis` 与 `connect-spots-to-backend` 均已于 2026-12-27 归档。）
