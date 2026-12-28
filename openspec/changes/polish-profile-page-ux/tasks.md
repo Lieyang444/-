@@ -41,6 +41,6 @@
 
 ## 9. 收尾
 
-- [ ] 9.1 `scripts/check.sh` 全绿
-- [ ] 9.2 按 `skills/requesting-code-review/` 自检一遍 diff
+- [x] 9.1 `scripts/check.sh` 全绿（`RESULT: PASS`：`mvn test`、`tsc --noEmit`、`vitest`；另跑 `npm run build` 确认 `/profile` 编译）
+- [x] 9.2 按 `skills/requesting-code-review/` 自检一遍 diff（`next build` 顺带改写的 `frontend/next-env.d.ts` 不属本 change，已 `git restore`）
 - [ ] 9.3 归档：delta 合入 `specs/users/spec.md`，目录移入 `archive/`（见 openspec/AGENTS.md）
