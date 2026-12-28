@@ -87,7 +87,11 @@ public class SecurityConfig {
             "/api/v1/attractions/*/engagement", "/api/v1/attractions/*/comments",
             "/api/v1/attractions/*/comments/*/replies",
             // add-spot-ranking-page-and-api R10：公开景点排行榜三 Tab 读面（匿名直连，仅 GET）
-            "/api/spots/ranking"
+            "/api/spots/ranking",
+            // add-semantic-search R6：公开搜索读面（匿名直连，仅 GET）。刻意不写 "/api/v1/search*"
+            // 或 "/api/v1/search/*"：前者会把同路径的 POST 一起放行（S6.1 要的就是 POST 401），
+            // 后者按 Ant 语义今天无匹配项，只会给未来的写面留一道敞开的门。
+            "/api/v1/search"
     };
 
     /** 该请求（路径+方法）按上面两条清单是否无需凭据——OpenApiConfig 与过滤链共用。 */

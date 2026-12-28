@@ -90,6 +90,8 @@ app:
     # add-user-module R3：私信独立桶，与 auth/comment 预算隔离（articles D8 判例）
     dm-write-per-min: 30                 # 创建会话/发消息/标已读
     dm-read-per-min: 120                 # 会话列表/历史/个人资料与通知读复用 authReadLimiter
+    # add-semantic-search R6：搜索专属桶（两腿全表扫比列表读贵，故不与 public-read 共桶）
+    search-per-min: 10                   # GET /api/v1/search；已认证键 u:sub，匿名键 ip:clientIp
   # 邮箱验证（R12）。required=true：注册返回 201 但不签 token、状态 email_unverified 并自动发一次链接；
   # 默认 false = 注册即 active（S12.6，不回退已生效的 S1.1）。开关在构造期注入，改它要重启（启动期语义）。
   # link-base 只进发信通道（默认=日志），验证链接永不出现在响应体里。

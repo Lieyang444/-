@@ -31,30 +31,33 @@ import org.springframework.stereotype.Service;
 public class RagSearchService {
 
     /** 候选片段（分数=cosine，0..1）。 */
-    public record Hit(String sourceType, String sourceId, String chunkText, double score) {
+    public record Hit(String sourceType, String sourceId, int chunkIndex, String chunkText, double score) {
     }
 
     /** topScore=null ⇔ 未发生检索（embed 不可用/库空）；ranked 分数降序。 */
     public record Result(Double topScore, List<Hit> ranked) {
     }
 
+    /** 快照块视图；vector 仅检索内部使用，关键词腿只读 {@code chunkText} 与定位字段。 */
+    public record ChunkView(String sourceType, String sourceId, int chunkIndex, String chunkText, float[] vec) {
+    }
+
+    /**
+     * 单一 indexVersion 的原子快照。语义与既有 {@code snapshot()} 一致：{@code dimension=-1}
+     * 空快照、{@code 0} 混用/未记账、正数为单一维度。搜索服务用它把两腿钉在同一版本上。
+     */
+    public record Snapshot(int version, int dimension, List<ChunkView> chunks) {
+        static final Snapshot EMPTY = new Snapshot(-1, -1, List.of());
+    }
+
     private static final Logger log = LoggerFactory.getLogger(RagSearchService.class);
     private static final ObjectMapper OM = JsonMapper.builder().build();
     private static final int CANDIDATES = 12; // answered 5 + 卡片池 3 的余量，K 趟线性扫描（1.2 判例）
 
-    private record Chunk(String sourceType, String sourceId, String chunkText, float[] vec) {
-    }
-
     private final JdbcTemplate jdbc;
     private final EmbeddingClient embed;
 
-    private volatile List<Chunk> snapshot = List.of();
-    private volatile int snapshotVersion = -1;
-    /**
-     * 快照内的维度记账（S7.8）：单一取值 = 该值；{@code 0} = 混用或未记账（判为不可信）；
-     * {@code -1} = 空快照。只在换版时随快照一起算，不进每查询的热路径。
-     */
-    private volatile int snapshotDim = -1;
+    private volatile Snapshot snapshot = Snapshot.EMPTY;
 
     public RagSearchService(JdbcTemplate jdbc, EmbeddingClient embed) {
         this.jdbc = jdbc;
@@ -62,32 +65,46 @@ public class RagSearchService {
     }
 
     public Result search(String query) {
+        float[] q = embedOrNull(query);
+        return q == null ? new Result(null, List.of()) : rank(snapshot(), q);
+    }
+
+    /** 在调用方已经取得的原子快照上检索；常量、排序与维度守卫与 {@link #search(String)} 一字不差。 */
+    public Result search(String query, Snapshot snapshot) {
+        float[] q = embedOrNull(query);
+        return q == null ? new Result(null, List.of()) : rank(snapshot, q);
+    }
+
+    /** 查询向量；未配置或调用失败返回 {@code null}——降级=无命中的判据两入口共用一份（类注释登记）。 */
+    private float[] embedOrNull(String query) {
         if (!embed.isConfigured()) {
-            return new Result(null, List.of());
+            return null;
         }
-        float[] q;
         try {
-            q = embed.embed(List.of(query)).get(0);
+            return embed.embed(List.of(query)).get(0);
         } catch (RuntimeException e) {
-            return new Result(null, List.of()); // 降级=无命中（类注释登记）
+            return null;
         }
-        List<Chunk> snap = snapshot();
+    }
+
+    private Result rank(Snapshot snap, float[] q) {
         // S7.8 维度守卫：换 embedding 模型后新旧向量混在一版里，cosine 会静默按短的那条截断，
         // 算出比真实命中还高的分数（实测 8 维库 vs 2 维查询给 0.9837）。宁可判为"没查到"走兜底，
         // 也不给出无法解释的引用——降级口径与 embed 不可用一致：空结果、非 5xx、topScore NULL。
-        if (snapshotDim == 0) {
+        if (snap.dimension() == 0) {
             log.warn("rag corpus dimension unusable in indexVersion={} (mixed or unaccounted)"
-                    + " - degrade to no-hit", snapshotVersion);
+                    + " - degrade to no-hit", snap.version());
             return new Result(null, List.of());
         }
-        if (snapshotDim > 0 && snapshotDim != q.length) {
+        if (snap.dimension() > 0 && snap.dimension() != q.length) {
             log.warn("rag dimension mismatch: query={} corpus={} (indexVersion={})"
-                    + " - degrade to no-hit", q.length, snapshotDim, snapshotVersion);
+                    + " - degrade to no-hit", q.length, snap.dimension(), snap.version());
             return new Result(null, List.of());
         }
         List<Hit> ranked = new ArrayList<>();
-        for (Chunk c : snap) {
-            ranked.add(new Hit(c.sourceType(), c.sourceId(), c.chunkText(), cosine(q, c.vec())));
+        for (ChunkView c : snap.chunks()) {
+            ranked.add(new Hit(c.sourceType(), c.sourceId(), c.chunkIndex(), c.chunkText(),
+                    cosine(q, c.vec())));
         }
         ranked.sort((a, b) -> Double.compare(b.score(), a.score()));
         if (ranked.size() > CANDIDATES) {
@@ -96,31 +113,28 @@ public class RagSearchService {
         return new Result(ranked.isEmpty() ? null : ranked.get(0).score(), ranked);
     }
 
-    private synchronized List<Chunk> snapshot() {
+    /** 当前 MAX(indexVersion) 的原子快照；搜索混合腿用它把关键词和向量两路钉在同一版本。 */
+    public synchronized Snapshot snapshot() {
         Integer max = jdbc.queryForObject("SELECT MAX(indexVersion) FROM doc_embeddings", Integer.class);
         if (max == null) {
-            snapshot = List.of();
-            snapshotVersion = -1;
-            snapshotDim = -1;
-        } else if (max != snapshotVersion) {
-            snapshot = jdbc.query(
-                    "SELECT sourceType, sourceId, chunkText, embedding FROM doc_embeddings WHERE indexVersion = ?",
-                    (rs, i) -> new Chunk(rs.getString(1), rs.getString(2), rs.getString(3),
-                            parseVec(rs.getString(4))),
+            snapshot = Snapshot.EMPTY;
+        } else if (max != snapshot.version()) {
+            List<ChunkView> chunks = jdbc.query(
+                    "SELECT sourceType, sourceId, chunkIndex, chunkText, embedding FROM doc_embeddings"
+                            + " WHERE indexVersion = ?",
+                    (rs, i) -> new ChunkView(rs.getString(1), rs.getString(2), rs.getInt(3),
+                            rs.getString(4), parseVec(rs.getString(5))),
                     max);
-            snapshotVersion = max;
             List<Integer> dims = jdbc.queryForList("SELECT DISTINCT dimension FROM doc_embeddings"
                     + " WHERE indexVersion = ?", Integer.class, max);
-            snapshotDim = dims.isEmpty() ? -1 : (dims.size() == 1 ? dims.get(0) : 0);
+            snapshot = new Snapshot(max, dims.isEmpty() ? -1 : (dims.size() == 1 ? dims.get(0) : 0), chunks);
         }
         return snapshot;
     }
 
     /** 测试/换版清理钩子（AbstractIntegrationTest.resetDatabase 同 homeCaches 判例）。 */
     public void clearCache() {
-        snapshot = List.of();
-        snapshotVersion = -1;
-        snapshotDim = -1;
+        snapshot = Snapshot.EMPTY;
     }
 
     private static float[] parseVec(String json) {

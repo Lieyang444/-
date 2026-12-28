@@ -6271,6 +6271,54 @@
         "tags" : [ "guides-controller" ]
       }
     },
+    "/api/v1/search" : {
+      "get" : {
+        "operationId" : "searchDocuments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : true,
+                  "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "文档级命中：{items:[{sourceType,sourceId,title,slug,excerpt,score,matchedBy}]}，无命中即空数组。"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "VALIDATION_FAILED（fieldErrors 定位 q：缺 / 空 / trim 后空 / 码点 > 200）。"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "RATE_LIMITED（searchLimiter：已认证 u:<sub>，匿名 ip:<clientIp>）。"
+          }
+        },
+        "tags" : [ "search-controller" ]
+      }
+    },
     "/api/v1/tags" : {
       "get" : {
         "operationId" : "tags_1",

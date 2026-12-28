@@ -90,6 +90,12 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] INDEX_OUTBOX_KEYS =
             {"pending", "done", "failed", "oldestPendingSeconds", "maxAttempts"};
     private static final String[] INDEX_REINDEX_KEYS = {"enqueued", "configured"};
+    /**
+     * add-semantic-search R7/S7.1：搜索命中项七键。顺序即 SearchService 投影的写入顺序
+     * （containsExactly 比顺序，等于同时钉住"键集"与"没有第二份字段字典"）。
+     */
+    private static final String[] SEARCH_ITEM_KEYS =
+            {"sourceType", "sourceId", "title", "slug", "excerpt", "score", "matchedBy"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -654,5 +660,37 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         Resp reindex = sendBody("POST", "/api/v1/admin/index/reindex", "{}", auth, bearer);
         assertThat(reindex.status()).as(reindex.body()).isEqualTo(200);
         assertThat(keys(json(reindex.body()))).containsExactly(INDEX_REINDEX_KEYS);
+    }
+
+    /**
+     * add-semantic-search R7/S7.1：{@code GET /api/v1/search} 命中项七键恰好。
+     * 这里刻意用真实的源表投影行（不 mock 向量）——钉的是"投影出来的形状"，
+     * 而不是 service 里手搭的 Map；{@code score} 是数字、{@code matchedBy} 是枚举串，都按值核。
+     */
+    @Test
+    @DisplayName("add-semantic-search S7.1：GET /api/v1/search 容器 items 单键 + 命中项七键恰好")
+    void searchResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        String id = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO attractions (id, nameEn, slug, cityCode, status, createdAt, updatedAt)"
+                + " VALUES (?, 'Shape Search Attraction', ?, 'CN-BJ', 'published', ?, ?)",
+                id, "shape-search-" + id.substring(0, 8), now, now);
+        jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
+                + " dimension, indexVersion) VALUES ('attraction', ?, 0, '故宫门票', '[0.0,1.0]', 2, 1)", id);
+
+        Resp res = send("GET", "/api/v1/search?q=" + java.net.URLEncoder.encode("故宫门票",
+                java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        JsonNode body = json(res.body());
+        assertThat(keys(body)).containsExactly("items");
+        assertThat(body.path("items")).hasSize(1);
+
+        JsonNode item = body.path("items").get(0);
+        assertThat(keys(item)).containsExactly(SEARCH_ITEM_KEYS);
+        assertThat(item.path("sourceType").asString()).isEqualTo("attraction");
+        assertThat(item.path("sourceId").asString()).isEqualTo(id);
+        assertThat(item.path("slug").asString()).startsWith("shape-search-");
+        assertThat(item.path("score").isNumber()).isTrue();
+        assertThat(item.path("matchedBy").asString()).isEqualTo("keyword");
     }
 }

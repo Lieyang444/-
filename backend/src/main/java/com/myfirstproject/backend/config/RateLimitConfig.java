@@ -158,4 +158,13 @@ public class RateLimitConfig {
             @Value("${app.rate-limit.dm-read-per-min:120}") int limit, Clock clock) {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
+
+    // ===== search R6（add-semantic-search D5）：搜索专属桶，键 u:sub / ip:clientIp =====
+    // 不借 contentReadLimiter/articleReadLimiter：检索是两腿全表扫的应用层排序，成本量级不同于列表读，
+    // 与它们共用一把桶会让"刷搜索"和"刷列表"互相挤占（add-todo-list D6 / articles D8 的拒共桶判例）。
+    @Bean
+    SlidingWindowRateLimiter searchLimiter(
+            @Value("${app.rate-limit.search-per-min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
 }
