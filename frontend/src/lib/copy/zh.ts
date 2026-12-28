@@ -232,6 +232,8 @@ export const zh: Record<CopyKey, string> = {
   "ask.sources": "来源",
   "ask.source.guide": "攻略",
   "ask.source.card": "场景卡",
+  "ask.source.attraction": "景点",
+  "ask.source.article": "文章",
   "ask.source.offline": "来源已下线",
   "ask.image.attach": "添加图片",
   "ask.image.compressing": "压缩中…",

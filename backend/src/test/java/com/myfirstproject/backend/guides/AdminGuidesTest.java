@@ -218,6 +218,37 @@ class AdminGuidesTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("S7.1 expand-rag 2.4：景点本体三处入队（publish / 已 published 的 PATCH / offline），draft 态零入队")
+    void s7_1_attractionOwnOutboxEnqueuePoints() throws Exception {
+        loginAsOperator();
+        String attrId = json(post("/attractions", attrBody("ob-" + UUID.randomUUID().toString().substring(0, 8)))
+                .body()).path("id").asText();
+        String own = "SELECT COUNT(*) FROM index_outbox WHERE sourceType = 'attraction' AND sourceId = ?";
+
+        assertThat(count(own, attrId)).as("create 落 draft ⇒ 零 outbox 行（S7.1 零泄漏）").isZero();
+        assertThat(patch("/attractions/" + attrId, "{\"nameEn\":\"Renamed in draft\"}").status()).isEqualTo(200);
+        assertThat(count(own, attrId)).as("draft 态 PATCH 仍零行").isZero();
+
+        assertThat(post("/attractions/" + attrId + "/publish", "{}").status()).isEqualTo(200);
+        assertThat(outboxVersions("attraction", attrId)).containsExactly(1);
+        assertThat(patch("/attractions/" + attrId, "{\"ticketPriceNote\":\"30 CNY\"}").status()).isEqualTo(200);
+        assertThat(outboxVersions("attraction", attrId)).containsExactly(1, 2);  // 已 published ⇒ 热修 version++
+
+        String gid = json(post("/guides", guideBody(attrId)).body()).path("id").asText();
+        assertThat(post("/guides/" + gid + "/publish", "{}").status()).as("guide publish").isEqualTo(200);
+        assertThat(post("/attractions/" + attrId + "/offline", "{}").status()).isEqualTo(200);
+        assertThat(count(own + " AND op = 'DELETE'", attrId))
+                .as("景点事实卡自己下架（此前只有攻略下架）").isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM index_outbox WHERE sourceType = 'guide' AND sourceId = ?"
+                + " AND op = 'DELETE'", gid)).as("其 published 攻略联动下架").isEqualTo(1);
+    }
+
+    private List<Integer> outboxVersions(String sourceType, String sourceId) {
+        return jdbc.queryForList("SELECT version FROM index_outbox WHERE sourceType = ? AND sourceId = ?"
+                + " ORDER BY id", Integer.class, sourceType, sourceId);
+    }
+
+    @Test
     @DisplayName("S5.5/A4 发布闸门：空 bodyMd / 空 sourceLinks / 未来 lastVerifiedAt 均 400 PUBLISH_GATE_FAILED+fieldErrors 定位；缺省自动置今天")
     void s5_5_publishGate() throws Exception {
         loginAsOperator();

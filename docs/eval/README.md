@@ -10,6 +10,7 @@ spec §4 验收中"不进 CI"的评测轨在此留档。评测类门控 `-Dqa.ev
 | `qa-ocr.md` | 4.1-C OCR 20 图 | visionDescription 关键字段召回 ≥90% | 桩基线 60/60；链路全真（magic→vision→审→落库） |
 | `qa-multiturn.md` | 4.1-D 多轮 10 组 | 指代消解 10/10 | 载体判定 10/10（窗口装配半边）；语义判待配置 |
 | `qa-real-smoke.md` | 4.2 真实冒烟 | 30 题 P95 首帧 ≤3s / 全答 ≤15s（不设卡点） | 待执行（缺 AI_* 环境变量，如实登记不造数） |
+| `qa-recall.md` | qa-recall 检索质量（qa S3.5） | 五类来源各至少一题，报 topScore/命中来源/≥0.5 命中率 | 待执行（缺 AI_EMBED_/AI_CHAT_/AI_MODERATION_ 三组，如实登记不造数） |
 | `north-star.sql` | 4.3 北极星看板 | S6.4 口径唯一：指标源=chat_messages 直读 | CI 钉数回归（NorthStarSqlTest） |
 
 ## 运行
@@ -18,6 +19,7 @@ spec §4 验收中"不进 CI"的评测轨在此留档。评测类门控 `-Dqa.ev
 cd backend
 mvn test -Dtest=QaEvalTest -Dqa.eval=on                # 4.1 四轨（桩 provider）
 mvn test -Dtest=QaRealProviderSmokeTest -Dqa.eval=on   # 4.2（配齐 AI_* 环境变量则出实测表）
+mvn test -Dtest=QaRecallEvalTest -Dqa.eval=on          # qa-recall（需 embed+chat+moderation 三组齐）
 mysql --comments < docs/eval/north-star.sql            # 北极星看板取数（生产库）
 ```
 

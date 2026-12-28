@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22", "23", "25");
+                        "21", "22", "23", "25", "26");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -945,5 +945,46 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM user_interest_tags WHERE userId = ?", a);
         jdbc.update("DELETE FROM tags WHERE slug = 'museums'");
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", a, b);
+    }
+
+    /**
+     * expand-rag-knowledge-base tasks 1.1：V26——index_outbox / doc_embeddings 两表 sourceType ENUM
+     * 加宽至四值（新增 attraction/article），doc_embeddings 紧邻 embedding 之后加 dimension
+     * SMALLINT UNSIGNED NOT NULL（维度守卫的数据面）。ENUM 加宽只扩取值域、旧行语义零变化。
+     */
+    @Test
+    void ragIndexEnumWidenedAndDimensionColumnInPlace() {
+        String outboxType = jdbc.queryForObject("SELECT COLUMN_TYPE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'index_outbox'"
+                        + " AND COLUMN_NAME = 'sourceType'", String.class);
+        assertThat(outboxType).isEqualTo("enum('guide','card','attraction','article')");
+        String embType = jdbc.queryForObject("SELECT COLUMN_TYPE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc_embeddings'"
+                        + " AND COLUMN_NAME = 'sourceType'", String.class);
+        assertThat(embType).isEqualTo("enum('guide','card','attraction','article')");
+
+        // dimension：紧邻 embedding 之后、SMALLINT UNSIGNED NOT NULL（换模型即靠它把静默错乱改成显式降级）
+        long embPos = jdbc.queryForObject("SELECT ORDINAL_POSITION FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc_embeddings'"
+                        + " AND COLUMN_NAME = 'embedding'", Long.class);
+        assertThat(jdbc.queryForMap("SELECT ORDINAL_POSITION AS pos, COLUMN_TYPE AS type, IS_NULLABLE AS nullable"
+                        + " FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc_embeddings'"
+                        + " AND COLUMN_NAME = 'dimension'"))
+                .as("dimension 紧跟 embedding，SMALLINT UNSIGNED NOT NULL")
+                .containsEntry("pos", embPos + 1)
+                .containsEntry("type", "smallint unsigned")
+                .containsEntry("nullable", "NO");
+
+        // 四值 ENUM 实际可写：outbox 塞 attraction/article 不再撞 1265 Data truncated
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, updatedAt)"
+                + " VALUES ('attraction', ?, 'UPSERT', 1, ?)", UUID.randomUUID().toString(), now);
+        jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, updatedAt)"
+                + " VALUES ('article', ?, 'UPSERT', 1, ?)", UUID.randomUUID().toString(), now);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, updatedAt)"
+                        + " VALUES ('bogus', ?, 'UPSERT', 1, ?)", UUID.randomUUID().toString(), now))
+                .isInstanceOf(DataIntegrityViolationException.class); // ENUM 仍拒未知值
+        jdbc.update("DELETE FROM index_outbox WHERE sourceType IN ('attraction','article')");
     }
 }

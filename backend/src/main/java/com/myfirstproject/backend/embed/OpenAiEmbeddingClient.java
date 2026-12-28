@@ -20,7 +20,13 @@ import org.springframework.stereotype.Component;
  * <p>每调用现读 Environment（model/base-url/api-key）：运行中补配 `AI_EMBED_MODEL`
  * 即自动排空积压（S7.4），免重启——与 AdminGate 白名单同判例。
  * 实现裁决登记：spec 只列 AI_EMBED_MODEL，HTTP 端点与密钥是"能调通"推导必需，
- * 登记为 AI_EMBED_BASE_URL / AI_EMBED_API_KEY（三者任一缺省=未配置）。
+ * 登记为 AI_EMBED_BASE_URL / AI_EMBED_API_KEY。
+ *
+ * <p>"已配置"判据（与 {@link #isConfigured()} 逐字同源，expand-rag-knowledge-base 1.3 把注释改准）：
+ * <b>model + base-url 齐备</b>即视为已配置；<b>api-key 可空</b>——本地无鉴权端点（Ollama/bge 类）
+ * 本就不该被要求填密钥，把 api-key 纳入判据会把这类可用端点误判成"未配置"而永远空转。
+ * 半配置（有 base-url 无 key）打真实请求会得 401，走 S7.3 退避五档后进 FAILED，
+ * 由 {@code GET /api/v1/admin/index/health} 的 outbox.failed / lastError 暴露，不靠注释里的口头约束。
  */
 @Component
 public class OpenAiEmbeddingClient implements EmbeddingClient {

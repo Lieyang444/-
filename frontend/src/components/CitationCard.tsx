@@ -3,18 +3,15 @@
 // 网络/5xx 不灰——误伤在线来源比漏灰一条更伤信任）；点击埋点 ai_citation_click。
 import { useEffect, useState } from "react";
 import { detectLocale, t } from "../lib/copy";
-import type { CitationItem } from "../lib/chat";
+import type { CopyKey } from "../lib/copy/en";
+import { citationKind, type CitationItem } from "../lib/chat";
 import { track } from "../lib/track";
-
-const KIND: Record<string, { probe: string; href: (slug: string) => string; label: "ask.source.guide" | "ask.source.card" }> = {
-  guide: { probe: "attractions", href: (s) => `/attractions/${encodeURIComponent(s)}`, label: "ask.source.guide" },
-  card: { probe: "scene-cards", href: (s) => `/cards/${encodeURIComponent(s)}`, label: "ask.source.card" },
-};
 
 export function CitationCard({ item, index }: { item: CitationItem; index: number }) {
   const [locale] = useState(detectLocale);
   const [offline, setOffline] = useState(false);
-  const kind = KIND[item.sourceType];
+  // 查表在 lib/chat（S3.2 四类齐全由 tests/citation.test.ts 钉），组件只消费
+  const kind = citationKind(item.sourceType);
 
   useEffect(() => {
     if (!kind) return;
@@ -29,7 +26,7 @@ export function CitationCard({ item, index }: { item: CitationItem; index: numbe
     };
   }, [kind, item.slug]);
 
-  const tt = (key: "ask.source.guide" | "ask.source.card" | "ask.source.offline") => t(key, undefined, locale);
+  const tt = (key: CopyKey) => t(key, undefined, locale);
   const dim = { color: "#8a8a8e" } as const;
   return (
     <li

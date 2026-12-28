@@ -7,6 +7,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.embed.EmbeddingClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +21,11 @@ import org.springframework.stereotype.Service;
  *
  * <p>降级口径（裁决③延伸登记）：embed 未配置/调用失败/库空 → 空结果（=无命中轨一 fallback），
  * 绝不抛 5xx——检索失败对用户就是"没查到"。
+ *
+ * <p>S7.8（expand-rag-knowledge-base 3.1）把同一条口径延伸到维度：查询向量与快照内维度不一致、
+ * 或同一 {@code indexVersion} 里维度混用 ⇒ 整个快照判为不可信，同样退空结果 + warn（日志必须
+ * 同时带上两个维度，否则运维分不清是查询侧换模型还是库侧没排空）。以前靠 {@code cosine} 里的
+ * {@code Math.min} 兜着，换模型只会静默出错分数——那是最难发现的一类线上退化。
  */
 @Service
 public class RagSearchService {
@@ -31,6 +38,7 @@ public class RagSearchService {
     public record Result(Double topScore, List<Hit> ranked) {
     }
 
+    private static final Logger log = LoggerFactory.getLogger(RagSearchService.class);
     private static final ObjectMapper OM = JsonMapper.builder().build();
     private static final int CANDIDATES = 12; // answered 5 + 卡片池 3 的余量，K 趟线性扫描（1.2 判例）
 
@@ -42,6 +50,11 @@ public class RagSearchService {
 
     private volatile List<Chunk> snapshot = List.of();
     private volatile int snapshotVersion = -1;
+    /**
+     * 快照内的维度记账（S7.8）：单一取值 = 该值；{@code 0} = 混用或未记账（判为不可信）；
+     * {@code -1} = 空快照。只在换版时随快照一起算，不进每查询的热路径。
+     */
+    private volatile int snapshotDim = -1;
 
     public RagSearchService(JdbcTemplate jdbc, EmbeddingClient embed) {
         this.jdbc = jdbc;
@@ -59,6 +72,19 @@ public class RagSearchService {
             return new Result(null, List.of()); // 降级=无命中（类注释登记）
         }
         List<Chunk> snap = snapshot();
+        // S7.8 维度守卫：换 embedding 模型后新旧向量混在一版里，cosine 会静默按短的那条截断，
+        // 算出比真实命中还高的分数（实测 8 维库 vs 2 维查询给 0.9837）。宁可判为"没查到"走兜底，
+        // 也不给出无法解释的引用——降级口径与 embed 不可用一致：空结果、非 5xx、topScore NULL。
+        if (snapshotDim == 0) {
+            log.warn("rag corpus dimension unusable in indexVersion={} (mixed or unaccounted)"
+                    + " - degrade to no-hit", snapshotVersion);
+            return new Result(null, List.of());
+        }
+        if (snapshotDim > 0 && snapshotDim != q.length) {
+            log.warn("rag dimension mismatch: query={} corpus={} (indexVersion={})"
+                    + " - degrade to no-hit", q.length, snapshotDim, snapshotVersion);
+            return new Result(null, List.of());
+        }
         List<Hit> ranked = new ArrayList<>();
         for (Chunk c : snap) {
             ranked.add(new Hit(c.sourceType(), c.sourceId(), c.chunkText(), cosine(q, c.vec())));
@@ -75,6 +101,7 @@ public class RagSearchService {
         if (max == null) {
             snapshot = List.of();
             snapshotVersion = -1;
+            snapshotDim = -1;
         } else if (max != snapshotVersion) {
             snapshot = jdbc.query(
                     "SELECT sourceType, sourceId, chunkText, embedding FROM doc_embeddings WHERE indexVersion = ?",
@@ -82,6 +109,9 @@ public class RagSearchService {
                             parseVec(rs.getString(4))),
                     max);
             snapshotVersion = max;
+            List<Integer> dims = jdbc.queryForList("SELECT DISTINCT dimension FROM doc_embeddings"
+                    + " WHERE indexVersion = ?", Integer.class, max);
+            snapshotDim = dims.isEmpty() ? -1 : (dims.size() == 1 ? dims.get(0) : 0);
         }
         return snapshot;
     }
@@ -90,6 +120,7 @@ public class RagSearchService {
     public void clearCache() {
         snapshot = List.of();
         snapshotVersion = -1;
+        snapshotDim = -1;
     }
 
     private static float[] parseVec(String json) {
@@ -101,6 +132,11 @@ public class RagSearchService {
         return v;
     }
 
+    /**
+     * S7.8 口径声明：这里保留 {@code Math.min} 只是不让数值工具自己崩，<b>等长由 {@link #search}
+     * 的维度守卫保证</b>——不等长走到这里即调用方漏守卫，属实现缺陷而非运行期事实，新增调用点
+     * 必须先过守卫（实测漏守卫时 8 维库配 2 维查询会给出 0.9837 的假高分）。
+     */
     static double cosine(float[] a, float[] b) {
         double dot = 0;
         double na = 0;

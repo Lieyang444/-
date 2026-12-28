@@ -127,13 +127,151 @@ class IndexPipelineTest extends AbstractIntegrationTest {
         return new String[]{attrId, guideId, slug};
     }
 
+    /** 攻略侧那一行（expand-rag 2.4 后 publishAttraction 也入队 ⇒ 光按 version 查会撞行）。 */
     private Map<String, Object> outboxRow(int version) {
-        return jdbc.queryForMap("SELECT * FROM index_outbox WHERE version = ? ORDER BY id DESC LIMIT 1", version);
+        return jdbc.queryForMap("SELECT * FROM index_outbox WHERE sourceType = 'guide' AND version = ?"
+                + " ORDER BY id DESC LIMIT 1", version);
     }
 
     private List<Map<String, Object>> vectorsOf(String sourceId) {
         return jdbc.queryForList("SELECT * FROM doc_embeddings WHERE sourceId = ? ORDER BY chunkIndex", sourceId);
     }
+
+    /** 只注册 operator（事实卡/文章用例不需要攻略在场）。 */
+    private void operator() throws Exception {
+        Resp r = sendBody("POST", "/api/v1/auth/register",
+                "{\"email\":\"op-" + UUID.randomUUID() + "@x.com\",\"password\":\"correct-horse-9\"}");
+        assertThat(r.status()).isEqualTo(201);
+        access = json(r.body()).path("accessToken").asText();
+        setAdminUserIds(json(r.body()).path("user").path("id").asText());
+    }
+
+    /** 文章面入队断言用：以 owner 身份写 articles（写门在 test profile 关）。 */
+    private String article(String title, String content, String status, String token) throws Exception {
+        String body = "{\"title\":\"" + title + "\",\"content\":\"" + content + "\""
+                + (status == null ? "" : ",\"status\":\"" + status + "\"") + "}";
+        Resp r = sendBody("POST", "/api/v1/articles", body, "authorization", "Bearer " + token);
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return json(r.body()).path("data").path("id").asString();
+    }
+
+    private List<String> linesOf(String sourceId) {
+        List<Map<String, Object>> rows = vectorsOf(sourceId);
+        assertThat(rows).as("doc_embeddings rows of " + sourceId).hasSize(1);
+        return List.of(((String) rows.get(0).get("chunkText")).split("\n", -1));
+    }
+
+    // ---- S7.6 景点事实卡装配（expand-rag-knowledge-base 2.1 / 2.6） ----
+
+    @Test
+    void s7_6_attractionFactCardRendersFieldLinesInFixedOrder() throws Exception {
+        operator();
+        String slug = "fc-" + UUID.randomUUID().toString().substring(0, 8);
+        String attrId = json(admin("POST", "/attractions", "{\"slug\":\"" + slug + "\",\"nameEn\":\"Shenzhen Bay"
+                + " Park\",\"nameZh\":\"深圳湾公园\",\"cityCode\":\"CN-BJ\",\"addressEn\":\"3006 Binhai Blvd\","
+                + "\"description\":\"A 13 km seaside promenade.\","
+                + "\"openHours\":[{\"day\":\"Mon\",\"open\":\"06:00\",\"close\":\"23:00\"},"
+                + "{\"day\":\"Sun\",\"open\":\"06:00\",\"close\":\"23:00\"}],"
+                + "\"transport\":[{\"mode\":\"metro\",\"line\":\"Line 9\",\"station\":\"Shenzhen Bay Park Stn\","
+                + "\"note\":\"exit D2 walk 5 min\"},{\"mode\":\"bus\",\"line\":\"37\","
+                + "\"station\":\"Bay Park Stop\"}],\"ticketPriceNote\":\"Free\"}")).path("id").asText();
+        expectOk("POST", "/attractions/" + attrId + "/publish");
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM index_outbox WHERE sourceType = 'attraction'"
+                + " AND sourceId = ?", attrId);
+        assertThat(row.get("op")).isEqualTo("UPSERT");
+        assertThat(((Number) row.get("version")).intValue()).isEqualTo(1);
+
+        setEmbedProps();
+        consumer.drainBatch();
+
+        assertThat(linesOf(attrId)).containsExactly(
+                "# Shenzhen Bay Park（深圳湾公园）",
+                "City: CN-BJ",
+                "Open: Mon 06:00–23:00 · Sun 06:00–23:00",
+                "Getting in: metro Line 9 → Shenzhen Bay Park Stn, exit D2 walk 5 min",
+                "Getting in: bus 37 → Bay Park Stop",
+                "Ticket: Free",
+                "About: A 13 km seaside promenade.",
+                "Address: 3006 Binhai Blvd");
+        // 事实卡由结构化字段派生：攻略正文一行都不参与（本例压根没有攻略）
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attraction_guides WHERE attractionId = ?",
+                Integer.class, attrId)).isZero();
+        // S7.8：dimension 即桩向量长度，写入时取
+        assertThat(((Number) vectorsOf(attrId).get(0).get("dimension")).intValue()).isEqualTo(3);
+    }
+
+    @Test
+    void s7_6_sparseAttractionSkipsWholeLinesWithoutEmptyResidue() throws Exception {
+        operator();
+        String slug = "sp-" + UUID.randomUUID().toString().substring(0, 8);
+        String attrId = json(admin("POST", "/attractions", "{\"slug\":\"" + slug + "\",\"nameEn\":\"Sparse Site\","
+                + "\"cityCode\":\"CN-BJ\",\"ticketPriceNote\":\"Free\"}")).path("id").asText();
+        expectOk("POST", "/attractions/" + attrId + "/publish");
+        setEmbedProps();
+        consumer.drainBatch();
+
+        assertThat(linesOf(attrId)).containsExactly("# Sparse Site", "City: CN-BJ", "Ticket: Free");
+        assertThat(((Number) vectorsOf(attrId).get(0).get("dimension")).intValue())
+                .as("稀疏文档同样落 dimension（S7.8 无豁免分支）").isEqualTo(3);
+    }
+
+    // ---- S7.7 文章装配（tasks 2.2） ----
+
+    @Test
+    void s7_7_articleCorpusIsTitlePlusRawMarkdownOnlyWhenPublished() throws Exception {
+        operator();
+        Resp r = sendBody("POST", "/api/v1/auth/register",
+                "{\"email\":\"au-" + UUID.randomUUID() + "@x.com\",\"password\":\"correct-horse-9\"}");
+        String token = json(r.body()).path("accessToken").asText();
+
+        String draftId = article("Draft lede", "hidden **body**", null, token);
+        assertThat(jdbc.queryForList("SELECT * FROM index_outbox WHERE sourceType = 'article'")).isEmpty();
+
+        String pubId = article("First 48 Hours", "Start at **the bay**.", "published", token);
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM index_outbox WHERE sourceType = 'article'"
+                + " AND sourceId = ?", pubId);
+        assertThat(row.get("op")).isEqualTo("UPSERT");
+
+        setEmbedProps();
+        consumer.drainBatch();
+
+        assertThat(jdbc.queryForList("SELECT * FROM doc_embeddings WHERE sourceId = ?", draftId)).isEmpty();
+        assertThat(linesOf(pubId)).containsExactly("# First 48 Hours", "Start at **the bay**.");
+    }
+
+    // ---- S7.2 空装配等价 DELETE（tasks 2.3） ----
+
+    @Test
+    void s7_2_emptyAssemblyDropsOldVectorsAndMarksDone() throws Exception {
+        String[] ids = publishedGuide();
+        setEmbedProps();
+        consumer.drainBatch();
+        assertThat(vectorsOf(ids[1])).isNotEmpty();          // v1 在场
+
+        jdbc.update("UPDATE attraction_guides SET bodyMd = '' WHERE id = ?", ids[1]);
+        jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, status, attempts, updatedAt)"
+                + " VALUES ('guide', ?, 'UPSERT', 2, 'PENDING', 0, NOW(3))", ids[1]);
+
+        assertThat(consumer.drainBatch()).isPositive();
+        assertThat(vectorsOf(ids[1])).as("空装配 ⇒ 旧行不再可检索").isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM index_outbox WHERE sourceType = 'guide'"
+                + " AND sourceId = ? AND version = 2", String.class, ids[1])).isEqualTo("DONE");
+    }
+
+    @Test
+    void s7_2_hardDeletedSourceRowIsNotDeadLetter() throws Exception {
+        operator();
+        // articles 是硬删表：源行消失是正常态（S7.2 明文 SHALL NOT 一律按死信处理）
+        jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, status, attempts, updatedAt)"
+                + " VALUES ('article', ?, 'UPSERT', 1, 'PENDING', 0, NOW(3))", UUID.randomUUID().toString());
+        setEmbedProps();
+        assertThat(consumer.drainBatch()).isEqualTo(1);
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM index_outbox WHERE sourceType = 'article'");
+        assertThat(row.get("status")).isEqualTo("DONE");
+        assertThat(jdbc.queryForList("SELECT * FROM doc_embeddings")).isEmpty();
+    }
+
 
     // ---- S7.1 ----
 
@@ -145,14 +283,15 @@ class IndexPipelineTest extends AbstractIntegrationTest {
         assertThat(row.get("status")).isEqualTo("PENDING");
 
         setEmbedProps();
-        assertThat(consumer.drainBatch()).isEqualTo(1);
+        // 2.4 之后 publishAttraction 也入队：一次 publishGuide 现场 = guide + attraction 两个文档
+        assertThat(consumer.drainBatch()).isEqualTo(2);
 
         assertThat(outboxRow(1).get("status")).isEqualTo("DONE");
         List<Map<String, Object>> rows = vectorsOf(ids[1]);
         assertThat(rows).hasSize(1);
         assertThat((String) rows.get(0).get("chunkText")).contains("Bring docs.");
         assertThat(json((String) rows.get(0).get("embedding"))).isEqualTo(json("[0.1,0.2,0.3]"));
-        assertThat(LAST_INPUT_SIZES).containsExactly(rows.size());   // 一次批量调用、块数一致
+        assertThat(LAST_INPUT_SIZES).containsExactly(1, 1);   // 每文档一次批量调用、块数一致
     }
 
     @Test
@@ -211,13 +350,13 @@ class IndexPipelineTest extends AbstractIntegrationTest {
         setEmbedProps();
         FAIL_MODE.set(true);
         for (int attempt = 1; attempt <= 5; attempt++) {
-            assertThat(consumer.drainBatch()).isEqualTo(1);
+            assertThat(consumer.drainBatch()).isEqualTo(2);   // guide + attraction 同 tick 连败
             Map<String, Object> row = outboxRow(1);
             assertThat(((Number) row.get("attempts")).intValue()).isEqualTo(attempt);
             assertThat(row.get("status")).isEqualTo("PENDING");
             assertThat((String) row.get("lastError")).contains("HTTP 500");
         }
-        assertThat(consumer.drainBatch()).isEqualTo(1);   // 第 6 次=重试 #5 → 死信
+        assertThat(consumer.drainBatch()).isEqualTo(2);   // 第 6 次=重试 #5 → 死信
         Map<String, Object> row = outboxRow(1);
         assertThat(row.get("status")).isEqualTo("FAILED");
         assertThat(((Number) row.get("attempts")).intValue()).isEqualTo(6);
@@ -235,7 +374,7 @@ class IndexPipelineTest extends AbstractIntegrationTest {
 
         assertThat(consumer.drainBatch()).isZero();     // 未配置：不动行、不计数、不报错
         List<Map<String, Object>> pending = jdbc.queryForList("SELECT * FROM index_outbox");
-        assertThat(pending).hasSize(2);
+        assertThat(pending).as("guide v1 + guide v2 + attraction v1").hasSize(3);
         for (Map<String, Object> r : pending) {
             assertThat(r.get("status")).isEqualTo("PENDING");
             assertThat(((Number) r.get("attempts")).intValue()).isZero();
@@ -243,7 +382,7 @@ class IndexPipelineTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForList("SELECT * FROM doc_embeddings")).isEmpty();
 
         setEmbedProps();                                 // 配置就绪 → 自动排空
-        assertThat(consumer.drainBatch()).isEqualTo(2);
+        assertThat(consumer.drainBatch()).isEqualTo(3);
         for (Map<String, Object> r : jdbc.queryForList("SELECT status FROM index_outbox")) {
             assertThat(r.get("status")).isEqualTo("DONE");
         }

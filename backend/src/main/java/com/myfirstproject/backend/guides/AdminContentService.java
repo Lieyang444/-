@@ -18,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
+import com.myfirstproject.backend.common.IndexOutbox;
 import com.myfirstproject.backend.common.Uuid7;
 import com.myfirstproject.backend.home.RankingCacheService;
 import org.springframework.dao.DuplicateKeyException;
@@ -51,10 +52,12 @@ public class AdminContentService {
 
     private final JdbcTemplate jdbc;
     private final RankingCacheService rankingCache;
+    private final IndexOutbox outbox;
 
-    public AdminContentService(JdbcTemplate jdbc, RankingCacheService rankingCache) {
+    public AdminContentService(JdbcTemplate jdbc, RankingCacheService rankingCache, IndexOutbox outbox) {
         this.jdbc = jdbc;
         this.rankingCache = rankingCache;
+        this.outbox = outbox;
     }
 
     // ===== attractions =====
@@ -150,6 +153,10 @@ public class AdminContentService {
         if (body.has("tags")) {
             replaceTags(id, tagIds);
         }
+        if ("published".equals(row.get("status"))) {
+            // S7.1 热修（口径同 patchGuide 的 published 判定）：draft/offline 态 PATCH 零入队
+            enqueue("attraction", id, "UPSERT");
+        }
         rankingCache.evict("heat"); // 景点数据变化 → 主动清除排行榜缓存
         return attractionView(id);
     }
@@ -162,6 +169,7 @@ public class AdminContentService {
         }
         LocalDateTime now = nowTs();
         jdbc.update("UPDATE attractions SET status = 'published', updatedAt = ? WHERE id = ?", now, id);
+        enqueue("attraction", id, "UPSERT");   // S7.1 触发面扩容（tasks 2.4）：景点事实卡入索引
         rankingCache.evict("heat"); // 景点发布影响 published 榜单集合
         return Map.of("id", id, "status", "published");
     }
@@ -177,6 +185,7 @@ public class AdminContentService {
         List<String> guideIds = jdbc.queryForList(
                 "SELECT id FROM attraction_guides WHERE attractionId = ? AND status = 'published'", String.class, id);
         jdbc.update("UPDATE attractions SET status = 'offline', updatedAt = ? WHERE id = ?", now, id);
+        enqueue("attraction", id, "DELETE");   // 景点事实卡自己也要下架（tasks 2.4：此前只有攻略下架）
         for (String gid : guideIds) {
             jdbc.update("UPDATE attraction_guides SET status = 'offline', updatedAt = ? WHERE id = ?", now, gid);
             enqueue("guide", gid, "DELETE");
@@ -624,12 +633,13 @@ public class AdminContentService {
         return vals.get(0);
     }
 
-    /** S7.1 同事务写 outbox：version 按文档单调 +1（消费者换版口径）；表内 MAX 即历史版本数。 */
+    /**
+     * S7.1 同事务写 outbox。口径本体已提为 {@link IndexOutbox}（expand-rag tasks 2.5：
+     * version 的 {@code COALESCE(MAX(version),0)+1} 是消费者换版唯一判据，不得在 guides 与
+     * articles 两处各写一套 SQL），此处只保留调用点惯用的短名。
+     */
     private void enqueue(String sourceType, String sourceId, String op) {
-        Integer max = jdbc.queryForObject("SELECT COALESCE(MAX(version), 0) FROM index_outbox"
-                + " WHERE sourceType = ? AND sourceId = ?", Integer.class, sourceType, sourceId);
-        jdbc.update("INSERT INTO index_outbox (sourceType, sourceId, op, version, status, attempts, updatedAt)"
-                        + " VALUES (?, ?, ?, ?, 'PENDING', 0, ?)", sourceType, sourceId, op, (max == null ? 0 : max) + 1, nowTs());
+        outbox.enqueue(sourceType, sourceId, op);
     }
 
     private void replaceTags(String attractionId, List<String> tagIds) {

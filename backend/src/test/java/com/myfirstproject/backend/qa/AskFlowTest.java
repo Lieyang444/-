@@ -50,7 +50,8 @@ class AskFlowTest extends AbstractIntegrationTest {
                         + " VALUES (?, ?, '# b', 0, '[]', ?, 'published', ?, ?, ?)",
                 guideId, attrId, now.toLocalDate(), now, now, now);
         jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
-                + " indexVersion) VALUES ('guide', ?, 0, 'Stub corpus chunk.', '[0.8,0.6]', 1)", guideId);
+                + " dimension, indexVersion) VALUES ('guide', ?, 0, 'Stub corpus chunk.', '[0.8,0.6]', 2, 1)",
+                guideId);
     }
 
     @AfterEach

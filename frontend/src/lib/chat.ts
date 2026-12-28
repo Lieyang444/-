@@ -311,6 +311,49 @@ export function showCommunityCta(finishReason: string): boolean {
 }
 
 /**
+ * 引用卡来源分派（S3.2 值域四值 + S3.3 探测面）。第二参数是 citations 的 `slug` 字段，
+ * 其语义为**对外定位符**而非列名承诺：guide/card/attraction 给各自 slug，
+ * article 给 `articles.id`（specs/articles §1 一期不做 slug，详情路径即 /articles/{id}）。
+ */
+export type CitationKind = {
+  probe: string;
+  href: (locator: string) => string;
+  label:
+    | "ask.source.guide"
+    | "ask.source.card"
+    | "ask.source.attraction"
+    | "ask.source.article";
+};
+
+const CITATION_KINDS: Record<string, CitationKind> = {
+  guide: {
+    probe: "attractions",
+    href: (s) => `/attractions/${encodeURIComponent(s)}`,
+    label: "ask.source.guide",
+  },
+  card: {
+    probe: "scene-cards",
+    href: (s) => `/cards/${encodeURIComponent(s)}`,
+    label: "ask.source.card",
+  },
+  attraction: {
+    probe: "attractions",
+    href: (s) => `/attractions/${encodeURIComponent(s)}`,
+    label: "ask.source.attraction",
+  },
+  article: {
+    probe: "articles",
+    href: (s) => `/articles/${encodeURIComponent(s)}`,
+    label: "ask.source.article",
+  },
+};
+
+/** 值域外来源返回 undefined：组件据此不发探测请求、不编 href（宁可少个链接，不可链到错处）。 */
+export function citationKind(sourceType: string): CitationKind | undefined {
+  return CITATION_KINDS[sourceType];
+}
+
+/**
  * [n] 上标锚点（tasks 3.2）：对 mdToHtml 的**已转义**输出做后处理——
  * escapeHtml 不动方括号，故此处替换无注入面；仅 1..count 区间成锚（越界数字保留纯文本）。
  * 返回的 HTML 由调用方容器 onClick 委托埋点（data-cite）。

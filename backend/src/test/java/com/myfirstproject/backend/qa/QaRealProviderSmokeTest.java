@@ -160,7 +160,8 @@ class QaRealProviderSmokeTest extends AbstractIntegrationTest {
                         + " VALUES (?, ?, '# b', 0, '[]', ?, 'published', ?, ?, ?)",
                 guideId, attrId, now.toLocalDate(), now, now, now);
         jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
-                + " indexVersion) VALUES ('guide', ?, 0, ?, ?, 1)", guideId, chunkText, vector);
+                        + " dimension, indexVersion) VALUES ('guide', ?, 0, ?, ?, ?, 1)",
+                guideId, chunkText, vector, OM.readTree(vector).size()); // S7.8：维度按真实向量记账
     }
 
     /** 升序 ⌈p·n⌉ 位次取值（与北极星看板 p95 查询同口径）。 */

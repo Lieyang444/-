@@ -24,7 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>S7.1 UPSERT：整批 (sourceType,sourceId,indexVersion=version) 插入与 outbox 置 DONE
  * 同事务；**提交点后**删除旧 indexVersion 行——检索任意时刻只见一个版本；
  * 删除失败仅记日志（幂等，下一次换版兜底清理），不回滚已完成的换版。
- * S7.2 DELETE：删该文档全部向量行。
+ * S7.2 DELETE：删该文档全部向量行；<b>UPSERT 遇空装配亦走此路径</b>（源行硬删或装配无内容 ⇒
+ * 删旧行 + DONE，不是死信——{@code articles} 是硬删表，"源行消失"在本文是正常态）。
  * S7.3 嵌入失败：单文档退避（app.index.retry-backoff-seconds 五档=第 1~5 次失败后的等待），
  * 初始 1 次 + 退避重试 5 次，即 attempts&gt;5 时置 FAILED（死信）+ error 日志（含 traceId，A6）。
  * S7.4 未配置 embedding：整个 tick 直接返回——行保持 PENDING、attempts 不计数、不报错；
@@ -45,6 +46,7 @@ public class IndexConsumer {
     private final EmbeddingClient embedder;
     private final Environment env;
     private final TransactionTemplate tx;
+    private final AttractionFactCard factCard = new AttractionFactCard(OM);
 
     public IndexConsumer(JdbcTemplate jdbc, EmbeddingClient embedder, Environment env, TransactionTemplate tx) {
         this.jdbc = jdbc;
@@ -102,21 +104,28 @@ public class IndexConsumer {
                 return;
             }
             String bodyMd = bodyOf(type, sourceId);
-            if (bodyMd == null) {
-                // 防御分支：内容永不硬删（admin 无 DELETE），出现即数据事故 → 死信可见
-                markFailed(id, "source row not found");
-                log.error("index dead-letter: source row not found sourceType={} sourceId={} outboxId={}",
-                        type, sourceId, id);
+            if (bodyMd == null || bodyMd.isBlank()) {
+                // S7.2（expand-rag 2.3）：空装配 SHALL 等价 op=DELETE。源行消失（articles 是硬删表）
+                // 或装配无内容（draft 转正后被撤回、正文字段清空）都不是数据事故，而是"这条内容不再
+                // 可被引用"——只置 DONE 不删旧行会留下"内容已下架却仍进 citations"的脏向量。
+                int dropped = jdbc.update("DELETE FROM doc_embeddings WHERE sourceType = ? AND sourceId = ?",
+                        type, sourceId);
+                markDone(id);
+                log.info("index empty-assembly treated as DELETE: sourceType={} sourceId={} dropped={}",
+                        type, sourceId, dropped);
                 return;
             }
             List<String> chunks = Chunker.chunks(bodyMd);
             List<float[]> vectors = embedder.embed(chunks);
             tx.executeWithoutResult(status -> {
                 for (int i = 0; i < chunks.size(); i++) {
+                    // S7.8：dimension 写入时取（=该行向量长度），禁止事后从 embedding 反推
                     jdbc.update("INSERT INTO doc_embeddings"
-                                    + " (sourceType, sourceId, chunkIndex, chunkText, embedding, indexVersion)"
-                                    + " VALUES (?, ?, ?, ?, ?, ?)",
-                            type, sourceId, i, chunks.get(i), OM.writeValueAsString(vectors.get(i)), version);
+                                    + " (sourceType, sourceId, chunkIndex, chunkText, embedding, dimension,"
+                                    + " indexVersion)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            type, sourceId, i, chunks.get(i), OM.writeValueAsString(vectors.get(i)),
+                            vectors.get(i).length, version);
                 }
                 markDone(id);
             });
@@ -149,14 +158,43 @@ public class IndexConsumer {
         }
     }
 
+    /** S7.1 装配分派：四类来源各定自己的语料口径（返回 null/空 ⇒ S7.2 空装配等价 DELETE）。 */
     private String bodyOf(String type, String sourceId) {
-        String sql = switch (type) {
-            case "guide" -> "SELECT bodyMd FROM attraction_guides WHERE id = ?";
-            case "card" -> "SELECT bodyMd FROM scene_cards WHERE id = ?";
+        return switch (type) {
+            case "guide" -> singleText("SELECT bodyMd FROM attraction_guides WHERE id = ?", sourceId);
+            case "card" -> singleText("SELECT bodyMd FROM scene_cards WHERE id = ?", sourceId);
+            case "attraction" -> attractionBody(sourceId);
+            case "article" -> articleBody(sourceId);
+            // 未知 sourceType 是代码/ENUM 失配（迁移未跑或漏分支），属实现缺陷 ⇒ 保留死信可见性
             default -> throw new IllegalArgumentException("unknown sourceType: " + type);
         };
+    }
+
+    private String singleText(String sql, String sourceId) {
         List<String> found = jdbc.queryForList(sql, String.class, sourceId);
         return found.isEmpty() ? null : found.get(0);
+    }
+
+    /** S7.6：语料为结构化字段派生的事实卡文本，一行 {@code bodyMd} 都不参与（攻略正文归 guide）。 */
+    private String attractionBody(String sourceId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT nameEn, nameZh, cityCode, openHours,"
+                + " transport, ticketPriceNote, description, addressEn FROM attractions WHERE id = ?", sourceId);
+        return rows.isEmpty() ? null : factCard.render(rows.get(0));
+    }
+
+    /** S7.7：标题一行 + 正文原文（Markdown 不剥离）；非 published（含 draft/硬删）⇒ 空装配。 */
+    private String articleBody(String sourceId) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT title, content, status FROM articles WHERE id = ?", sourceId);
+        if (rows.isEmpty() || !"published".equals(String.valueOf(rows.get(0).get("status")))) {
+            return null;
+        }
+        String title = rows.get(0).get("title") == null ? null : String.valueOf(rows.get(0).get("title")).trim();
+        String content = rows.get(0).get("content") == null ? null : String.valueOf(rows.get(0).get("content"));
+        if (title == null || title.isEmpty()) {
+            return content;
+        }
+        return content == null || content.isBlank() ? "# " + title : "# " + title + "\n" + content;
     }
 
     private void markDone(long id) {

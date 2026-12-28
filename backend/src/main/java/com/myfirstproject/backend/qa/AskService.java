@@ -443,25 +443,27 @@ public class AskService {
     }
 
     /**
-     * 标题/slug 按现库解析（S3.2 引用五字段）；文档在索引后已被物理清理 → 跳过该条：
+     * 标题/定位符按现库解析（S3.2 引用五字段）；文档在索引后已被物理清理 → 跳过该条：
      * 本轮引用不发幻影（历史落库快照不回改、前端 404 灰卡是 S3.3 的另一半）。
+     *
+     * <p>来源值域是四类（S3.1，expand-rag-knowledge-base）。这里刻意逐类查而不是 UNION 一把：
+     * 漏一类的后果是「分数照样命中、引用静默少一条」，逐类一段 SQL 才让漏写在 diff 里看得见。
      */
     private List<Cited> resolveCitations(List<RagSearchService.Hit> hits) {
         if (hits.isEmpty()) {
             return List.of();
         }
-        Map<String, String[]> meta = new java.util.HashMap<>(); // sourceId → [title, slug]
-        for (String type : List.of("guide", "card")) {
+        Map<String, String[]> meta = new java.util.HashMap<>(); // sourceId → [title, 对外定位符]
+        for (String type : List.of("guide", "card", "attraction", "article")) {
             List<String> ids = hits.stream().filter(h -> h.sourceType().equals(type))
                     .map(RagSearchService.Hit::sourceId).toList();
             if (ids.isEmpty()) {
                 continue;
             }
-            String ph = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
-            String sql = "guide".equals(type)
-                    ? "SELECT g.id, a.nameEn, a.slug FROM attraction_guides g"
-                            + " JOIN attractions a ON a.id = g.attractionId WHERE g.id IN (" + ph + ")"
-                    : "SELECT id, title, slug FROM scene_cards WHERE id IN (" + ph + ")";
+            String sql = metaSql(type, String.join(",", java.util.Collections.nCopies(ids.size(), "?")));
+            if (sql == null) {
+                continue; // 值域外的历史行：宁可不引用，也不猜一张卡
+            }
             jdbc.query(sql, rs -> { // 块 lambda：表达式体会歧义 ResultSetExtractor/RowCallbackHandler（7.x 判例）
                 meta.put(rs.getString(1), new String[] {rs.getString(2), rs.getString(3)});
             }, ids.toArray());
@@ -474,6 +476,25 @@ public class AskService {
             }
         }
         return out;
+    }
+
+    /**
+     * 每类来源一段「id → 标题 + 对外定位符」的三列查询（列序恒为 id, title, 定位符）。
+     *
+     * <p>{@code article} 的第三列给 {@code id}：{@code articles} 根本没有 slug 列
+     * （specs/articles §1 明文一期不做 slug，对外详情路径就是 {@code /articles/{id}}）。
+     * S3.1 里 {@code slug} 字段的语义是<b>对外定位符</b>，不是列名承诺——前端据此拼 href，
+     * 拿 id 填这一位比再造一个假 slug 更诚实。
+     */
+    private static String metaSql(String type, String ph) {
+        return switch (type) {
+            case "guide" -> "SELECT g.id, a.nameEn, a.slug FROM attraction_guides g"
+                    + " JOIN attractions a ON a.id = g.attractionId WHERE g.id IN (" + ph + ")";
+            case "card" -> "SELECT id, title, slug FROM scene_cards WHERE id IN (" + ph + ")";
+            case "attraction" -> "SELECT id, nameEn, slug FROM attractions WHERE id IN (" + ph + ")";
+            case "article" -> "SELECT id, title, id FROM articles WHERE id IN (" + ph + ")";
+            default -> null;
+        };
     }
 
     private static List<Map<String, Object>> itemsOf(List<Cited> cited) {

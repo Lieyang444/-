@@ -70,9 +70,10 @@ class VectorSearchBenchmarkTest extends AbstractIntegrationTest {
                 }
                 json.append(v[i]);
             }
-            jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding, indexVersion)"
-                            + " VALUES (?, ?, ?, ?, ?, 1)",
-                    c % 4 == 3 ? "card" : "guide", docIds.get(c / 10), c % 10, "chunk-" + c, json.append(']').toString());
+            jdbc.update("INSERT INTO doc_embeddings (sourceType, sourceId, chunkIndex, chunkText, embedding,"
+                            + " dimension, indexVersion) VALUES (?, ?, ?, ?, ?, ?, 1)",
+                    c % 4 == 3 ? "card" : "guide", docIds.get(c / 10), c % 10, "chunk-" + c,
+                    json.append(']').toString(), DIM);
         }
         long seedMs = (System.nanoTime() - seedStart) / 1_000_000;
 

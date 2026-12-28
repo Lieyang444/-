@@ -9,6 +9,7 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
+import com.myfirstproject.backend.common.IndexOutbox;
 import com.myfirstproject.backend.common.Uuid7;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,10 +43,12 @@ public class PostService {
 
     private final PostRepository repository;
     private final JdbcTemplate jdbc;
+    private final IndexOutbox outbox;
 
-    public PostService(PostRepository repository, JdbcTemplate jdbc) {
+    public PostService(PostRepository repository, JdbcTemplate jdbc, IndexOutbox outbox) {
         this.repository = repository;
         this.jdbc = jdbc;
+        this.outbox = outbox;
     }
 
     /** R3 公开列表：仅 published；size 超上限钳制（不是报错），非法参数走 fieldErrors。 */
@@ -109,7 +112,12 @@ public class PostService {
         entity.setCoverImage(coverImage);
         entity.setTags(tags);
         entity.setStatus(status);
-        return toDto(repository.save(entity));
+        PostEntity saved = repository.save(entity);
+        // S7.1/S7.7：只有 published 才产生 outbox 行——draft 存在性零泄漏不得被索引面旁路
+        if (saved.getStatus() == PostStatus.PUBLISHED) {
+            outbox.enqueue("article", saved.getId(), "UPSERT");
+        }
+        return toDto(saved);
     }
 
     /** R3 更新：PUT 只更新出现的字段；判定序 = 字段校验 → 404（不存在）→ 403（非 owner）。 */
@@ -133,6 +141,7 @@ public class PostService {
         if (!entity.getAuthorId().equals(userId)) {
             throw forbidden();
         }
+        PostStatus before = entity.getStatus();
         if (body.has("title")) {
             entity.setTitle(title);
         }
@@ -148,7 +157,15 @@ public class PostService {
         if (status != null) {
             entity.setStatus(status);
         }
-        return toDto(repository.save(entity));
+        PostEntity saved = repository.save(entity);
+        // S7.1/S7.7 进出 published 联动：进入或停留在 published ⇒ UPSERT（正文改动同口径）；
+        // 退出 published（转 draft）⇒ DELETE，否则库里留下"已撤回但仍可被引用"的 chunk。
+        if (saved.getStatus() == PostStatus.PUBLISHED) {
+            outbox.enqueue("article", saved.getId(), "UPSERT");
+        } else if (before == PostStatus.PUBLISHED) {
+            outbox.enqueue("article", saved.getId(), "DELETE");
+        }
+        return toDto(saved);
     }
 
     /**
@@ -172,6 +189,8 @@ public class PostService {
         jdbc.update("DELETE FROM article_comments WHERE articleId = ? AND parentCommentId IS NOT NULL", id);
         jdbc.update("DELETE FROM article_comments WHERE articleId = ?", id);
         repository.delete(entity);
+        // articles 是硬删表：不同事务入队就会在库里留下指向已消失文章的 chunk（S7.2 + design §5）
+        outbox.enqueue("article", id, "DELETE");
     }
 
     private PostDTO toDto(PostEntity entity) {

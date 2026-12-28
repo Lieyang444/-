@@ -194,7 +194,6 @@ SSE 经 Next route handler 透传时的响应头契约：`Content-Type: text/eve
 | `JWT_SECRET` | 后端 | ≥256bit；本地占位值仅限 dev profile |
 | `CORS_ALLOWED_ORIGIN` | 后端 | 默认关闭；仅本地直连 :8090 自测时按需开 dev-profile |
 | `SPRINGDOC_ENABLED` | 后端 | OpenAPI 文档与 Swagger UI 总开关，默认 `true`；**生产置 `false`** → 三条文档路径 404（不透露存在），业务端点不受影响（`specs/api-contract` R4） |
-| `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_VISION_MODEL` / `AI_EMBED_MODEL` | 后端 | 自研 OpenAI 兼容 HTTP 客户端接入（未引 Spring AI）；行为契约在 `specs/qa/spec.md` |
-| `MODERATION_BASE_URL` / `MODERATION_API_KEY` | 后端 | A4 内容安全接口；**fail-closed** |
+| `AI_CHAT_*` / `AI_EMBED_*` / `AI_VISION_*` / `AI_MODERATION_*`（各 `_MODEL`/`_BASE_URL`/`_API_KEY`） | 后端 | 自研 OpenAI 兼容 HTTP 客户端接入（未引 Spring AI），按端点前缀分组可指向不同供应商；同前缀 MODEL+BASE_URL 齐备=已配置，API_KEY 可空；行为契约在 `specs/qa/spec.md`。**`AI_EMBED_*` 缺失即 RAG 索引静默空转**（expand-rag-knowledge-base 缺口①）。旧文档里的 `AI_BASE_URL`/`AI_API_KEY`/`MODERATION_*` 是失配名，已废 |
 | `BACKEND_API_BASE` | 前端（server runtime） | Next→后端内网地址；禁止 `NEXT_PUBLIC_` 前缀 |
 | `PORT=3000` | 前端 | Next 监听端口（2026-12-24 起切回 3000，实测空闲；历史上曾因 3000/3001 被占迁 3002） |

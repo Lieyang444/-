@@ -84,6 +84,12 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
     private static final String[] SPOT_RANKING_KEYS = {"type", "top", "items"};
     private static final String[] SPOT_RANKING_ITEM_KEYS =
             {"rank", "slug", "nameEn", "nameZh", "cityCode", "coverUrl", "metricType", "metricValue"};
+    /** expand-rag-knowledge-base S12.1/S12.2：观测面七键、outbox 内层五键、reindex 双键。 */
+    private static final String[] INDEX_HEALTH_KEYS =
+            {"configured", "indexVersion", "dimension", "documents", "chunks", "outbox", "lastError"};
+    private static final String[] INDEX_OUTBOX_KEYS =
+            {"pending", "done", "failed", "oldestPendingSeconds", "maxAttempts"};
+    private static final String[] INDEX_REINDEX_KEYS = {"enqueued", "configured"};
 
     /** 注册即拿到会话与用户 id（operator 白名单按 JWT sub = user.id 放行）。 */
     private record Session(String userId, String accessToken, String refreshToken) {}
@@ -630,5 +636,23 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(history.status()).as(history.body()).isEqualTo(200);
         assertThat(keys(json(history.body()))).containsExactly(PAGE_KEYS);
         assertThat(keys(json(history.body()).path("list").get(0))).containsExactly(DM_MESSAGE_KEYS);
+    }
+
+    /** expand-rag-knowledge-base S12.1/S12.2：索引运维面键集恰好（内层 outbox 也必须逐键钉住）。 */
+    @Test
+    @DisplayName("expand-rag S12.1/S12.2：index health 七键 + outbox 五键 + reindex 双键恰好")
+    void indexAdminResponsesExposeExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-index@x.com");
+        setAdminUserIds(s.userId());
+        String auth = AUTHORIZATION, bearer = "Bearer " + s.accessToken();
+
+        Resp health = send("GET", "/api/v1/admin/index/health", auth, bearer);
+        assertThat(health.status()).as(health.body()).isEqualTo(200);
+        assertThat(keys(json(health.body()))).containsExactly(INDEX_HEALTH_KEYS);
+        assertThat(keys(json(health.body()).path("outbox"))).containsExactly(INDEX_OUTBOX_KEYS);
+
+        Resp reindex = sendBody("POST", "/api/v1/admin/index/reindex", "{}", auth, bearer);
+        assertThat(reindex.status()).as(reindex.body()).isEqualTo(200);
+        assertThat(keys(json(reindex.body()))).containsExactly(INDEX_REINDEX_KEYS);
     }
 }

@@ -233,6 +233,8 @@ export const en = {
   "ask.sources": "Sources",
   "ask.source.guide": "Guide",
   "ask.source.card": "Scenario card",
+  "ask.source.attraction": "Attraction",
+  "ask.source.article": "Article",
   "ask.source.offline": "Source offline",
   "ask.image.attach": "Attach a photo",
   "ask.image.compressing": "Compressing…",
