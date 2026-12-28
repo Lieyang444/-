@@ -22,13 +22,15 @@
 
 | 路径 | 内容 | 进 git |
 |---|---|---|
-| `plan.example.json` | 作业清单（来源 URL、`sourceKind`、`sourceTitle`、榜单日期、`slug`、离线 fixture） | 是 |
+| `plan.example.json` | 作业清单**样例**（来源 URL、`sourceKind`、`sourceTitle`、榜单日期、`slug`、离线 fixture） | 是 |
+| `plan.json` | 操作员**实际**要跑的作业清单（在线用这份；2026-12-28 起入库，单源＝官方参观服务页） | 是 |
 | `fixtures/*.html` | **合成夹具**，形状对齐真实页面，供 `--offline` 分支跑作业本身；数值是手写占位，**不得当作真实票价/开放时间** | 是 |
 | `robots/<host>-<YYYYMMDD>.txt` | 每次作业**重取**的 robots 原文（先落盘再决定是否访问） | 是 |
 | `snapshots/fixture/*.txt` | 后端测试用的证据文本（`ImportValidatorTest`/`AttractionFactsTest`/`ResponseShapeWhitelistTest` 引用） | 是 |
-| `snapshots/<runId>/<host>__<slug>.txt` | 真实作业的证据文本（喂提取器的那一份，非整页 HTML，D4） | 是 |
+| `snapshots/<runId>/<host>__<slug>.txt` | 作业喂提取器的那一份证据文本（非整页 HTML，D4）。**注意**：`--offline` 分支也写这个目录，但内容是 fixture 渲染物 ⇒ 证据来源只能由同名 `runs/<runId>.md` 判定（已知缺陷 ②） | 是 |
 | `runs/<runId>/manifest.jsonl` | 每源一行；**0 产出的源也占一行** | 是 |
 | `out/<runId>/candidates.json` | 提取轨产出，只经 admin 端点导入 | 是（有产出时） |
+| `out/manual-<runId>/candidates.json` | **人工**提取产出（`extractor: manual:*`），与提取轨分目录，避免 provenance 混淆 | 是（有产出时） |
 
 `snapshotPath` 一律是**相对 `docs/collect/snapshots/` 的正斜杠路径**；后端 `SnapshotStore`
 以同一根解析并做穿越防护（越根 → 400），`snapshotSha` 是该文件的 sha256。
@@ -45,9 +47,16 @@ node docs/collect/run.mjs --plan docs/collect/plan.json --ua "wanderchina-collec
 # 3) 提取轨：快照正文 → LLM → candidates.json（缺 AI_CHAT_* 则如实登记待执行，不造数）
 node docs/collect/extract.mjs --run-id <runId>
 
+# 3b) 人工提取（可选）：operator 手抄候选，另开目录以免与提取轨产出混淆
+#     docs/collect/out/manual-<runId>/candidates.json，extractor 写 manual:*
+node docs/collect/import.mjs --run-id manual-<runId> --base http://127.0.0.1:8090 --dry-run
+
 # 4) 导入：只经 admin 端点，脚本内零数据库连接
 ADMIN_TOKEN=<operator 会话> node docs/collect/import.mjs --run-id <runId>
 ```
+
+`import.mjs` 的登录分支不带 `x-bff-client: 1`，而 `POST /api/v1/auth/*` 有 BFF 写门 ⇒
+离线自取会话会 403。给 `ADMIN_TOKEN`（先经 BFF 或后端登录拿到 accessToken）是当前可用口径。
 
 `run.mjs` 只用**已存在**的依赖：`frontend/node_modules` 里的 `@playwright/test` chromium
 （`createRequire` 解析）+ node 内置 `fs`/`path`/`crypto`。刻意不 `npm install`。
@@ -113,17 +122,38 @@ Disallow:/asksite/Ajax/
 结论：`/sight/beijing1/1.html` 不在禁列（`/*?*` 里的 `?` 按字面量匹配，该路径无查询串），
 但**该页今天不给字段**（见上"空手是预期结果"）。要拿到字段就必须走禁列 ⇒ **本件不走携程**。
 
-### www.dpm.org.cn — 如实登记
+### www.dpm.org.cn — 如实登记（2026-12-28 两次取，结论同向、形状不同）
 
-`https://www.dpm.org.cn/robots.txt` 返回的**不是 robots 文本**，而是一行 HTML 跳转体：
+同 host 同日取了两次 robots，归档件按 `<host>-<YYYYMMDD>.txt` 命名 ⇒ **第二次覆盖第一次**
+（这是作业面的已知缺陷，见"已知缺陷"）：
 
-```
-<head><meta http-equiv="refresh" content="0; url=/Home.html" /></head>
-```
+- **14:12Z**：`https://www.dpm.org.cn/robots.txt` 返回的**不是 robots 文本**，而是一行 HTML 跳转体：
 
-即无 `User-agent`、无任何 `Disallow` 条目可依据。作业据此只做两件事：不访问禁列（因为没有）、
-只用清单内静态内容页且限速 ≥5 s。2026-12-28 实测 `https://www.dpm.org.cn/Visit.html` → HTTP 200、
-216,756 B，正文含 `开放时间`×11、`门票`×15、`地址`×10、`闭馆`×10（`/visit/hours.html` → 404）。
+  ```
+  <head><meta http-equiv="refresh" content="0; url=/Home.html" /></head>
+  ```
+
+- **15:03Z**（`runs/20261228T150303Z.md`）：同一 URL → **HTTP 404、正文空**，归档件现为空文件。
+
+两次的可依据结论一模一样：**无 `User-agent`、无任何 `Disallow` 条目**。作业据此只做两件事：
+不访问禁列（因为没有）、只用清单内静态内容页且限速 ≥5 s。2026-12-28 实测
+`https://www.dpm.org.cn/Visit.html` → HTTP 200、216,756 B，正文含 `开放时间`×11、`门票`×15、
+`地址`×10、`闭馆`×10（`/visit/hours.html` → 404）；在线渲染后的 `innerText` 6,985 码点，
+真实开放时间与票价见 `runs/20261228T150303Z.md`。
+
+## 已知缺陷（2026-12-28 在线演练时暴露，已在 `openspec/changes/README.md` 登记待立件）
+
+1. `run.mjs` 在线分支往 manifest 写的 `robotsPath` 是**绝对 Windows 路径**
+   （离线分支用 `relPosix()`），与本文件"路径一律仓库相对 + 正斜杠"的约定矛盾。
+2. `--offline` 分支把 **fixture 渲染出的正文**写进 `snapshots/<runId>/`，而该目录按上表定义是
+   "真实作业的证据文本"；manifest 行里也没有任何 `offline`/`fixture` 标记，只有同名 `.md` 说明了
+   这件事。⇒ 快照的**证据来源**只能靠作业记录自证，机器不可判。
+3. robots 归档件按 `<host>-<YYYYMMDD>` 单日一名 ⇒ 同日第二次作业覆盖前一次的原文，
+   历史证据只活在 git 历史里。
+4. 仓库**没有 `.gitattributes`** 且本机 `core.autocrlf=true`：快照文件提交进库的是 LF blob
+   （sha 与 `attraction_facts.snapshotSha` 对得上），但**换台机器 checkout 出来会是 CRLF** ⇒
+   同一份证据的 sha 变了，证据门会判"内容与 snapshotSha 不符"。证据文件须按 `-text`/`binary`
+   定属性，否则 R13 的证据链只在这台机器上成立。
 
 ## 诚实口径（D10）
 

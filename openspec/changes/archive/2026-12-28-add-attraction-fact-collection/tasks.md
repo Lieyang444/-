@@ -82,10 +82,11 @@
       「待执行」并保留空产出目录，不造数（D10）
 - [x] 3.5 首次真实作业记录 `docs/collect/runs/<runId>.md`：来源清单、每源 `skipped` 原因、
       候选条数、导入响应原文 — 验证：记录可复跑（同一 URL + 判据）[no-test]
-- [ ] 3.6 人工采纳演练：在 admin 会话内对 ≥1 条候选走 `accept`（逐字段 `apply`），
+- [x] 3.6 人工采纳演练：在 admin 会话内对 ≥1 条候选走 `accept`（逐字段 `apply`），
       核对 `attractions` 只变 `apply` 列出的列、`status` 不变、`index_outbox` +1、
       `GET /api/v1/admin/index/health` 可见积压变化 — 验证：演练前后 `SELECT` 快照贴进 run 记录
       （若 `AI_EMBED_*` 未配置，如实登记"向量未更新，业务写入已完成"）
+      —— 2026-12-28 补做，全过程取证在 `docs/collect/runs/20261228T150303Z.md` §5–§6。
 
 ## 9. 收尾
 
@@ -134,9 +135,32 @@
   `docs/collect/runs/<runId>/manifest.jsonl`（每源一行，含 `listDate`/`userAgentNote`）与
   `docs/collect/README.md`。本件刻意**不**往 body 里加键（加即 MODIFIED S13.1，要另立 change），
   D7.4/D8 的"落库"要求按此收敛为"落作业账本 + 候选表存指针"。
-- **3.6 待执行（未打勾的唯一实做项）**：`accept` 演练需要 ①dev 服务注入 `ADMIN_USER_IDS`
-  ②operator 会话 ③≥1 条 `pending` 候选。③ 现在为 0——提取轨缺 `AI_CHAT_*`（`env | grep -c '^AI_'`
-  = 0），按 D10 不造数，核对项已写在 `docs/collect/runs/20261228T141250Z.md` 的续写位。
+- **3.6 曾待执行（后于同日补做，见下条）**：当时卡在第 ③ 项——`pending` 候选为 0，因为提取轨缺
+  `AI_CHAT_*`（`env | grep -c '^AI_'` = 0），按 D10 不造数。核对项当时写在
+  `docs/collect/runs/20261228T141250Z.md` 的续写位（该续写位把 `publishedAt` 误记在 `attractions`
+  上、把 PV 表误记为 `attraction_page_view`，两处已在作业记录里更正）。
+- **3.6 补做结论（2026-12-28 同日，用户授权「按照你的建议来」）**：`docs/collect/runs/20261228T150303Z.md`。
+  关键前置判断：**不能用 `20261228T141250Z` 的快照做演练**——那件是 `--offline`，正文由
+  `fixtures/*.html` 渲染而来、fixture 头注自证"数值是手写占位、不得当作真实票价/开放时间"；
+  在线重取真实页后证实它与官方页在三处对不上（淡季止期 2月28日 vs **3月31日**、旺季停止入馆
+  16:10 vs **16:00**、淡季闭馆 17:00 vs **16:30**）。于是先跑一次在线作业（2 请求，robots 404 ⇒
+  仍无 `Disallow` 依据）取真快照 `8a09030b…0d58`，再由 operator 手抄候选（`extractor:
+  manual:operator-drill-20261228`，另开 `out/manual-<runId>/` 与提取轨分目录）。
+  实做结果：`import` → `{"inserted":1,"skipped":0}`，同 sha 复跑 → `{"inserted":0,"skipped":1}`
+  且表内仍 1 行；三道拒单（`apply:["openHours","rating"]` → 400 `UNKNOWN_FIELD`、`apply:[]`
+  → 400 `VALIDATION_FAILED`、缺 `lastVerifiedAt` → 400）之后候选仍 `pending`；正例
+  `{"apply":["openHours","ticketPriceNote"],"lastVerifiedAt":"2026-12-28"}` → 200
+  `{"status":"accepted","applied":[…]}`，重复 accept → 409 `FACT_STATE_CONFLICT`。
+  逐列核对：`attractions` 只变 `openHours`/`ticketPriceNote`（＋设计内单点 `updatedAt`），
+  `status` 与 `attraction_guides.publishedAt`/`sourceLinks`/`bodyMd` 逐字节不变，
+  `index_outbox` **恰好 +1**（`attraction/UPSERT/PENDING`）、`page_view_stats` 与 `ai_query_log`
+  零增量、`doc_embeddings` 仍 0 行；`index/health` `pending` 57 → **58**。
+  `AI_EMBED_*` 未配置 ⇒ **向量未更新，业务写入已完成**。
+  同时如实登记 5 条口径缺口（`openHours` 装不下淡旺季＋闭馆日、一字段只挂一句证据、
+  `addressEn` 语言口径未裁决故刻意不 apply、`listDate`/`userAgentNote` 进不了候选、
+  本例目标景点本来就是 `published` 故"零自动发布"只证到"`accept` 不碰 `status`"这一半）
+  与 3 条作业面缺陷（`robotsPath` 绝对路径、离线 fixture 写进"真实快照"目录且机器不可判、
+  同日 robots 归档件被覆盖）——后者只登记不顺手改，见 `openspec/changes/README.md`。
 - **9.4 归档复跑（含一次环境拦路石）**：delta 合入 `specs/guides/spec.md`（R13 在 284 行、
   R14 在 323 行）、§模块边界 ⑬、第 22 行 POI 爬虫措辞改写、`specs/README.md` guides 行与 V27
   登记、`changes/README.md` 条目改判为「已批准并归档」＋落地结果＋`## 已归档` summary 行、

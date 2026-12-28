@@ -1,0 +1,11 @@
+[
+  {
+    "attractionId": "a0000000-0000-4000-8000-000000000001",
+    "sourceKind": "official",
+    "sourceTitle": "故宫博物院 · 参观服务",
+    "listDate": null,
+    "url": "https://www.dpm.org.cn/Visit.html",
+    "slug": "visit",
+    "fixture": "docs/collect/fixtures/official__www.dpm.org.cn__visit.html"
+  }
+]

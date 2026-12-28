@@ -1,0 +1,32 @@
+{
+  "note": "人工提取轨产出（add-attraction-fact-collection tasks 3.6 演练）：证据取自真实在线快照 docs/collect/snapshots/20261228T150303Z/www.dpm.org.cn__visit.txt（sha256 8a09030b4d83d3eca86aeb58f35f4c65963f90db993de9fa84dc848a311b0d58）。未跑 extract.mjs（缺 AI_CHAT_*），提取人＝operator，非模型产出。",
+  "facts": [
+    {
+      "attractionId": "a0000000-0000-4000-8000-000000000001",
+      "sourceKind": "official",
+      "sourceUrl": "https://www.dpm.org.cn/Visit.html",
+      "sourceTitle": "故宫博物院 · 参观服务",
+      "capturedAt": "2026-12-28T15:03:03.995Z",
+      "snapshotPath": "20261228T150303Z/www.dpm.org.cn__visit.txt",
+      "snapshotSha": "8a09030b4d83d3eca86aeb58f35f4c65963f90db993de9fa84dc848a311b0d58",
+      "extractor": "manual:operator-drill-20261228",
+      "fields": {
+        "openHours": {
+          "value": [
+            { "day": "Tue", "open": "08:30", "close": "16:30" },
+            { "day": "Wed", "open": "08:30", "close": "16:30" },
+            { "day": "Thu", "open": "08:30", "close": "16:30" },
+            { "day": "Fri", "open": "08:30", "close": "16:30" },
+            { "day": "Sat", "open": "08:30", "close": "16:30" },
+            { "day": "Sun", "open": "08:30", "close": "16:30" }
+          ],
+          "evidence": "每年11月1日至来年3月31日采用淡季开放时间\n开放入馆时间：\n8:30\n停止入馆时间：\n15:30\n珍宝馆、钟表馆停止入馆时间：\n15:40\n闭馆时间：\n16:30"
+        },
+        "ticketPriceNote": {
+          "value": "General admission 60 CNY Apr 1 - Oct 31 (peak season); 40 CNY Nov 1 - Mar 31 (off season); Treasure Gallery and Clock Gallery 10 CNY each.",
+          "evidence": "每年4月1日至10月31日为旺季，大门票60元/人；\n每年11月1日至次年3月31日为淡季，大门票40元/人；\n珍宝馆门票：10元/人；\n钟表馆门票：10元/人；"
+        }
+      }
+    }
+  ]
+}
