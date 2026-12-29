@@ -76,6 +76,7 @@ app:
     public-read-per-min: 120     # guides R8 公开读/分（登录=sub，匿名=IP）
     admin-write-per-min: 30      # guides R8 admin 写/分/operator
     ask-per-min: 10              # qa S1.6 ask/用户/分
+    ai-assist-per-min: 20        # articles R9 AI 写作辅助专属桶/用户/分（add-ai-writing-and-attraction-tools E）
     email-verify-send-per-15min: 5   # R12 send/用户/15min（重发是低频动作；桶按 userId 计，与 login 桶互不影响）
     email-verify-per-min: 30         # R12 verify/IP/分（匿名可达端点的随机票刷量护栏）
     waitlist-per-min: 10             # community R2 waitlist/IP/分（本期唯一匿名写面，键=IP）
@@ -152,6 +153,15 @@ app:
       base-url: ${AI_VISION_BASE_URL:}
       api-key: ${AI_VISION_API_KEY:}
       timeout-ms: ${AI_VISION_TIMEOUT_MS:20000} # 非流式整次提取，比逐 token 生成宽
+    # 发帖 AI 写作辅助 + 对话工具循环（articles R9 / qa R10，add-ai-writing-and-attraction-tools）：
+    # 判据**复用** app.ai.chat.{model,base-url}——不新增 *_MODEL/*_BASE_URL 环境变量名（proposal E）。
+    # 这里只有护栏常量：数值本轮按现状推定（本机无 AI_* 凭据），真实体感校准另立 change（tasks §8.4）。
+    assist:
+      max-content-codepoints: 8000 # S9.3 输入正文上限；超出即 VALIDATION_FAILED，不白跑一次生成与送审
+      titles: 3                    # S9.1 title kind 建议条数上限
+      tags: 5                      # S9.8 tags kind 建议条数上限（取值域仍限 tags 字典 name）
+      polish-timeout-ms: 12000     # 非流式生成（含 resolve pass）单次调用上限，与流式 budget-ms 独立
+      tool-rounds: 2               # S10.3 对话侧至多两轮"要工具→回灌结果→再问"
     ping-ms: ${AI_PING_MS:15000}     # S3.2 注释帧保活间隔（nginx 空闲超时护栏）
     budget-ms: ${AI_BUDGET_MS:15000} # S1.3 总预算，超则 truncated
     daily-quota: ${AI_DAILY_QUOTA:100} # S1.6 每日提问上限/用户（UTC-日，计数=已落库 user 消息行）

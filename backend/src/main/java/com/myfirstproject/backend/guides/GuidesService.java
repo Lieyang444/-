@@ -386,6 +386,43 @@ public class GuidesService {
         return body;
     }
 
+    /**
+     * specs/qa R10 S10.2（add-ai-writing-and-attraction-tools design D5）：对话工具的紧凑事实投影。
+     *
+     * <p><b>刻意不复用 {@link #detail}</b>：{@code detail} 末尾无条件 {@code pv.recordAsync}，工具复用即
+     * 模型每查一次就给运营统计灌一次"人看了"，直接污染 home 榜单与 spots 排行榜的输入。绕开控制器没用——
+     * {@code readGate} 只是限流桶，PV 在服务方法体内。
+     *
+     * <p>可见性谓词与 {@code detail} 同条件（两张表都 {@code published}），"查不到"复用同一个
+     * {@link #attractionNotFound()}，故 draft/offline 经工具查询与公开读的"不存在"同形。
+     * 与 {@code detail} 字段交集的口径必须逐字相等（{@code AttractionToolsTest} 钉同名值），改一处要改两处。
+     */
+    public Map<String, Object> toolFact(String slug) {
+        if (slug == null || !slug.matches(SLUG_RE)) {
+            throw attractionNotFound(); // 与公开读同形：非法 slug 不报 400，避免泄露规则（S2.5 同判）
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT a.slug, a.nameEn, a.nameZh, a.cityCode, a.openHours, a.ticketPriceNote, a.transport,"
+                        + " a.description"
+                        + " FROM attractions a JOIN attraction_guides g ON g.attractionId = a.id"
+                        + " WHERE a.slug = ? AND a.status = 'published' AND g.status = 'published'",
+                slug);
+        if (rows.isEmpty()) {
+            throw attractionNotFound();
+        }
+        Map<String, Object> row = rows.get(0);
+        Map<String, Object> fact = new LinkedHashMap<>();
+        fact.put("slug", row.get("slug"));
+        fact.put("nameEn", row.get("nameEn"));
+        fact.put("nameZh", row.get("nameZh"));
+        fact.put("cityCode", row.get("cityCode"));
+        fact.put("openHours", parseJson(row.get("openHours")));                 // 同 detail：NULL 原样
+        fact.put("ticketPriceNote", row.get("ticketPriceNote"));
+        fact.put("transport", parseJsonArrayOrEmpty(row.get("transport")));      // 同 detail：NULL→[]
+        fact.put("description", row.get("description"));
+        return fact; // 零 PV：本方法全程只有 SELECT，不调 pv.recordAsync（S10.2 由用例钉死）
+    }
+
     // ===== R3 场景卡 =====
 
     public Map<String, Object> card(String slug, Optional<String> userId, String ip) {

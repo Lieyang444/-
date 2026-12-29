@@ -26,6 +26,8 @@
 | `ai_image_upload` | 提问图片上传成功 | `mimeType`、`sizeBytes` | add-ai-assistant |
 | `ai_answer_stop` | 用户主动点「停止」中断流式生成（断流/审核不发；此时不发 `ai_answer_shown`） | `sessionId`、`charsShown` | upgrade-ai-chat-window |
 | `article_publish` | 文章发布/更新成功 | — | add-articles-crud |
+| `article_ai_title_request` | 「生成标题」请求被服务端确认后（200 且解析出非空 `titles`）；401/429/5xx、审核拦截、本地超 8000 码点的先行拦截都**不发** | — | add-ai-writing-and-attraction-tools |
+| `article_ai_suggest_apply` | 用户点「采纳」把建议写进表单后（`title`→标题、`tags`→标签、`polish`→正文）。建议到达本身不发，忽略建议也不发 | `kind`（`title`/`tags`/`polish`） | add-ai-writing-and-attraction-tools |
 | `community_waitlist_join` | `/community` waitlist 提交成功（含幂等命中） | `already_on_list`（`true`=邮箱已在名单） | add-community-placeholder |
 | `post_vote` | 投票/撤票被后端确认后（`PUT` 用返回的 `value`、`DELETE` 204 记 `none`；失败回滚不计数） | `postId`、`value`（`up`/`down`/`none`） | add-post-engagement-ui |
 | `post_favorite` | 收藏态变更后（后端最终态；201 首次与 200 幂等命中同记一次） | `postId`、`favorited`（`true`=已收藏，一事件两态） | add-post-engagement-ui |
@@ -42,3 +44,5 @@
 
 > 口径：埋点只在**服务端确认成功后**触发，失败态不计（`auth_login_fail` 是唯一例外，用于观测登录失败码分布）。
 > `community_waitlist_join` 用 `already_on_list` 区分「新入表」与「重复提交」，因此本事件只统计意图、不统计行数增量。
+> AI 写作侧的漏斗只到「标题请求 → 采纳」：登记名里只有 `title` 有请求事件，`tags`/`polish` 仅在采纳侧计数，
+> 故这两个事件可读采纳率，不可读三 kinds 的请求量对比。

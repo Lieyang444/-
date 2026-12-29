@@ -24,6 +24,9 @@ export const TRACK_EVENTS = [
   "ai_answer_stop",
   // add-posts-frontend（A5 命名法 域_动作）：
   "article_publish",
+  // add-ai-writing-and-attraction-tools 7.6（proposal 登记名逐字，与 post_* 同律：只在服务端确认后触发）：
+  "article_ai_title_request",
+  "article_ai_suggest_apply",
   // add-community-placeholder（community spec R2，proposal 登记名逐字）：
   "community_waitlist_join",
   // add-post-engagement-ui（community spec R11 / design D10，全部只在服务端确认后触发）：

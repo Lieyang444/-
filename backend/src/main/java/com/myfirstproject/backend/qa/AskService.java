@@ -2,6 +2,7 @@ package com.myfirstproject.backend.qa;
 
 import java.io.OutputStream;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -30,6 +31,9 @@ import org.springframework.stereotype.Service;
  * <p>审核管线（2.1/2.2）已实装：输入审非 PASS（命中/不可用/未配置）→ 400 MODERATION_REJECTED
  * （S7.1 fail-closed）；输出按句缓冲送审（S7.2），命中截停、审核宕机流内 error（S7.3）。
  * RAG/引用+兜底双轨（1.5/1.6）已接入：off_topic→无命中→生成 的判定序见 runStream。
+ *
+ * <p>R10 工具解析段（resolveToolFacts）挂在生成腿之前、双轨 return 之后：对外只有"素材变多"这一个
+ * 可见面，帧序/引用/预算/限流归属四项承诺全部不变（specs/qa R10）。
  */
 @Service
 public class AskService {
@@ -101,11 +105,14 @@ public class AskService {
     private final RagSearchService rag;
     private final TopicGate topicGate;
     private final Environment env;
+    private final ToolChatClient toolLlm;
+    private final AiToolRegistry tools;
 
     public AskService(JdbcTemplate jdbc, LlmChatClient llm,
             @Qualifier("askLimiter") SlidingWindowRateLimiter askLimiter,
             AskLocks locks, ModerationService moderation,
-            RagSearchService rag, TopicGate topicGate, Environment env) {
+            RagSearchService rag, TopicGate topicGate, Environment env,
+            ToolChatClient toolLlm, AiToolRegistry tools) {
         this.jdbc = jdbc;
         this.llm = llm;
         this.askLimiter = askLimiter;
@@ -114,6 +121,8 @@ public class AskService {
         this.rag = rag;
         this.topicGate = topicGate;
         this.env = env;
+        this.toolLlm = toolLlm;
+        this.tools = tools;
     }
 
     /** 引用卡解析结果：Hit + 现库标题/别名（S3.2 五字段的两半来源）。 */
@@ -281,8 +290,11 @@ public class AskService {
                 if (!llm.isConfigured()) { // 未配置 = 首 token 前失败（S1.3 同分支，不开 5xx）
                     throw new LlmStreamException("LLM_UNAVAILABLE", "chat provider is not configured");
                 }
+                // S10.3：工具解析段在流式生成之前；它只往语料槽里加素材，不产生新帧名（S10.4）。
+                // 位置在兜底双轨的两个 return 之后——模板轨本就没有可查的事实，工具一次也不该花钱。
+                String facts = resolveToolFacts(window, budgetMs, t0);
                 // S7.2：delta 只承载送审通过的整句；裁决②的首 token 只承担第一句审核延迟
-                llm.stream(PromptBuilder.build(window, contextOf(cited)), text -> {
+                llm.stream(PromptBuilder.build(window, contextOf(cited) + facts), text -> {
                     for (String sentence : sentences.accept(text)) {
                         flushSentence(s, flushed, firstTokenMs, t0, sentence);
                     }
@@ -331,6 +343,91 @@ public class AskService {
             }
             locks.release(p.sessionId());
         }
+    }
+
+    // ---- R10 工具解析段（S10.3–S10.6）：生成前的一段非流式腿，只加素材、不改协议 ----
+
+    /**
+     * 解析段 system：授权"要不要查工具"这一件事，不产出答案。
+     * 答案必须由流式腿按 S4.4 三段式生成——若这里就让模型作答，答案既没过输出审也不在 delta 协议里。
+     */
+    private static final String TOOL_SYSTEM = """
+            You are the lookup stage of a trip helper for visitors staying in China. \
+            Decide whether the traveler's latest question needs live attraction data that the \
+            conversation history cannot already answer. If it does, call the read-only tools, \
+            asking for no more than you need. If the history is enough, reply with a short \
+            plain-text acknowledgement and NO tool call. Never answer the traveler from this stage.""";
+
+    /**
+     * S10.4：工具素材与 RAG 片段共用同一个 {@code context} 注入位，但明写它不在编号列表里——
+     * 引用卡的 {@code score} 只能来自检索分数，工具命中没有分数，被当 [n] 引用即伪造。
+     */
+    private static final String FACTS_HEADER = "\nAttraction facts looked up by tools while answering this "
+            + "question (reliable, but NOT part of the numbered snippet list above — "
+            + "never cite them as [n]):\n";
+
+    /**
+     * 至多 {@code app.ai.assist.tool-rounds} 轮非流式带工具解析（S10.3），返回生成腿的素材文本。
+     *
+     * <p>三条降级轨在此收口（S10.6）：客户端未配置 ⇒ 整段跳过，帧与本能力之前逐帧一致；
+     * 供应商非 2xx/超时 ⇒ 带着已收到的素材继续既有链路，绝不把整次问答放大成 5xx 或新错误帧码；
+     * 模型不回工具调用是**正常出口**，不是异常。轮次用尽仍要工具也照常进生成——
+     * 工具循环的成本上限由轮次与 S10.5 的共享预算共同兜住，不靠无限重试。
+     *
+     * <p>预算共享（S10.5）：每轮**前后各查一次** {@code app.ai.budget-ms}。前置查挡住"预算已被
+     * 前面的阶段吃掉还要再发一次 HTTP"，后置查让慢解析在生成开始前就判 {@code truncated}，
+     * 而不是把总预算拖成两倍。抛的是既有 {@link BudgetExceeded}，因此 finishReason 取值集不扩。
+     */
+    private String resolveToolFacts(List<Map<String, String>> window, long budgetMs, long t0) {
+        if (!toolLlm.isConfigured()) {
+            return "";
+        }
+        int rounds = Integer.parseInt(env.getProperty("app.ai.assist.tool-rounds", "2"));
+        List<Map<String, Object>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", TOOL_SYSTEM));
+        for (Map<String, String> m : window) { // 与生成腿同一份窗口口径（R2：最近 ≤10 条）
+            messages.add(Map.of("role", m.get("role"), "content", m.get("content")));
+        }
+        StringBuilder facts = new StringBuilder();
+        for (int round = 0; round < rounds; round++) {
+            checkBudget(budgetMs, t0);
+            ToolChatClient.Completion c;
+            try {
+                c = toolLlm.complete(messages, tools.schemas());
+            } catch (LlmStreamException e) {
+                return factsText(facts); // S10.6：解析段故障不放大 ⇒ 按"本轮无工具素材"继续
+            }
+            checkBudget(budgetMs, t0);
+            if (c.toolCalls().isEmpty()) {
+                return factsText(facts); // S10.3 正常出口：模型没要工具，直接进流式生成
+            }
+            List<Map<String, Object>> calls = new ArrayList<>();
+            for (ToolChatClient.ToolCall call : c.toolCalls()) {
+                calls.add(Map.of("id", call.id(), "type", "function", "function",
+                        Map.of("name", call.name(), "arguments", call.arguments())));
+            }
+            messages.add(Map.of("role", "assistant",
+                    "content", c.content() == null ? "" : c.content(), "tool_calls", calls));
+            for (ToolChatClient.ToolCall call : c.toolCalls()) {
+                // 工具的失败也在 invoke 内被折成"给模型看的错误 JSON"（S10.6），这里因此不需要 try
+                String result = tools.invoke(call.name(), call.arguments());
+                facts.append("- ").append(call.name()).append(' ').append(call.arguments())
+                        .append(" => ").append(result).append('\n');
+                messages.add(Map.of("role", "tool", "tool_call_id", call.id(), "content", result));
+            }
+        }
+        return factsText(facts);
+    }
+
+    /** S10.5：总预算的解析段侧出口——与生成段同一个异常，所以不新增 finishReason 取值。 */
+    private static void checkBudget(long budgetMs, long t0) {
+        if (System.nanoTime() - t0 > budgetMs * 1_000_000) {
+            throw new BudgetExceeded();
+        }
+    }
+
+    private static String factsText(StringBuilder facts) {
+        return facts.length() == 0 ? "" : FACTS_HEADER + facts;
     }
 
     /** S7.2 整句出口：送审 PASS 才 delta+落库缓冲；REJECTED/UNAVAILABLE 抛控制流截停。 */

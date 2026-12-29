@@ -71,6 +71,19 @@ public class RateLimitConfig {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
     }
 
+    // ===== articles R9（add-ai-writing-and-attraction-tools design D10）：assist 专属桶，键 u:sub =====
+    // 为什么不借 authWriteLimiter：assist 的成本是"一次生成 + 两次送审"，与发帖/评论这类写面
+    // 完全不同量级；同键共桶会让"多点几次润色"直接挤掉他自己发帖/评论的额度（add-todo-list D6、
+    // articles D8 的拒共桶判例）。阈值 20/分：一次表单点击最多三个 kind 各一次，留 6 倍余量。
+    // 已知代价（proposal 风险 1，用户 2026-12-29 定调不开豁免）：JwtAuthFilter 对所有已认证
+    // 非安全方法仍统一计 authWriteLimiter，故 assist 每次点用仍吃全局写预算 1 格——本桶只做
+    // "assist 自身不被别人挤占"的隔离，不承诺解耦。
+    @Bean
+    SlidingWindowRateLimiter aiAssistLimiter(
+            @Value("${app.rate-limit.ai-assist-per-min:20}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
     // ===== account R12：邮箱验证的两个独立桶 =====
     // send 键=userId（已认证端点，成本是"发一封信"；重发是低频动作，5 次/15min 足够）
     @Bean

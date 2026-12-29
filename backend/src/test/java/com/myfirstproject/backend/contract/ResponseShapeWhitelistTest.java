@@ -1,14 +1,25 @@
 package com.myfirstproject.backend.contract;
 
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.myfirstproject.backend.guides.facts.SnapshotStore;
 import com.myfirstproject.backend.support.AbstractIntegrationTest;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.env.MapPropertySource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -801,6 +812,95 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             p = java.nio.file.Path.of("..").resolve(p);   // 从仓库根跑 mvn 时的相对位置
         }
         assertThat(java.nio.file.Files.readString(p)).as(p.toString()).doesNotContain("facts");
+    }
+
+    // ---- articles R9：写作辅助三 kind 的响应键集（S9.2） ----
+
+    /**
+     * R9 的产出面是自由形状 JSON：供应商多回一个键、服务端少滤一个键，就是一次"响应里多放字段"。
+     * 所以三 kind 各自的键集钉在本类（本类是"多一个字段就红"的唯一门）；
+     * {@code qa/AssistContractTest} 钉的是产出内容、长度守卫与零落库，两边不重复。
+     *
+     * <p>三面都断非空投影：{@code titles} 2 条、{@code tags} 1 条（越界标签被字典滤掉）、
+     * {@code content} 一句——空对空的键集比较等于没测（S13.7 同判例）。
+     */
+    @Test
+    @DisplayName("articles R9 S9.2：title/tags/polish 的 data 键集各自恰好 {kind, titles|tags|content}")
+    void assistResponsesExposeExactlyWhitelistedKeysPerKind() throws Exception {
+        Session s = register("shape-assist@x.com");
+        String base = "http://127.0.0.1:" + upstream.getAddress().getPort();
+        jdbc.update("INSERT INTO tags (id, name, slug) VALUES (?, 'Beijing', 'beijing')",
+                UUID.randomUUID().toString());
+        environment.getPropertySources().addFirst(new MapPropertySource("assistShapeProps", Map.of(
+                "app.ai.chat.model", "stub-chat", "app.ai.chat.base-url", base, "app.ai.chat.api-key", "k",
+                "app.ai.moderation.model", "stub-mod", "app.ai.moderation.base-url", base,
+                "app.ai.moderation.api-key", "k")));
+        String auth = AUTHORIZATION;
+        String bearer = "Bearer " + s.accessToken();
+        try {
+            upstreamContent.set("[\"Sunrise at the Forbidden City\",\"Hutongs on foot\"]");
+            Resp titles = sendBody("POST", ASSIST,
+                    "{\"kind\":\"title\",\"content\":\"I walked around Beijing last week.\"}", auth, bearer);
+            assertThat(titles.status()).as(titles.body()).isEqualTo(200);
+            assertThat(keys(json(titles.body()))).containsExactlyInAnyOrder(ENVELOPE_KEYS);
+            JsonNode titleData = json(titles.body()).path("data");
+            assertThat(keys(titleData)).containsExactlyInAnyOrder("kind", "titles");
+            assertThat(titleData.path("kind").asString()).isEqualTo("title");
+            assertThat(titleData.path("titles")).hasSize(2);
+
+            upstreamContent.set("[\"Beijing\",\"NotInDictionary\"]");
+            Resp tags = sendBody("POST", ASSIST,
+                    "{\"kind\":\"tags\",\"content\":\"I walked around Beijing last week.\"}", auth, bearer);
+            assertThat(tags.status()).as(tags.body()).isEqualTo(200);
+            JsonNode tagData = json(tags.body()).path("data");
+            assertThat(keys(tagData)).containsExactlyInAnyOrder("kind", "tags");
+            assertThat(tagData.path("tags")).extracting(JsonNode::asString).containsExactly("Beijing");
+
+            upstreamContent.set("I walked around Beijing last week. The hutongs were quiet at dawn.");
+            Resp polished = sendBody("POST", ASSIST,
+                    "{\"kind\":\"polish\",\"content\":\"i walk beijing last week hutong quiet\"}", auth, bearer);
+            assertThat(polished.status()).as(polished.body()).isEqualTo(200);
+            JsonNode contentData = json(polished.body()).path("data");
+            assertThat(keys(contentData)).containsExactlyInAnyOrder("kind", "content");
+            assertThat(contentData.path("content").asString()).isNotBlank();
+        } finally {
+            environment.getPropertySources().remove("assistShapeProps");
+        }
+    }
+
+    private static final String ASSIST = "/api/v1/ai/assist";
+    private static final ObjectMapper ASSIST_OM = JsonMapper.builder().build();
+    /** 非流式供应商桩：产出内容由上面那条用例逐 kind 塞进来（R9 的产出面就是自由 JSON）。 */
+    static final AtomicReference<String> upstreamContent = new AtomicReference<>("[]");
+    static HttpServer upstream;
+
+    @BeforeAll
+    static void startUpstream() throws Exception {
+        upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/chat/completions", ex -> {
+            byte[] out = ASSIST_OM.writeValueAsBytes(Map.of("choices", List.of(Map.of(
+                    "message", Map.of("role", "assistant", "content", upstreamContent.get()),
+                    "finish_reason", "stop"))));
+            ex.getResponseHeaders().add("content-type", "application/json");
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        upstream.createContext("/moderations", ex -> { // 恒 PASS：审核面在 qa 侧钉，这里只保证不拦 200
+            byte[] out = "{\"results\":[{\"flagged\":false}]}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("content-type", "application/json");
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        upstream.start();
+    }
+
+    @AfterAll
+    static void stopUpstream() {
+        if (upstream != null) {
+            upstream.stop(0);
+        }
     }
 
     private static java.util.Set<String> keysOf(JsonNode n) {
