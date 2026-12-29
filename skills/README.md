@@ -38,3 +38,12 @@ brainstorming → [spec: propose/批准] → writing-plans
 → systematic-debugging（出错时插入）
 → requesting-code-review → verification-before-completion → [spec: archive]
 ```
+
+## 与 IDE 技能注册的关系
+
+本目录是**正文**（唯一事实源）。IDE 的技能扫描器读的是项目级技能目录
+`.codebuddy/skills/<name>/SKILL.md`——那里每个技能只有一个注册入口，
+内容是触发用的 `description` ＋ 一句"必须先读本目录同名 SKILL.md"。
+
+新增技能时两处都要建同名目录；改流程只改本目录，改触发词才动 `.codebuddy/`。
+技能列表在会话启动时扫描，改完注册入口需重新加载窗口才生效。详见 `.codebuddy/skills/README.md`。
