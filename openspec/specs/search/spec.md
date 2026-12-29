@@ -43,8 +43,8 @@
 - **THEN** 该项 `score = max(vectorScore, keywordScore)`，`matchedBy` 为 `both`；向量腿候选条数 ≤ 12、关键词候选截取 20。
 
 #### Scenario: S2.2 关键词腿分数 = 二元组覆盖率
-- **WHEN** 查询为 4 码点（3 个二元组），chunk 仅命中其中 2 个二元组
-- **THEN** 该项 `keywordScore = 2/3 < 0.5`，不计为关键词有效命中；若向量有效则 `matchedBy` 为 `vector`，否则该项不因关键词命中而保留。
+- **WHEN** 查询为 4 码点（3 个二元组），chunk 仅命中其中 1 个二元组
+- **THEN** 该项 `keywordScore = 1/3 < 0.5`，不计为关键词有效命中；若向量有效则 `matchedBy` 为 `vector`，否则该项不因关键词命中而保留。
 
 #### Scenario: S2.3 单码点查询关键词覆盖
 - **WHEN** 查询为 1 个码点（如 `塔`）且 `chunkText` 含该码点

@@ -145,8 +145,10 @@ public class IndexConsumer {
             String err = abbreviate(String.valueOf(e));
             if (attempts > maxRetries) {
                 markFailed(id, err);
-                log.error("index dead-letter after {} attempts: sourceType={} sourceId={} outboxId={} err={}",
-                        attempts, type, sourceId, id, err);
+                // traceId 必须进消息文本：全站 logging pattern 不含 %X{traceId}，只 put 到 MDC 的话
+                // 这条死信在日志里无法与同一次尝试的其余行关联（guides S7.3 要求"含 MDC traceId"）。
+                log.error("index dead-letter after {} attempts: sourceType={} sourceId={} outboxId={}"
+                        + " err={} traceId={}", attempts, type, sourceId, id, err, MDC.get("traceId"));
             } else {
                 jdbc.update("UPDATE index_outbox SET attempts = ?, lastError = ?, updatedAt = ? WHERE id = ?",
                         attempts, err, Timestamp.from(Instant.now()), id);

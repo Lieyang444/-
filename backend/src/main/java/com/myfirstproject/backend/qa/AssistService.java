@@ -67,7 +67,8 @@ public class AssistService {
     public Map<String, Object> assist(String userId, String rawBody) {
         // 0) 专属桶（S9.6）：不借 article-* 也不借 authWriteLimiter——润色多点几下不该吃掉他发帖的额度。
         //    代码序第一位（ask 同判例）：被限流的人不该先吃到一次审核或生成的成本。
-        aiAssistLimiter.tryAcquire(userId).ifPresent(retryAfter -> {
+        //    键 `u:<sub>`（articles S9.6）：与全站 per-user 桶同一键形空间，裸 sub 会在运维视角串成两个桶。
+        aiAssistLimiter.tryAcquire("u:" + userId).ifPresent(retryAfter -> {
             throw new RateLimitedException(retryAfter); // 码=RATE_LIMITED，429 必带 Retry-After
         });
         // 1) MALFORMED（ask 同判例：读不动的 body 不进业务，也不进生成）

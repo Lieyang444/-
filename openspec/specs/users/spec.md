@@ -80,4 +80,4 @@
 
 #### Scenario: S4.3 状态区分与字段级校验
 - **WHEN** 已登录用户访问 `/profile` 而档案 GET 返回 5xx，随后点重试；又在个人资料表单提交空昵称 + 301 码点简介 + `http://` 头像 URL；再把已有城市改选为占位空选项
-- **THEN** 失败期显示 `profile.unavailable` / `profilePublic.unavailable` 与 `form.retry`（不出现"登录后…"字样），重试后回到就绪态；提交时昵称/简介/头像 URL 三处各得 `form.err.field` 且各自 `aria-invalid="true"`、不发 PATCH；城市下拉的占位空选项为 `disabled` 且表单内可见 `profile.noClearHint`
+- **THEN** 失败期显示 `profile.unavailable` / `profilePublic.unavailable` 与 `form.retry`（不出现"登录后…"字样），重试后回到就绪态；提交时空昵称得 `form.err.required`、301 码点简介与 `http://` 头像 URL 各得 `form.err.field` 且各自 `aria-invalid="true"`、不发 PATCH；城市下拉的占位空选项为 `disabled` 且表单内可见 `profile.noClearHint`

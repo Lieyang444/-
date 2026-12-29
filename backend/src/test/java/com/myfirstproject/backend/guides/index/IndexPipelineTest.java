@@ -9,6 +9,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import com.myfirstproject.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.AfterAll;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.MapPropertySource;
 
@@ -363,6 +368,43 @@ class IndexPipelineTest extends AbstractIntegrationTest {
         assertThat(consumer.drainBatch()).isZero();       // FAILED 不再触达
 
         assertThat(send("GET", "/api/v1/attractions/" + ids[2]).status()).isEqualTo(200);  // 全程公开读无恙
+    }
+
+    /**
+     * S7.3 死信可观测性：spec 写的是"error 日志含 MDC traceId"。MDC 里 put/remove 过不构成观测——
+     * 值必须出现在发射面（本仓 logging pattern 不含 %X{traceId}，故只能由消息自带），
+     * 否则运维拿到一条 dead-letter 行无从关联同一次尝试的其余日志。
+     */
+    @Test
+    void s7_3_deadLetterErrorLog_carriesMdcTraceId() throws Exception {
+        publishedGuide();
+        setEmbedProps();
+        FAIL_MODE.set(true);
+
+        ListAppender<ILoggingEvent> events = watchLogs(IndexConsumer.class);
+        try {
+            for (int round = 1; round <= 6; round++) {
+                assertThat(consumer.drainBatch()).as("round %s", round).isEqualTo(2);
+            }
+        } finally {
+            ((Logger) LoggerFactory.getLogger(IndexConsumer.class)).detachAppender(events);
+        }
+        assertThat(outboxRow(1).get("status")).isEqualTo("FAILED");
+
+        assertThat(events.list)
+                .filteredOn(e -> e.getLevel() == Level.ERROR)
+                .anySatisfy(e -> assertThat(e.getFormattedMessage())
+                        .containsPattern("traceId=[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}"
+                                + "-[89ab][0-9a-f]{3}-[0-9a-f]{12}"));
+    }
+
+    /** 挂一个 ListAppender 收某类的日志（沿用 AskRagTest/MailSenderTest 判例；用例内自解绑）。 */
+    private static ListAppender<ILoggingEvent> watchLogs(Class<?> target) {
+        Logger logger = (Logger) LoggerFactory.getLogger(target);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
     }
 
     // ---- S7.4 ----

@@ -285,6 +285,10 @@ class AssistContractTest extends AbstractIntegrationTest {
     @Qualifier("authWriteLimiter")
     SlidingWindowRateLimiter authWriteLimiter;
 
+    @Autowired
+    @Qualifier("aiAssistLimiter")
+    SlidingWindowRateLimiter aiAssistLimiter;
+
     @Test
     void s9_6_twentyFirstCall_isRateLimited_andArticleWriteStillPasses() throws Exception {
         register();
@@ -320,6 +324,25 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(r.status()).isEqualTo(429); // filter 层先拒：这是既有结构，本能力如实呈现而非声称隔离
         assertThat(json(r.body()).path("code").asText()).isEqualTo("RATE_LIMITED");
         assertThat(stub.chatCalls).hasValue(chat);
+    }
+
+    /**
+     * S9.6 键形：`specs/articles` R9 S9.6 与 `RateLimitConfig` 注释都写明专属桶"键为登录态
+     * `u:<sub>`"，本用例只从外部反证这一点——按规格的键形打满 20 次，assist 就必须 429。
+     * 桶阈值/响应/头都不涉及，钉的是"运维在同一键形空间里能认出这个桶"（全站 18 处 per-user 键均带前缀）。
+     */
+    @Test
+    void s9_6_bucketKeyIsUserPrefixed_reachesLimitViaPrefixedKey() throws Exception {
+        String userId = register();
+        stub.assistContent.set("[\"A quiet morning\"]");
+        for (int i = 1; i <= 20; i++) {
+            assertThat(aiAssistLimiter.tryAcquire("u:" + userId)).as("burn %s", i).isEmpty();
+        }
+
+        Resp r = assist("{\"kind\":\"title\",\"content\":\"Draft body.\"}");
+
+        assertThat(r.status()).isEqualTo(429);
+        assertThat(json(r.body()).path("code").asText()).isEqualTo("RATE_LIMITED");
     }
 
     // ---- S9.7 零落库（可证伪） ----
