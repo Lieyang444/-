@@ -29,7 +29,7 @@
 
 ## 尚未具备的反馈（首个 change 补齐后勾选）
 
-- [ ] 自动化测试基线（check.sh 内含）
+- [x] 自动化测试基线（check.sh 内含）：后端 `mvn test` **623 tests / 6 skipped / 0 failed**（需本机 MySQL），并随该次运行产出 BUNDLE 覆盖率报告（`backend/target/site/jacoco/`）与地板检查——地板 `LINE ≥ 0.90`、`BRANCH ≥ 0.75`（定值依据的实测基线为 **92.75% / 78.80%**，见 `openspec/changes/archive/2026-12-29-add-jacoco-coverage-gate/design.md` §基线）；覆盖率口径 ratchet 只升不降，旁路须先征得同意
 - [ ] Lint/格式化（统一风格，零告警门槛）
 - [ ] 构建产物冒烟（启动自检）
 - [ ] 端到端关键路径脚本

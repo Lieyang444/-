@@ -13,6 +13,7 @@
 ## 现状
 
 - `check.sh`：结构校验 + 渐进构建校验（`backend/pom.xml` 存在 → `mvn test`；`frontend/node_modules` 存在 → `tsc --noEmit` + `vitest`）。后端段含 OpenAPI 契约快照门：接口面（端点/方法/状态码/凭据/写门）变化会让 `OpenApiContractSnapshotTest` 红，确认变更后用 `cd backend && mvn -o -B test -Dtest=OpenApiContractSnapshotTest -Dopenapi.snapshot.update=true` 重生成快照（先按 `specs/api-contract` R3 人工审阅）。
+  - 后端段还含**覆盖率地板**（`add-jacoco-coverage-gate`）：阈值在 `backend/pom.xml` 的 `jacoco-check` execution（显式绑 `test` 阶段，故随 `mvn test` 生效、无需新增门禁阶段），要求 BUNDLE 级 `LINE ≥ 0.90`、`BRANCH ≥ 0.75`，口径 ratchet **只升不降**。跌破时 maven 打 `Rule violated for bundle backend: lines covered ratio is 0.92, but expected minimum is 0.95` 并 `BUILD FAILURE`（该串为把 LINE 临时上调至 0.95 复现时的实测原文：`0.92` = 实测比率、`0.95` = 阈值），本脚本后端段随之打 `[FAIL] backend: mvn test 失败（cd backend && mvn -B test 看详情）`、末行 `RESULT: FAIL`。报告随门产出在 `backend/target/site/jacoco/`（`index.html`/`jacoco.xml`/`jacoco.csv`，`target/` 不入库）。临时旁路 `-Djacoco.skip=true`（须先按 `harness/guardrails.md`「跳过检查」征得用户同意）。
 - `dev.sh`：已实装，双服务同起（后端 :8090 / 前端 :3000 Next.js，浏览器仅面对 :3000），Ctrl+C 时 trap 同停。
 - `setup.sh`：未创建。前端依赖暂以 `cd frontend && npm install` 手工执行（Git Bash 需先按 `harness/env.md` 导出 Node PATH；`dev.sh`/`check.sh` 已内置该导出）。
 

@@ -97,6 +97,59 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- 覆盖率门（add-jacoco-coverage-gate）。只挂构建期，不进 <dependencies>、不进产物
+                 （target/ 已在 .gitignore）。新增依赖理由与备选见
+                 openspec/changes/add-jacoco-coverage-gate/design.md：D2 把 report 显式绑 test 阶段，
+                 让地板随 `mvn test` 生效——统一门后端段就一句 `mvn -q -B test`，绑 verify 会让它成装饰。
+                 分母按 D3 走全量（不排除 DTO/Entity/Config），先要可信真数。 -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <id>jacoco-prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>jacoco-report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <!-- 地板：随 test 阶段生效（统一门后端段只有 `mvn -q -B test`，见 design.md D2）。
+                         值由 design.md §基线 的实测向下取整到 5% 步进，口径 ratchet 只升不降。 -->
+                    <execution>
+                        <id>jacoco-check</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.90</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.75</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>
