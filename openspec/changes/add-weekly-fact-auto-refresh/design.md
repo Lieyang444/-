@@ -38,9 +38,14 @@
 
 ```
 V28__attraction_auto_refresh.sql
-  attraction_field_history(id uuid7 pk, attraction_id, field, prev_value JSON/TEXT,
-                           fact_id → attraction_facts.id, run_id, actor, applied_at)
-                           INDEX(attraction_id, field, applied_at DESC)
+  attraction_field_history(id uuid7 pk, attractionId, field, prevValue JSON,
+                           valueHash CHAR(64),   ← D10 ③：canonical 值 sha256，无唯一约束
+                           factId → attraction_facts.id, runId, actor, appliedAt)
+                           INDEX(attractionId, field, appliedAt DESC)
+  attraction_refresh_run(runId, attractionId, ranAt,
+                         outcome ENUM(applied|unchanged|skipped|refused), zeroRunStreak)
+                           PK(runId, attractionId)   ← D9：零产出轮次也要有一行，否则 streak 无数可算
+  -- 列名用 camelCase（随 V27/attraction_facts 一致）
   -- 零改动既有列语义；不改 attractions/attraction_guides 形状
 
 新端点（全部走既有 admin 门；错误码零新增，只复用 UNKNOWN_FIELD / VALIDATION_FAILED，

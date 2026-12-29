@@ -81,6 +81,8 @@ public abstract class AbstractIntegrationTest {
         jdbc.update("DELETE FROM attraction_images");   // add-attraction-relations 补登记：V16 行不跨用例残留（id 不复用但聚合读会数到幽灵行）
         jdbc.update("DELETE FROM attraction_tags");
         jdbc.update("DELETE FROM attraction_facts");   // add-attraction-fact-collection V27：候选不跨用例残留（UNIQUE(snapshotSha) 幂等键会被上一例占住）
+        jdbc.update("DELETE FROM attraction_field_history");   // add-weekly-fact-auto-refresh V28：回滚与 streak 算的是全表顺序，残留即算错
+        jdbc.update("DELETE FROM attraction_refresh_run");     // 同上：D9 的 zeroRunStreak 按轮次表复算
         jdbc.update("DELETE FROM attraction_guides");
         jdbc.update("DELETE FROM attractions");
         jdbc.update("DELETE FROM scene_cards");

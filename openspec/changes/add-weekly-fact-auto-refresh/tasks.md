@@ -37,8 +37,8 @@
 
 ## 2. 迁移与历史表
 
-- [ ] 2.1 写 `V28__attraction_auto_refresh.sql`（`attraction_field_history`，形状见 design §数据/接口形状） — 验证：`SchemaMigrationTest` 逐列断言（列名/类型/可空/索引）通过；按 D10 断言 `value_hash` 列存在且**不带唯一约束**；`attraction_refresh_run` 轮次表逐列断言；空库 clean→migrate 可重放两次
-- [ ] 2.2 历史写入与 actor 口径（`auto:refresh` vs operator）— 验证：`AttractionFieldHistoryTest` 断言自动面写入的行 `actor='auto:refresh'` 且 `fact_id` 指向真实候选行
+- [x] 2.1 写 `V28__attraction_auto_refresh.sql`（`attraction_field_history` + `attraction_refresh_run`，形状见 design §数据/接口形状） — **已完成 2026-12-29**：列名按仓库既有判例取 camelCase，故是 `valueHash` 而非 `value_hash`（design 形状块已同步）；两表都不建 FK（V27 判例 ① 同向，理由写进迁移头部 ③）；`idx_afh_target` 末位带 `id DESC` 同毫秒 tiebreaker（随 V27 `idx_fact_status`）。先红：`Tests run: 24, Failures: 2`（新形状断言 + 号位清单）→ 后绿：`Tests run: 24, Failures: 0, Errors: 0` + `BUILD SUCCESS`；全量 `sh scripts/check.sh` 末行 `RESULT: PASS`（含 JaCoCo 门）。验证：`SchemaMigrationTest` 逐列断言（列名/类型/可空/索引）通过；按 D10 断言 `value_hash` 列存在且**不带唯一约束**；`attraction_refresh_run` 轮次表逐列断言；空库 clean→migrate 可重放两次
+- [x] 2.2 历史写入与 actor 口径（`auto:refresh` vs operator）— **已完成 2026-12-29**：`AttractionFieldHistory`（`guides/facts`）成为 `attraction_field_history` 的**唯一写入口**，人工面与自动面只差 `actor` 字符串、共用同一套 SQL（否则"谁改的"只有一半历史能答）；`valueHash = SnapshotStore.sha256(新值 canonical JSON)`，实测断言"同一份 JSON 跨景点跨 actor 同 hash"，坐实 D7 能用它判"值没变"。`byRun(runId)` 按 `appliedAt DESC` 返回，为 §3.6 倒序还原备好；两张新表已登记进 `AbstractIntegrationTest` 清表清单。先红：`找不到符号 / 程序包AttractionFieldHistory不存在`（BUILD FAILURE）→ 后绿：`Tests run: 3, Failures: 0, Errors: 0`；全量 `sh scripts/check.sh` → `RESULT: PASS`。**踩到并登记的坑**：裸 `queryForList` 读回的 `appliedAt` 是会话时区裸值（写 13:10:42.123 → 读 05:10:42.123，`connectionTimeZone=UTC` + JVM +08:00），断言时刻必须走 `byRun` 这条生产读路径，否则换 JVM 时区就假红——已写成测试内注释。验证：`AttractionFieldHistoryTest` 断言自动面写入的行 `actor='auto:refresh'` 且 `fact_id` 指向真实候选行
 
 ## 3. 自动采纳面（先红后绿）
 
