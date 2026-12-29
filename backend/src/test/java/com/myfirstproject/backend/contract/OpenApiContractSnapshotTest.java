@@ -56,8 +56,12 @@ class OpenApiContractSnapshotTest extends AbstractIntegrationTest {
         Path snapshot = snapshotPath();
         if (Boolean.getBoolean(UPDATE_FLAG)) {
             Files.createDirectories(snapshot.getParent());
-            Files.writeString(snapshot, OM.writerWithDefaultPrettyPrinter().writeValueAsString(live),
-                    StandardCharsets.UTF_8);
+            // 行尾必须确定化：Jackson 的 DefaultPrettyPrinter 用 System.lineSeparator()，而
+            // .gitattributes 已把本快照定为 -text（§0.1 缺陷④：按字节入库）⇒ 在 Windows 上重生成
+            // 会把整份 7.4k 行 blob 翻成 CRLF，把真实契约变化（本次 +85 行）淹成整文件 diff。
+            String json = OM.writerWithDefaultPrettyPrinter().writeValueAsString(live)
+                    .replace("\r\n", "\n").replace("\r", "\n");
+            Files.writeString(snapshot, json, StandardCharsets.UTF_8);
             System.out.println("[openapi-contract] 快照已重生成（提交前必须人工核对 R8 白名单）: " + snapshot);
             return;
         }

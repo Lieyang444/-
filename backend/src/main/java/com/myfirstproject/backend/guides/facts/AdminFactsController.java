@@ -28,11 +28,15 @@ public class AdminFactsController {
     static final Set<String> IMPORT_FIELDS = Set.of("facts");
     static final Set<String> ACCEPT_FIELDS = Set.of("apply", "lastVerifiedAt");
     static final Set<String> REJECT_FIELDS = Set.of("reason");
+    /** add-weekly-fact-auto-refresh §3：自动面入参只有候选集与轮次号，其余键一律 UNKNOWN_FIELD。 */
+    static final Set<String> AUTO_ACCEPT_FIELDS = Set.of("ids", "runId");
 
     private final FactsService service;
+    private final AutoRefreshService autoRefresh;
 
-    public AdminFactsController(FactsService service) {
+    public AdminFactsController(FactsService service, AutoRefreshService autoRefresh) {
         this.service = service;
+        this.autoRefresh = autoRefresh;
     }
 
     @PostMapping("/import")
@@ -48,5 +52,14 @@ public class AdminFactsController {
     @PostMapping("/{id}/reject")
     public Map<String, Object> reject(@PathVariable("id") String id, @RequestBody String raw) {
         return service.reject(id, BodyFields.parse(raw, REJECT_FIELDS));
+    }
+
+    /**
+     * 自动采纳一轮（add-weekly-fact-auto-refresh R15 / §3）。仍走同一道 admin 门与同一套体分诊，
+     * 判定序不变：429 → MALFORMED → UNKNOWN_FIELD → 逐条校验。
+     */
+    @PostMapping("/auto-accept")
+    public Map<String, Object> autoAccept(@RequestBody String raw) {
+        return autoRefresh.autoAccept(BodyFields.parse(raw, AUTO_ACCEPT_FIELDS));
     }
 }

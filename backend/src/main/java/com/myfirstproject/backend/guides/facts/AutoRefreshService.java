@@ -1,0 +1,262 @@
+package com.myfirstproject.backend.guides.facts;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.ApiException.FieldError;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 自动采纳面（add-weekly-fact-auto-refresh §3.1/§3.2 / design D2·D7·D10）。
+ *
+ * <p><b>它不写 {@code attractions} 一个字节。</b>真写入全部交给 {@link FactsService#accept}——
+ * 同一道白名单门、同一次 {@code ContentFields} 值形状核验、同一条 {@code IndexOutbox} 入队实现
+ * （R7 S7.1 禁止复制第二套 {@code version++}）。本类只做人工面本来由"人"承担的两件事：
+ * 挑字段（D2 白名单 + D7 值级 diff）与记账（{@link AttractionFieldHistory}）。
+ *
+ * <p>两道门的判罚形状刻意不同：
+ * <ul>
+ *   <li>候选携带自动面白名单外的字段 ⇒ 整请求 400 {@code UNKNOWN_FIELD}，
+ *       {@code fieldErrors[0].field} 点名<b>那个字段</b>（不是 {@code ids}）。
+ *       自由文本未经 A4 审核进公开站是 Critical，"自动"不是它的例外通道（proposal 风险表第 3 行）。</li>
+ *   <li>值与现值相同 ⇒ {@code applied:0} 且零入队、零历史。实测 {@code snapshotSha} 跨天必变
+ *       （{@code docs/collect/runs/20261229T131042Z.md} §跨天对照），所以这里判的是<b>值</b>；
+ *       判 sha 等于每周白付一遍重嵌成本（D10）。</li>
+ * </ul>
+ */
+@Service
+public class AutoRefreshService {
+
+    /** D2：自动面只碰这四个结构化事实字段；{@code description}/{@code nameZh}/{@code nameEn}/{@code rating} 一律门外。 */
+    static final Set<String> AUTO_FIELDS = Set.of("openHours", "ticketPriceNote", "addressEn", "sourceLinks");
+    /** 历史与账本上"谁干的"——与人工面 {@code operator:<sub>} 一眼可分（D5）。 */
+    static final String ACTOR = "auto:refresh";
+
+    private static final ObjectMapper OM = JsonMapper.builder().build();
+
+    private final JdbcTemplate jdbc;
+    private final FactsService facts;
+    private final AttractionFieldHistory history;
+
+    public AutoRefreshService(JdbcTemplate jdbc, FactsService facts, AttractionFieldHistory history) {
+        this.jdbc = jdbc;
+        this.facts = facts;
+        this.history = history;
+    }
+
+    /** 一条候选的处置计划：改哪几个字段、每个字段的改前/改后 canonical 值。 */
+    private record Plan(String factId, String attractionId, List<String> apply, List<String> skipped,
+            Map<String, String> prev, Map<String, String> next) {
+    }
+
+    /**
+     * 一请求一轮：先出完整计划（含白名单门，任何一条越界即整请求 400 且零写入），
+     * 再逐候选交给 {@link FactsService#accept} 落库。计划与落库分开是"整轮原子"的前提。
+     */
+    @Transactional
+    public Map<String, Object> autoAccept(JsonNode body) {
+        String runId = requireRunId(body);
+        List<String> ids = requireIds(body);
+
+        List<Plan> plans = new ArrayList<>();
+        int applied = 0;
+        int skipped = 0;
+        for (String id : ids) {
+            Plan p = planOf(id);
+            plans.add(p);
+            applied += p.apply().size();
+            skipped += p.skipped().size();
+        }
+
+        for (Plan p : plans) {
+            if (p.apply().isEmpty()) {
+                continue;   // D7：一个字段都没变 ⇒ 不调 accept、不入队、不记历史
+            }
+            facts.accept(p.factId(), acceptBody(p.apply()));
+            LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
+            for (String f : p.apply()) {
+                history.record(p.attractionId(), f, p.prev().get(f), p.next().get(f), p.factId(), runId, ACTOR, at);
+            }
+        }
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("applied", applied);
+        view.put("skipped", skipped);
+        view.put("attractions", (int) plans.stream().filter(p -> !p.apply().isEmpty())
+                .map(Plan::attractionId).distinct().count());
+        return view;
+    }
+
+    /** 读候选、过 D2 白名单门、逐字段与现值比 canonical。计划阶段不落任何写。 */
+    private Plan planOf(String factId) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, attractionId, payloadJson, sourceUrl, sourceTitle FROM attraction_facts WHERE id = ?",
+                factId);
+        if (rows.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found.");
+        }
+        Map<String, Object> r = rows.get(0);
+        String attractionId = (String) r.get("attractionId");
+        String sourceUrl = (String) r.get("sourceUrl");
+        String sourceTitle = (String) r.get("sourceTitle");
+        if (attractionId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.",
+                    List.of(new FieldError("attractionId",
+                            "This candidate is not aligned to an attraction yet; align it manually first.",
+                            "FACT_NOT_MATCHED")));
+        }
+        JsonNode payload = OM.readTree(String.valueOf(r.get("payloadJson")));
+
+        List<String> apply = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        Map<String, String> prev = new LinkedHashMap<>();
+        Map<String, String> next = new LinkedHashMap<>();
+        for (String field : payload.propertyNames()) {
+            if (!AUTO_FIELDS.contains(field)) {
+                // 短路：整请求拒，绝不"跳过越界字段继续写其余"——那等于把 A4 的否决权降级成日志
+                throw new ApiException(HttpStatus.BAD_REQUEST, "UNKNOWN_FIELD",
+                        "Field '" + field + "' is not accepted.",
+                        List.of(new FieldError(field, "Field '" + field + "' is not accepted.")));
+            }
+            JsonNode value = payload.path(field).path("value");
+            String[] pn = prevNext(field, attractionId, value, sourceUrl, sourceTitle);
+            if (Objects.equals(pn[0], pn[1])) {
+                skipped.add(field);
+            } else {
+                apply.add(field);
+                prev.put(field, pn[0]);
+                next.put(field, pn[1]);
+            }
+        }
+        return new Plan(factId, attractionId, apply, skipped, prev, next);
+    }
+
+    /** 复用人工面那套入参形状：apply 点名 + lastVerifiedAt（复核章只能盖在 guide 行上，故必给）。 */
+    private static JsonNode acceptBody(List<String> apply) {
+        var node = OM.createObjectNode();
+        var arr = node.putArray("apply");
+        apply.forEach(arr::add);
+        node.put("lastVerifiedAt", LocalDate.now(ZoneOffset.UTC).toString());
+        return node;
+    }
+
+    /**
+     * 该字段的 {@code [改前 canonical, 改后 canonical]}，两边同形可比是 D7 成立的前提。
+     * 列名恒出自 {@link #AUTO_FIELDS}（闭集，不可注入）；{@code null} 专指"该字段此前未填"。
+     * sourceLinks 的"改后"按 {@link FactsService} 那条追加规则算（title 缺省取 host），
+     * 本出处已在列里 ⇒ 两边相等 ⇒ 不写——否则每周往 guide.sourceLinks 里重复追加同一条。
+     */
+    private String[] prevNext(String field, String attractionId, JsonNode value, String sourceUrl,
+            String sourceTitle) {
+        if ("sourceLinks".equals(field)) {
+            String raw = first("SELECT sourceLinks FROM attraction_guides WHERE attractionId = ?"
+                    + " ORDER BY createdAt LIMIT 1", attractionId);
+            ArrayNode current = OM.createArrayNode();
+            if (raw != null && !raw.isBlank()) {
+                OM.readTree(raw).forEach(current::add);
+            }
+            for (JsonNode link : current) {
+                if (sourceUrl.equals(link.path("url").asString())) {
+                    return new String[] {canonicalJson(current), canonicalJson(current)};
+                }
+            }
+            ArrayNode merged = OM.createArrayNode();
+            current.forEach(merged::add);
+            ObjectNode link = merged.addObject();
+            link.put("title", sourceTitle == null || sourceTitle.isBlank() ? FactsService.host(sourceUrl) : sourceTitle);
+            link.put("url", sourceUrl);
+            return new String[] {current.isEmpty() ? null : canonicalJson(current), canonicalJson(merged)};
+        }
+        if ("openHours".equals(field)) {
+            String raw = first("SELECT openHours FROM attractions WHERE id = ?", attractionId);
+            return new String[] {raw == null || raw.isBlank() ? null : canonicalJson(OM.readTree(raw)),
+                    canonicalJson(value)};
+        }
+        String raw = first("SELECT " + field + " FROM attractions WHERE id = ?", attractionId);
+        return new String[] {raw == null ? null : canonicalJson(text(raw)), canonicalJson(text(value.asString()))};
+    }
+
+    private String first(String sql, Object arg) {
+        List<String> vals = jdbc.queryForList(sql, String.class, arg);
+        return vals.isEmpty() ? null : vals.get(0);   // 列值可为 NULL：stream.findFirst 遇 null 元素直接 NPE
+    }
+
+    private static JsonNode text(String s) {
+        ObjectNode holder = OM.createObjectNode();
+        holder.put("v", s);
+        return holder.get("v");   // 与 ImportValidator.textNode 同法（本仓 Jackson 3 无 getNodeFactory 用法判例）
+    }
+
+    /** 键排序后的紧凑 JSON：MySQL 的 JSON 列会规范化键序，逐字符比会周周判"变了"。 */
+    private static String canonicalJson(JsonNode node) {
+        return sort(node).toString();
+    }
+
+    private static JsonNode sort(JsonNode node) {
+        if (node.isObject()) {
+            var out = OM.createObjectNode();
+            Map<String, JsonNode> sorted = new TreeMap<>();
+            for (String k : node.propertyNames()) {
+                sorted.put(k, node.path(k));
+            }
+            sorted.forEach((k, v) -> out.set(k, sort(v)));
+            return out;
+        }
+        if (node.isArray()) {
+            var out = OM.createArrayNode();
+            node.forEach(v -> out.add(sort(v)));
+            return out;
+        }
+        return node;
+    }
+
+    private static String requireRunId(JsonNode body) {
+        JsonNode runId = body.get("runId");
+        if (runId == null || !runId.isString() || runId.asString().isBlank()) {
+            throw invalid(List.of(new FieldError("runId", "Must be the job's runId (see docs/collect/runs/).")));
+        }
+        return runId.asString();
+    }
+
+    private static List<String> requireIds(JsonNode body) {
+        JsonNode ids = body.get("ids");
+        if (ids == null || !ids.isArray()) {
+            throw invalid(List.of(new FieldError("ids", "Must be an array of candidate ids.")));
+        }
+        List<String> out = new ArrayList<>();
+        for (JsonNode n : ids) {
+            if (!n.isString()) {
+                throw invalid(List.of(new FieldError("ids", "ids must be an array of candidate ids.")));
+            }
+            out.add(n.asString());
+        }
+        if (out.isEmpty()) {
+            // 与人工面 S14.1 同形：空数组是误用，不是"什么都不做"的成功
+            throw invalid(List.of(new FieldError("ids", "At least one candidate id is required.")));
+        }
+        return out;
+    }
+
+    private static ApiException invalid(List<FieldError> errs) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.", errs);
+    }
+}
