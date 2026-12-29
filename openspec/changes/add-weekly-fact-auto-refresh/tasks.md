@@ -1,0 +1,80 @@
+# Tasks: add-weekly-fact-auto-refresh
+
+> 粒度：每项 ≤ 半天；顺序执行，完成即打勾。
+> 本 change 的"TDD"有一条额外硬门：**任何自动写库通路必须先写出"它误写了"的失败测试**（3.1–3.4），看到红才允许实现。
+> 前置：0.x 不做完，禁止开始 3.x——证据链跨机不一致时，自动面必然整轮假红（design D0）。
+
+## 0. 前置（不做完不开自动面）
+
+- [x] 0.1 新增 `.gitattributes`，把 `docs/collect/snapshots/**`、`docs/collect/fixtures/**`、`docs/collect/robots/**`、`docs/collect/runs/**` 定为 `-text`（按字节入库），并加 `* text=auto` 之外的显式豁免 — 验证：`git add --renormalize docs/collect` 后 `git ls-files --eol docs/collect/snapshots | head` 全部 `binary`/`-text` 语义；对同一快照文件在 `core.autocrlf=true` 与 `false` 两种 checkout 下 `sha256sum` **完全相同**（这就是缺陷④的闭环证据）
+  - 实测（2026-12-29）：`.gitattributes` **刻意不含 `* text=auto`**（会把全仓 renormalize，属越范围夹带），只对证据路径 + `backend/src/test/resources/openapi/contract.snapshot.json` 设 `-text`。
+  - 修复前的漂移证据：同一快照 `git checkout` 出来 1188 B → 1212 B、sha256 `9ca81d1798cc816f…` → `80cd6ee12a8996ea…`（CRLF 化 ⇒ R13 S13.2 证据门整轮拒写）。
+  - 修复后：`git ls-files --eol docs/collect/snapshots` 全部 `attr/-text`；`git check-attr text` 对快照与契约快照均 `unset`；`git -c core.autocrlf=true checkout-index` 到临时目录后三个文件 sha256 与 index blob **逐字节相同**（`9ca81d1798cc816f` / `1bc8521566da64d7` / `733be7a8f405337c`）。
+  - renormalize 未破坏证据：`git add --renormalize docs/collect backend/src/test/resources/openapi` 前后 `git ls-files -s` 的 md5 同为 `e0ca36b7e2e5`（blob 零变化）；改前先把 2 个 `i/lf w/crlf` 文件的 worktree 归一到 index 字节。临时目录已清理。
+- [x] 0.2 修正 `docs/collect/README.md:15` 的迁移号漂移（写作 V24，实际 `V23__attraction_rating.sql`；`db/migration` 无 V24） — 验证：`ls backend/src/main/resources/db/migration | sort -V` 输出与文档引用逐条对得上
+  - **本项经实测否定：不存在漂移，文档不改。** 我一度只查 `db/migration` 就断言 V24 缺失、把 README 改成 V23，那是错的：`backend/src/main/resources/db/seed/V24__seed_attraction_ratings.sql` 确实存在，而 `application.yml:35` 的 dev locations 是 `classpath:db/migration,classpath:db/seed`（test 只挂 `db/migration`）⇒ `README.md:15` 引用正确。误改已回滚（`git diff --stat docs/collect/README.md` 为空）。教训：查迁移必须按环境的 locations 同时看两个目录。
+- [x] 0.3 按 U1 的裁决（用户已确认：方案①）改写 `specs/guides` R2 S2.4 的 `stale` 判据 — 验证：新判据在"7 天节奏跑通"的前提下**仍可被触发**（写一条让它亮的测试或给出可复算的算例），不得留下永不成立的布尔
+  - 用户已裁：**方案①「连续 N 轮没采到」**。判据与可复算算例见 `design.md` **D9**（`zero_run_streak ≥ N`，N 默认 2。算例：第 1 轮 applied ⇒ streak=0；第 2 轮该源 `robots-disallowed` ⇒ streak=1；第 3 轮 `no-fields` ⇒ streak=2 ⇒ `stale=true`，徽标仍可亮，不是永不成立的布尔）。实现期测试随 §3 落。
+  - **落笔位置更正（不提前写事实源）**：`openspec/specs/` 只记已生效行为，判据文本 SHALL NOT 在实现前写进 `specs/guides/spec.md`——它随 §5.1 的 delta 在归档时合入。本项现在完成的只有"裁决 + 算例"。
+  - 代价如实登记（见 D9）：① 需要"每轮 × 每景点的产出结局"这份状态，而 D5 的 `attraction_field_history` 按 D7 只在**真写入**时留行 ⇒ 零产出轮次无从计数 ⇒ V28 需再加一张轮次表，§2.1 的验证范围随之扩大（§2 未获批，此处只登记后果，不动代码）。
+
+## 1. 名单与逐源可采性实测（design U3）
+
+- [x] 1.1 列出 `attractions` 表现有 slug 全集（含 `status`），与"全国 TOP20"逐条对齐，产出候选清单进 `design.md` §U3 — 验证：清单里每个 slug 都能在本库查到；库内不存在的一律标 `out-of-scope-new-spot`（R14 S14.3 会拒新景点候选，建景点是人的事，本 change 不开口子）
+  - 实测（2026-12-29）：库内 **34 处 / 8 城，`status` 全为 `published`**（`V4__seed_content.sql:23-59`），无 draft ⇒ 自动写入必走 S7.1 入队分支。清单 19 个 `attractionId` 逐条 `includes()` 校验**全部命中种子**（脚本输出 19 行 `OK`，零 `MISS`）⇒ 不产生任何新景点候选。对齐结果与落选名单见 `design.md` §U3 §1.1。
+- [x] 1.2 逐源做**可采性实测**：重取该 host 的 `robots.txt` 落 `docs/collect/robots/` → 判定目标 URL 是否被禁 → 抓取 → 跑 `run.mjs` 的 `FIELD_MARKERS`/时间串判据 — 验证：产出可采性表（slug｜来源 URL｜robots 判定｜字段命中数｜结论 可采/空手），**空手的源如实记 0 产出**，不换 UA、不打 `/ajax*`、不加查询串
+  - 两轮在线真实作业（未换 UA、未加查询串、未打 `/ajax*`、未造 Referer）：
+    `20261229T130149Z`（17 源，13 产出，34 请求，180.6 s）→ 按实测换源 2 处＋补源 2 处 →
+    `20261229T131042Z`（**19 源 / 16 产出 / 3 空手 / 38 请求 / 188.7 s / 退出码 0**）。
+  - 可采性表：`design.md` §U3 §1.2；逐源详账（sha、快照字节、robots 归档字节、未归档 robots 的弱依据）：
+    `docs/collect/runs/20261229T131042Z.md`、`docs/collect/runs/20261229T130149Z.md`。
+  - **空手如实记 0 产出**：八达岭（`innerText` 0 码点）、迪士尼（首页 6691 码点 0 标记／攻略页 0 码点，两次都空手）、西湖（3818 码点但既无字段标记也无时间串）。
+  - **本轮新增的两条设计约束**（写进 `design.md` §U3，§2 起生效）：① `UNIQUE(snapshotSha)` 幂等在 7 天节奏下不成立（故宫 388 行正文跨天只有第 167 行天气 `-5°→-7°` 变，sha 就换；SPA 源同轮内都不稳）；② 3/19 席为结构性空手 ⇒ 按 D9 从第 2 轮起常驻 `stale`，"全自动"的已量化代价 16%。
+- [x] 1.3 `docs/collect/plan.json` 钉死最终清单（≤20 行），每行含 `attractionId`/`sourceKind:"official"`/`sourceUrl`/`slug`/`fixture` — 验证：行数 ≤20（`docs/collect/README.md:86` 一期上限）；`node docs/collect/run.mjs --offline --plan docs/collect/plan.json` 退出码 0
+  - `plan.json` = **19 行**（`rows 19 / ids 19` 唯一）；`--offline` 复跑 → **`EXIT=0`**、`sources:19`、`requests:0`、`produced:1`、18 行 `skipped:'fixture-missing'`（新加的诚实账本守卫生效：缺夹具不再被 `ENOENT` 冒充成 `render-error`）。
+  - **该绿只证明清单形状合法与 robots 归档齐备**，不证明字段可采性——为 18 个真实源造合成夹具等于造数（`README:27`＋collection 件 D10「不造数」）。范围声明写在 `docs/collect/runs/20261229T131435Z.md`。
+  - 第 20 席刻意空置（西溪湿地／大雁塔／青城山的开放信息只在景区微信公众号，无官方网页面；其余落选者是无官方主体的开放式公共区域）——凑满 20 席只能引入 OTA 聚合页，与"官方来源当主源"的裁决冲突。理由记在 `design.md` §U3 §1.1。
+
+## 2. 迁移与历史表
+
+- [ ] 2.1 写 `V28__attraction_auto_refresh.sql`（`attraction_field_history`，形状见 design §数据/接口形状） — 验证：`SchemaMigrationTest` 逐列断言（列名/类型/可空/索引）通过；按 D10 断言 `value_hash` 列存在且**不带唯一约束**；`attraction_refresh_run` 轮次表逐列断言；空库 clean→migrate 可重放两次
+- [ ] 2.2 历史写入与 actor 口径（`auto:refresh` vs operator）— 验证：`AttractionFieldHistoryTest` 断言自动面写入的行 `actor='auto:refresh'` 且 `fact_id` 指向真实候选行
+
+## 3. 自动采纳面（先红后绿）
+
+- [ ] 3.1 失败测试：`ids` 指向的候选含白名单外字段（`description`/`nameZh`/`rating`/`lat`）→ 整请求 400 `UNKNOWN_FIELD` + `fieldErrors.field=<字段>` 且 `attractions` 逐列不变 — 验证：先看到红（未实现/未拦），再实现到绿。这是 A4 不被自动面旁路的那道门
+- [ ] 3.2 diff 口径（design D7）：与现值相同的字段不写、不入队、不记历史 — 验证：按 D10，测试数据**必须用同一页面两份 `snapshotSha` 不同、字段值相同**的快照构造（故宫实测 sha 逐日必变，用同 sha 测不到这个坑）；第二次 `applied:0` 且 `index_outbox` 行数**零增长**、`attraction_field_history` 零增长
+- [ ] 3.3 预算门（design D4，值取 §6.2 实测）：超限 → 409 `AUTO_REFRESH_BUDGET_EXCEEDED` + `{budget, attempted}` + **同轮零写入** — 验证：构造"19 个景点正常 + 1 个景点越预算"的 ids，断言 19 个也未写入（单事务原子性，这是不选逐条写的原因）
+- [ ] 3.4 与 R14 同口径的拒绝分支：候选不存在 → 与 R14 S14.6 同形；`attractionId` 为 NULL（新景点候选）→ 与 S14.3 同形拒绝；`ids` 空数组 → 400 `VALIDATION_FAILED` — 验证：三条各有断言，且拒绝时零写入；按 D10 加一条：自动采纳/跳过的候选 SHALL 落终态 `auto_applied`/`auto_skipped`，人工待审队列（R14 口径）行数零增长
+- [ ] 3.5 outbox 复用（design D3）：published 景点被自动改写字段后 SHALL 产生 `index_outbox` UPSERT 行、`version` 单调 +1；该景点为 draft 时 SHALL 零入队 — 验证：测试断言与 admin PATCH 走的是同一入队实现（同一条 `version++` SQL，不得复制第二套）；缺 `AI_EMBED_*` 时只入队不声称 `doc_embeddings` 变化
+- [ ] 3.6 回滚面 `POST …/rollback {runId}`：按历史倒序还原，还原后 SHALL 再次按 D3 入队（文本与向量库同步回旧值） — 验证：自动改 → 回滚 → 逐列与改前**逐字节相同**，且 outbox 又产生新一轮次
+- [ ] 3.7 只读端点 `GET …/refresh-status`（D8）— 验证：`ResponseShapeWhitelistTest` 钉死响应**恰为约定键集**（零增删）；无历史时给出可判定的空态而非 500
+- [ ] 3.8 契约门：`cd backend && mvn -o -B test -Dtest=OpenApiContractSnapshotTest -Dopenapi.snapshot.update=true` 重生成快照 — 验证：按 `specs/api-contract` R3 人工审阅新增的 path/operation 与申报状态码，再跑 `mvn -q -B test` 全绿
+
+## 4. 作业侧编排与调度
+
+- [ ] 4.1 `docs/collect/refresh.mjs`：串 `run → extract → import → auto-accept`，任一环失败 SHALL 停在原地并写账本（不重试打穿、不跳过环节） — 验证：`node docs/collect/refresh.mjs --offline --plan docs/collect/plan.json` 全链跑通；人为把 `--base` 指向不可达端口时退出码非 0 且账本写明停在哪一环
+- [ ] 4.2 缺凭据如实登记（诚实口径＝collection 件 D10，非本件 D10）：无 `AI_CHAT_*` ⇒ 提取轨登记"待执行"、零候选、零写入，**不造数** — 验证：清空三个环境变量跑一次，`out/<runId>/candidates.json` 不产生、`auto-accept` 不被调用、`runs/<runId>.md` 有"待执行"字样
+- [ ] 4.3 调度注册文档：`docs/collect/README.md` 写清"每 7 天 = 每周固定时刻"的两种注册法（Windows `schtasks /sc weekly`、cron 一行），并写"错过如何人工补跑" — 验证：按文档命令在本机注册一次并 `schtasks /query` 能看到该任务（截图或原文输出贴进本文件勾选说明），验证完删除
+- [ ] 4.4 新命令登记：`harness/commands.md` 的 `refresh.mjs` 一行 + 脚本头部 usage — 验证：脚本无参运行打印 usage 并非零退出
+
+## 5. spec delta 与文档同步
+
+- [ ] 5.1 写 `specs/guides/spec.md` delta：**MODIFIED R13**（"零自动通路"改写为"除 R15 外零自动通路"，其余条文整块保留）＋ **MODIFIED R14**（采纳面两条通路，零发布/零状态变更条文不动）＋ **ADDED R15**（自动刷新面：白名单、diff、预算、历史与回滚、status 永不被自动改写）＋ §0.3 的 R2 S2.4 — 验证：每条 MODIFIED 是**整块替换**且与实现逐字对得上；delta 里出现"自动"二字处必须带条件，禁止写成"自动同步知识库"
+- [ ] 5.2 改 `docs/collect/README.md:18-19` 的"采集结果**永不直接落** `attractions`"——该句被 R15 局部推翻，须改写为"唯一上库路径是 operator accept **或** R15 自动采纳，且两条都零自动发布" — 验证：文档不再存在与实现矛盾的绝对句
+- [ ] 5.3 `openspec/specs/error-codes.md` 登记 `AUTO_REFRESH_BUDGET_EXCEEDED`（含产生方）；`openspec/project.md` 若有涉及采集口径的句子同步 — 验证：`grep -rn` 新码在 spec/实现/文档三处一致
+- [ ] 5.4 `openspec/specs/README.md` 的 guides 行更新（注明 ADDED R15 / MODIFIED R13/R14/R2 S2.4） — 验证：`sh scripts/check.sh` 第 1、3 节绿
+
+## 6. 真实演练（不进 CI，缺凭据如实登记）
+
+- [ ] 6.1 真跑一轮 `refresh.mjs`（操作员在场，限速与 robots 判定不放宽） — 验证：贴 `runs/<runId>.md` 关键片段（每源一行，0 产出也占一行）与 `refresh-status` 的返回体
+- [ ] 6.2 定 U2 预算数值：按实测的单景点/全局改动字段数 + 余量写回 `design.md` §U2 — 验证：数值来自实测表，能回答"换季时 20 个景点同时改开放时间会不会被自己拒掉"
+- [ ] 6.3 真做一次回滚 — 验证：贴回滚前后的 `openHours`/`ticketPriceNote` 原文对比与 `applied_at` 序列
+- [ ] 6.4 缺凭据/空手源如实登记为"待执行/0 产出"，不新增评测 harness、不造数 — 验证：`design.md` 有对应小节，勾选说明里给出空产出目录路径
+
+## 9. 收尾
+
+- [ ] 9.1 `sh scripts/check.sh` 全绿（贴末行 `RESULT: PASS` 与耗时）
+- [ ] 9.2 按 `skills/requesting-code-review/` 自检 `git diff`：应只含 `guides/facts/`、`AdminContentService`（仅为复用入队实现所需的最小改动）、迁移 V28、测试、`docs/collect/`、四处文档；出现越范围的 `src/` 改动即为夹带
+- [ ] 9.3 归档：delta 整块合入 `openspec/specs/guides/spec.md`，本目录移入 `changes/archive/<日期>-add-weekly-fact-auto-refresh/`
+- [ ] 9.4 一笔提交（message 带 change-id），归档后复跑 `scripts/check.sh` 确认"无进行中 change"仍绿

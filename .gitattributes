@@ -1,0 +1,28 @@
+# .gitattributes — 行尾与二进制属性
+#
+# 为什么存在：`docs/collect/` 下的**证据文件**以 sha256 为契约。`specs/guides` R13 S13.2 的证据门
+# 把候选字段的 `evidence` 与 `attraction_facts.snapshotSha` 分别按"快照正文子串"和"文件字节 sha256"
+# 核验；一旦 checkout 时行尾被改写，同一份证据的 sha 就变，整批候选会被判"内容与 snapshotSha 不符"。
+# 本机 `core.autocrlf=true` 下实测（add-weekly-fact-auto-refresh tasks 0.1）：
+#   快照 1188 B → checkout 后 1212 B，sha `9ca81d17…` → `80cd6ee1…`。
+# 这在过去只造成人工作业时的口头解释成本；自动刷新上线后它会表现为"整轮莫名拒写"。
+#
+# 处理方式：给证据路径显式 `-text`（既不归一化也不换行转换）。
+# 刻意**不加** `* text=auto`：那会触发全仓 renormalize（大量无关文件重写索引），
+# 属另一件事，需要另开 change 裁决。
+
+# 证据链：按字节入库/出库（sha256 是判据，禁止任何行尾转换）
+docs/collect/snapshots/** -text -diff
+docs/collect/robots/** -text -diff
+docs/collect/fixtures/** -text -diff
+docs/collect/runs/** -text -diff
+
+# 作业清单与产出：JSON 文本，同样按字节走（import.mjs 会把 candidates.json 的字段值原样提交，
+# 与快照证据子串判定同源，避免半边归一化）
+docs/collect/plan.json -text
+docs/collect/plan.example.json -text
+docs/collect/out/** -text
+
+# 后端 OpenAPI 契约快照：`OpenApiContractSnapshotTest` 逐字段比对，重生成开关写出的字节
+# 必须与 checkout 出的字节一致，否则"我没改接口但快照门红了"。
+backend/src/test/resources/openapi/contract.snapshot.json -text

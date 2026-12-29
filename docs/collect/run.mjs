@@ -204,6 +204,12 @@ try {
       base.skipped = 'robots-disallowed';
       rows.push(base); planLine(base); continue;
     }
+    // 离线分支要有夹具才能渲染。缺夹具就明写原因，别让 readFileSync 的 ENOENT
+    // 冒充成 render-error——账本上"没夹具"和"页面渲染失败"是两件不同的事。
+    if (OFFLINE && !entry.fixture) {
+      base.skipped = 'fixture-missing';
+      rows.push(base); planLine(base); continue;
+    }
     let text;
     try {
       text = await innerText(page, entry);

@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta http-equiv=X-UA-Compatible content="IE=edge"><meta name=viewport content="width=device-width,initial-scale=1"><meta name=keywords content=东方明珠，东方明珠塔，东方明珠广播电视塔，上海东方明珠广播电视塔有限公司><meta name=description content=东方明珠广播电视塔，简称“东方明珠”，位于上海市浦东新区陆家嘴世纪大道1号，地处黄浦江畔，背拥陆家嘴地区现代化建筑楼群，与隔江的外滩万国建筑博览群交相辉映，始建于1994年10月1日，是集都市观光、时尚餐饮、购物娱乐、历史陈列、浦江游览、会展演出、广播电视发射等多功能于一体的上海市标志性建筑之一，为亚洲第一高塔、世界第三高塔。><link rel=icon href=/favicon.ico><title>东方明珠广播电视塔</title><script>if (navigator.userAgent.match(/(iPhone|iPod|Android|ios)/i)) {
+        var pathname = window.location.pathname || "/";
+        if (pathname.indexOf("mobile") === -1) {
+          window.location = "./mobile/";
+        }
+      }</script><script>var _hmt = _hmt || [];
+      (function() {
+        var hm = document.createElement("script");
+        hm.src = "https://hm.baidu.com/hm.js?c677ffe02bdf5b60de025d956f21e8df";
+        var s = document.getElementsByTagName("script")[0];
+        s.parentNode.insertBefore(hm, s);
+      })();</script><link href=/static/css/chunk-1ad4aefb.a20dda75.css rel=prefetch><link href=/static/css/chunk-ca968e9e.9cf06f7e.css rel=prefetch><link href=/static/css/chunk-ec871a3c.53d28490.css rel=prefetch><link href=/static/js/chunk-1ad4aefb.2e0074af.js rel=prefetch><link href=/static/js/chunk-ca968e9e.a05050eb.js rel=prefetch><link href=/static/js/chunk-ec871a3c.24f2463f.js rel=prefetch><link href=/static/css/app.8735ba82.css rel=preload as=style><link href=/static/css/chunk-vendors.c412edf5.css rel=preload as=style><link href=/static/js/app.918ca99a.js rel=preload as=script><link href=/static/js/chunk-vendors.23e2b374.js rel=preload as=script><link href=/static/css/chunk-vendors.c412edf5.css rel=stylesheet><link href=/static/css/app.8735ba82.css rel=stylesheet></head><body><noscript><strong>We're sorry but project doesn't work properly without JavaScript enabled. Please enable it to continue.</strong></noscript><div id=app></div><script src=/static/js/chunk-vendors.23e2b374.js></script><script src=/static/js/app.918ca99a.js></script></body></html>

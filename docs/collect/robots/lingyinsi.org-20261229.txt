@@ -1,0 +1,20 @@
+#
+# robots.txt for https://www.w3.org/
+#
+# $Id: robots.txt,v 1.94 2024/10/24 05:23:37 gerald Exp $
+#
+
+# the following settings apply to all bots
+User-agent: *
+# Blogs - WordPress
+# https://codex.wordpress.org/Search_Engine_Optimization_for_WordPress#Robots.txt_Optimization
+
+User-agent: Baiduspider
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: *
+Disallow: /
+

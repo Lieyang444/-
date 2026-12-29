@@ -23,7 +23,7 @@
 | 路径 | 内容 | 进 git |
 |---|---|---|
 | `plan.example.json` | 作业清单**样例**（来源 URL、`sourceKind`、`sourceTitle`、榜单日期、`slug`、离线 fixture） | 是 |
-| `plan.json` | 操作员**实际**要跑的作业清单（在线用这份；2026-12-28 起入库，单源＝官方参观服务页） | 是 |
+| `plan.json` | 操作员**实际**要跑的作业清单（在线用这份；2026-12-29 起为 TOP 清单 **19 行**，逐源可采性见 `runs/20261229T131042Z.md`） | 是 |
 | `fixtures/*.html` | **合成夹具**，形状对齐真实页面，供 `--offline` 分支跑作业本身；数值是手写占位，**不得当作真实票价/开放时间** | 是 |
 | `robots/<host>-<YYYYMMDD>.txt` | 每次作业**重取**的 robots 原文（先落盘再决定是否访问） | 是 |
 | `snapshots/fixture/*.txt` | 后端测试用的证据文本（`ImportValidatorTest`/`AttractionFactsTest`/`ResponseShapeWhitelistTest` 引用） | 是 |
@@ -141,7 +141,7 @@ Disallow:/asksite/Ajax/
 `地址`×10、`闭馆`×10（`/visit/hours.html` → 404）；在线渲染后的 `innerText` 6,985 码点，
 真实开放时间与票价见 `runs/20261228T150303Z.md`。
 
-## 已知缺陷（2026-12-28 在线演练时暴露，已在 `openspec/changes/README.md` 登记待立件）
+## 已知缺陷（①–④ 2026-12-28 在线演练时暴露；⑤–⑦ 2026-12-29 十九源可采性实测时暴露。④ 已修，其余待立件）
 
 1. `run.mjs` 在线分支往 manifest 写的 `robotsPath` 是**绝对 Windows 路径**
    （离线分支用 `relPosix()`），与本文件"路径一律仓库相对 + 正斜杠"的约定矛盾。
@@ -150,10 +150,25 @@ Disallow:/asksite/Ajax/
    这件事。⇒ 快照的**证据来源**只能靠作业记录自证，机器不可判。
 3. robots 归档件按 `<host>-<YYYYMMDD>` 单日一名 ⇒ 同日第二次作业覆盖前一次的原文，
    历史证据只活在 git 历史里。
-4. 仓库**没有 `.gitattributes`** 且本机 `core.autocrlf=true`：快照文件提交进库的是 LF blob
-   （sha 与 `attraction_facts.snapshotSha` 对得上），但**换台机器 checkout 出来会是 CRLF** ⇒
-   同一份证据的 sha 变了，证据门会判"内容与 snapshotSha 不符"。证据文件须按 `-text`/`binary`
-   定属性，否则 R13 的证据链只在这台机器上成立。
+4. ~~仓库**没有 `.gitattributes`~~ **已修（2026-12-29）**：仓库根新增 `.gitattributes`，把
+   `docs/collect/{snapshots,robots,fixtures,runs}/**`、`docs/collect/out/**`、`plan*.json` 与
+   `backend/src/test/resources/openapi/contract.snapshot.json` 定为 `-text`（按字节入库）。
+   **刻意不含 `* text=auto`**（会 renormalize 全仓，属越范围）。复验证据：
+   `git ls-files --eol docs/collect/snapshots` 全为 `attr/-text`；
+   `git -c core.autocrlf=true checkout-index` 出的文件 sha256 与 index blob 逐字节相同
+   （修复前同一文件 1188 B → 1212 B、sha 变化）。
+5. **`snapshotSha` 不是稳定身份**：快照正文含页面动态块（天气、日期、推荐位），同一 URL
+   **跨一天 sha 必变**——实测 `www.dpm.org.cn/Visit.html` 388 行正文 12-28 vs 12-29 只差第 167 行
+   `4° ~ -5° 晴` → `4° ~ -7° 晴`（开放时间/票价一字未动），sha 就从
+   `8a09030b4d83d3ec…` 变成 `a92c4549f122f798…`。⇒ 任何靠 `UNIQUE(snapshotSha)` 做的"重跑不是错误"
+   只在**同一天内**成立；跨轮（周节奏）去重必须按字段值级别判，不能靠快照哈希。
+6. **对客户端渲染页面无产出**：`www.badaling.cn/`、`www.shanghaidisneyresort.com/gonglve/…`
+   渲染后 `document.body.innerText` 为 **0 码点**（HTTP 与 robots 都正常）；`www.orientalpearltower.com/`
+   同 URL 两次作业 1710 → 84 码点 ⇒ 产出不可复现。当前判据（`FIELD_MARKERS` + `HH:mm`）只记
+   `no-fields`，不区分"页面真没写"与"我们没等到"。要区分需引入等待策略/多轮渲染，属采集面改造。
+7. **robots 取不到时按"允许"放行，属弱依据**：本轮实测 19 host 中 **13 个返回 404**、
+   **2 个 `error:TypeError`（归档件 0 B）**、仅 4 个 200（其中只有迪士尼 robots 有实质 `Disallow`）。
+   "取不到 ⇒ 无禁项可引 ⇒ 允许"是现行实现，未与"应否拒绝"一道裁决。
 
 ## 诚实口径（D10）
 
