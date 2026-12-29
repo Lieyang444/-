@@ -35,8 +35,10 @@
 
 **In Scope：** ①`articles` 五个 CRUD 端点的现行契约（R1，回写）②文章评论的发布/回复/分页/作者软删
 （R2–R4）③文章投票（一人一票、赞踩互斥、可撤）与收藏（幂等）与"我的状态"（R5–R6）
-④文章列表项与详情的三个实时计数（R7）⑤三条公开读的匿名放行登记与三把独立限流桶（R8）。
-**Out of Scope：** 前端任何渲染与 BFF 登记（后端 only）；articles 版"我的收藏"列表；`downCount` 外露；
+④文章列表项与详情的三个实时计数（R7）⑤三条公开读的匿名放行登记与三把独立限流桶（R8）
+⑥发帖 AI 写作辅助 `POST /api/v1/ai/assist`（R9：三 kind 建议、零落库、采纳由用户决定）。
+**Out of Scope：** 前端任何渲染与 BFF 登记（后端 only；R9 只把 S9.9 的**采纳口径**收进规范，
+不覆盖组件实现）；articles 版"我的收藏"列表；`downCount` 外露；
 作者删他人评论；`articles` 加 `publishedAt`/`slug`/`sort`；`post` 包改名；posts 侧任何端点。
 **复用且不改：** `common/BodyFields`、`common/ApiException`、`common/Uuid7`、`common/PageResult`、
 `SlidingWindowRateLimiter` + `RateLimitGate`；`common/Paging`（本 change 由 `community/Paging`
@@ -298,3 +300,52 @@ PUT 成功返回 200 `{value}`；DELETE 成功返回 204 空体，且对"本来�
 #### Scenario: S8.6 键维度区分
 - **WHEN** 游客 A 与游客 B（不同 `X-Forwarded-For`）各自打读桶；登录用户 U 打满 `u:U`
 - **THEN** A 打满不影响 B；游客打满不影响 U（键规则 `ip:` 与 `u:` 互不影响）
+
+### Requirement: R9 发帖 AI 写作辅助（生成标题 / 推荐标签 / 润色），建议不落库、人必须在环
+
+系统 SHALL 提供 `POST /api/v1/ai/assist` 为文章写作提供三类建议，`kind ∈ {title, tags, polish}`，
+请求体字段白名单为 `{kind, title, content}`（未登记字段 ⇒ 400 `UNKNOWN_FIELD`，判定先于业务校验）。
+该端点 SHALL 要求 access 认证（未登录 ⇒ 401 `AUTH_REQUIRED`），SHALL NOT 出现在任何匿名放行清单内。
+该端点 SHALL 是**纯无状态**的：SHALL NOT 写任何业务表、SHALL NOT 创建或修改 `articles` 行、
+SHALL NOT 写 `ai_query_log`（该表是问答能力的观测面，复用即污染其配额与观测口径），
+调用审计 SHALL 走应用日志。
+系统 SHALL 使用**专属限流桶** `ai-assist-per-min`（默认 20/分，键为登录态 `u:<sub>`），
+SHALL NOT 复用 `article-read` / `article-comment` / `article-engagement` 任一桶。
+生成物在离开服务端之前 SHALL 全部通过审核（R7 同源 `ModerationService` 语义，fail-closed），
+SHALL NOT 把被裁或未能送审的文本回给客户端。
+
+#### Scenario: S9.1 生成标题（条数与单条长度守卫在产出侧）
+- **WHEN** 已登录用户 POST `{kind:"title", content:"<8000 码点内的正文>"}`，供应商返回 4 条候选（其中 1 条 240 码点）
+- **THEN** 返回 200 且响应键集恰为 `{kind,titles}`；`titles` 长度 ≤3 且**每条 ≤200 码点**（与 R1 的 title 上限同值）；超限那条被丢弃而非原样回传（不得出现"采纳后被自家表单拒收"）
+
+#### Scenario: S9.2 三种 kind 的响应形状各自固定
+- **WHEN** 依次请求 `kind=title` / `kind=tags` / `kind=polish`（均合法）
+- **THEN** 三者响应键集分别恰为 `{kind,titles}` / `{kind,tags}` / `{kind,content}`；SHALL NOT 出现按 kind 混合的键集，也不得携带 `id`/`createdAt` 等暗示落库的键
+
+#### Scenario: S9.3 校验失败零生成调用
+- **WHEN** 分别提交：body 含未登记键 `model`；`kind:"summarize"`；`content` 为纯空白；`content` 长 8001 码点
+- **THEN** 依次 400 `UNKNOWN_FIELD` / `VALIDATION_FAILED`（`fieldErrors[].field=="kind"`）/ `VALIDATION_FAILED`（field=`content`）/ `VALIDATION_FAILED`（field=`content`）；四种情形对供应商的调用次数增量 SHALL 为 0
+
+#### Scenario: S9.4 生成物全部超限按不可用处理，不回传超限文本
+- **WHEN** 供应商对 `kind=title` 返回的 3 条候选全部 >200 码点；或对 `kind=polish` 返回 >（输入上限 +200）码点的正文
+- **THEN** 502 `LLM_UNAVAILABLE`（生成物不可用），响应体 SHALL NOT 出现任何生成内容片段；SHALL NOT 返回 200 带超限建议
+
+#### Scenario: S9.5 审核 fail-closed 四态，均未审文本零回显
+- **WHEN** ①输入送审被拒；②输入审核端点不可用；③输入通过但**生成物**送审被拒；④生成物送审时端点不可用
+- **THEN** ①400 `MODERATION_REJECTED` 且供应商调用次数增量为 0；②503 `MODERATION_UNAVAILABLE`；③400 `MODERATION_REJECTED` 且响应不回显被裁生成内容；④503 `MODERATION_UNAVAILABLE` 且 `titles`/`tags`/`content` 任一建议键 SHALL NOT 出现在响应体中
+
+#### Scenario: S9.6 专属桶与写面预算互不挤占（并如实暴露全局耦合）
+- **WHEN** 同一用户 1 分钟内第 21 次调用 assist；随后 `POST /api/v1/articles` 发一篇合法文章；另一场景先把全局已认证写预算（`auth-write-per-min`）打满再调 assist
+- **THEN** 第 21 次 assist ⇒ 429 `RATE_LIMITED` + `Retry-After`；随后的发文章仍 201（专属桶不外溢到文章面）；而全局写预算打满时 assist 也 429——assist 是 POST，与所有写面共享全局桶是既有 filter 层结构（同 `ask`），本能力 SHALL 如实呈现该耦合而非声称预算完全隔离
+
+#### Scenario: S9.7 零落库（可证伪）
+- **WHEN** 连续成功调用三种 kind 各一次，随后逐表统计行数
+- **THEN** `articles`、`ai_query_log`、`index_outbox` 三表行数与调用前逐表相等；`GET /api/v1/articles` 列表不因这些调用而变化
+
+#### Scenario: S9.8 推荐标签取值域限定在标签字典内，越界项丢弃而非报错
+- **WHEN** 供应商对 `kind=tags` 返回 3 个候选，其中 1 个不在 `tags` 表内；另一场景返回的候选全部不在字典内；再一场景向 `tags` 表新增一个标签后重复提问
+- **THEN** 第一种返回 200 且 `tags` 恰含字典内 2 项（长度 ≤5）；第二种返回 200 `{kind:"tags",tags:[]}`（空数组，不发 null、不 5xx、SHALL NOT 由服务端自造标签补位）；第三种该新标签 SHALL 可被推荐（证明取值域来自字典数据而非硬编码清单）
+
+#### Scenario: S9.9 采纳由用户决定，AI 永不代用户发布
+- **WHEN** 用户在 `/articles/create` 点击"生成标题/推荐标签/润色"，前端收到建议
+- **THEN** 建议 SHALL 呈现在建议区且 `content`/`title`/`tags` 的表单 state SHALL NOT 因"生成"这一动作而改变；只有用户显式点采纳才写入 state；系统 SHALL NOT 自动提交表单、SHALL NOT 自动把 `status` 置为 `published`；提交按钮的禁用条件保持 R1 现状不因 AI 辅助而放宽

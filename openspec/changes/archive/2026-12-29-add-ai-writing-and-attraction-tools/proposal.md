@@ -189,7 +189,16 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现（2026-12-29 用户指令「批准并实现」）
+
+**四点定调结果（2026-12-29 落定，全部按推荐项）**：
+
+1. 发帖 = **articles**，AI 辅助只落 `/articles/create` 与 `/articles/[id]/edit`；不发明社区发帖端点。
+2. Function Calling 走**自研 tool loop**（`AiToolRegistry` @Component + 手写 schema + 非流式
+   `ToolChatClient`），**不引 Spring AI**、零新依赖。
+3. 限流预算耦合：**不开路径级豁免** —— assist 与所有写面共用全局 `authWriteLimiter`（30/分），
+   另加专属 `ai-assist-per-min`（20/分）桶；耦合后果写进 S9.6。`SecurityConfig` / `JwtAuthFilter` 零改动。
+4. 验收边界：效果类断言本轮**不验收**，仅以确定性桩钉行为；真实凭据演练登记「待执行」，不造数。
 
 **需用户定调四点**（未定调即不进入实现）：
 

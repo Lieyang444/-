@@ -6,36 +6,9 @@
 
 ## 进行中
 
-> **排队**：2026-12-28 用户按 `add-attraction-fact-collection/proposal.md` 批准节第 7 点定调
-> 「本件优先」——该件已按此实现并于同日归档（见本节末与 `archive/`），本节现只剩
-> `add-ai-writing-and-attraction-tools/` 一件待批准，`harness/guardrails.md:48`
-> 「一次会话只推进一个 change」自此不再有并行歧义。
-
-
-- **`add-ai-writing-and-attraction-tools/`** — **提案待批准（2026-12-28 立，未获批准不进入实现）**。
-  两块能力共用一块新基座：①发帖 AI 辅助（`POST /api/v1/ai/assist`，`kind ∈ {title,tags,polish}`，
-  纯无状态、零落库、零迁移 ⇒ `specs/articles` **ADDED R9**，S9.1–S9.9）；
-  ②AI 助手查景点（流式生成**之前**的非流式 tool resolve pass，≤2 轮 ⇒ `specs/qa` **ADDED R10**，
-  S10.1–S10.7）。
-  三条立论前提已逐条取证并**与需求字面冲突，须在提案评审时定调**：
-  ①「发帖」在现状只有 articles 有写面（`post/PostController.java:69/78/85`；社区 `posts` 只有两条 GET、
-  帖子仅由 seed 写入、community R3 明写只读）⇒ AI 辅助只能落 `/articles/create`；
-  ②「注册 Function Calling Bean」在本仓**没有可注册的东西**——零 Spring AI 是三处明文判例
-  （`openspec/project.md:27`、`docs/architecture.md:16`、本 README:181），且现有对话抽象
-  `qa/LlmChatClient.java:18` 只有 `stream(List<Map<String,String>>, Consumer<String>)`、
-  `OpenAiLlmChatClient.java:41-45` 请求体逐字三键（无 `tools`、不解析 `finish_reason`），
-  `Map<String,String>` 本身就装不下 `tool_calls` ⇒ 路线二选一：自研 tool loop（零新依赖，本提案按此写）
-  或引入 Spring AI（属架构栈修订，须另立 `revise-stack-*`，本提案整体作废）；
-  ③本机无凭据（`env | grep -c '^AI_'` = 0），且 `qa/AiStubServer` 今天不会回 `tool_calls` ⇒
-  效果类断言（标题质量、润色不改变原意、工具触发率）本轮**不验收**，登记"待执行"、不造数。
-  四个已核实的坑写进了规格：PV 灌水（`GuidesService.detail:385` 与 `card:411` 无条件
-  `pv.recordAsync`，而控制器 `readGate` 只是限流桶——绕开控制器只躲得开限流躲不开 PV）；
-  工具结果不得进 `citations`（五字段含 `score`，工具命中无分数，进引用即伪造分数，违反 2026-12-28
-  刚定版的"零增删"）；AI 建议必须落在提交上限内（`PostService` title ≤200 / tags 每项 ≤50，
-  否则"点采纳后被自家表单拒收"）；AI 产物要进的是一个**今天零审核**的库（`article_comments.verified`
-  无写入方、A4 闸门未闭）⇒ 出服务端前强制过审自保，但不声称关闭 A4。
-  错误码净增 1 面（`MODERATION_UNAVAILABLE` 提升为 HTTP 503），其余全复用；零新依赖、零迁移。
-  **需用户定调四点**见 `proposal.md` 批准节。
+> 本节现为空：`add-ai-writing-and-attraction-tools` 已于 2026-12-29 实现并归档
+> （delta 去向与全部偏离登记见下方「已归档」首条、`archive/2026-12-29-add-ai-writing-and-attraction-tools/`）。
+> 下一件提案从本行起；`harness/guardrails.md:48`「一次会话只推进一个 change」继续成立。
 
 （最近三件 `add-attraction-fact-collection`、`add-semantic-search`、`expand-rag-knowledge-base`
 均已于 2026-12-28 归档，各自的立论事实与实现记录见下与 `archive/2026-12-28-<change-id>/`。）
@@ -288,6 +261,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-29-add-ai-writing-and-attraction-tools/` — **发帖 AI 写作辅助 ＋ AI 助手工具调用查景点**（2026-12-28 立提案、2026-12-29 用户「批准并实现」并逐点定调；tasks §1–§9）。`specs/articles` **ADDED R9（S9.1–S9.9）**＋`specs/qa` **ADDED R10（S10.1–S10.7）**；同轮手工同步 `specs/articles` §1 In Scope 补 ⑥ 与 Out of Scope 例外口径、`specs/qa` 验收节新增「A-工具循环」、`specs/error-codes.md`（`MODERATION_UNAVAILABLE` 提升为 HTTP 503 ⇒ 净增 1 面，另两行为 `RATE_LIMITED`/`LLM_UNAVAILABLE` 的生产方与语义补注，共 3 行）。用户四点定调全部落地：①发帖侧 AI 只做文章（社区 `posts` 零写面）；②自研 tool loop 零新依赖 ⇒ `git diff --stat qa/LlmChatClient.java config/SecurityConfig.java auth/JwtAuthFilter.java` **为空**；③不开路径级限流豁免（assist 与所有写面共享全局 `authWriteLimiter`，另加专属桶 `app.rate-limit.ai-assist-per-min=20`，S9.6 如实暴露该耦合）；④效果类断言本轮不验收 ⇒ §8 三条登记「待执行」且未造数（`AI_CHAT_*`/`AI_MODERATION_*` 实测各 **0** 枚，仓库只有 `.env.example` 的注释行）。实现面：`qa/ToolChatClient`＋`OpenAiToolChatClient`（非流式带 tools 的补全腿，与流式腿不共用抽象）、`qa/AiToolRegistry`（两把只读工具 `search_attractions`/`get_attraction`：schema 与分派同源、显式不记 PV、published-only）、`qa/AssistController`＋`AssistService`＋`AssistResponse`（三 kind、审核 fail-closed、标签取值域取自 `tags` 字典）、`GuidesService.toolFact`（紧凑事实投影，不经公开 DTO）、`AskService.resolveToolFacts`（挂在流式生成**之前**、兜底双轨 return 之后；帧序/引用/预算/限流归属四项承诺零变化）；前端 `lib/ai-assist.ts`（请求装配＋响应解析＋按 code 映射文案五个纯函数）、`lib/assist-form.ts`（S9.9 采纳面）、`components/ArticleForm.tsx` 三按钮＋建议条、BFF `POST /api/bff/ai/assist`、埋点 `article_ai_title_request`/`article_ai_suggest_apply` 两处同改。零迁移零新表零新列、零新 SSE 帧名、`ai_query_log` 零写入。验证：`sh scripts/check.sh` **`RESULT: PASS`**（1m54s；后端 surefire **98 类 / 621 tests / 0 failures / 0 errors / 6 skipped**，前端 `tsc --noEmit` 无输出＋vitest **31 files / 361 tests**）。**两处偏离如实登记**：6.3 的 `error-codes.md` 改了 3 行（任务授权 2 行，多出的一行是 `LLM_UNAVAILABLE` 生产方补注，用户裁决保留）；7.4 因 vitest 无 jsdom 且本 change 零新 npm 包，S9.9 的组件渲染层不进单测，改由 `lib/assist-form.ts` 纯函数＋同测试文件内的真值源断言钉住，浏览器面取证并入待执行面。
 
 - `archive/2026-12-28-add-attraction-fact-collection/` — 景点事实候选的**来源采集与人工采纳**（需求原文「从携程采集全国 Top 20 景点（名称/门票/开放时间/地址/简介/评分）+ Playwright + LLM 结构化提取 + 双写数据库与 Chroma 向量库」，四条前提逐条实测后**三条与仓库既成裁决硬冲突**，整件重写；2026-12-28 用户「批准并实现」，proposal 七点定调按建议默认口径一并放行；design D1–D10）。`specs/guides` **ADDED R13（S13.1–S13.7 导入与证据门）＋ ADDED R14（S14.1–S14.8 采纳与零发布）**，§模块边界新增 ⑬「来源采集与候选事实采纳」，第 22 行「明确不做（本期）：… POI 爬虫」改写为「不做**在线**抓取（运行时抓取）；离线合规采集 + 人工逐字段采纳由 R13/R14 管辖」。三项定调：**不引 Chroma**（`doc_embeddings` 为唯一向量源，需求 ③ 由 `采纳 → index_outbox → IndexConsumer` 既有链路兑现）、**采集画在运行时之外**（`git diff --stat backend/pom.xml frontend/package.json` **为空**＝最强断言：后端零爬虫/零浏览器/零定时任务）、**`rating` 未准用**（不进 `apply` 白名单，提交即 400 `UNKNOWN_FIELD`）。①**V27** `attraction_facts` 候选表：唯一新表、业务表**零新列**（D3 六字段全映射既有列，`lat/lng` 明确排除），`UNIQUE(snapshotSha)` 兼幂等键（重复导入 200 `inserted:0`）；②**证据子串门**（`ImportValidator` 纯函数）：`evidence ≤200` 码点且必须是仓库内快照正文的子串、sha 由服务端**重算**比对 ⇒ 把「LLM 提取」变成可机械证伪，整批零写入一次报全，判定序恒 `429 → MALFORMED → UNKNOWN_FIELD → 校验`；③`SnapshotStore` 防穿越：先拒 NUL 与 `/`、`\`、含 `:` 的 Windows 盘符，再 `normalize()` + `startsWith(root)`，越界与非普通文件一律落 400 不落 500；④字段形状校验自 `AdminContentService` 提为 `guides/ContentFields` **单源**（S13.3「复用 R6 校验矩阵」按"调用同一个方法"兑现而非各抄一遍数字，杜绝两套宽严不一的闸）；⑤三端点 `POST /api/v1/admin/attractions/facts/import`（≤50 条）／`.../facts/{id}/accept`／`.../facts/{id}/reject`——`accept` 逐字段 `apply` 白名单、**零自动发布**（`status`/`publishedAt` 逐字节不变）、`index_outbox` 恰好 +1、零 PV 零 `ai_query_log`、单事务；⑥错误码**净增 1 顶层**（`FACT_STATE_CONFLICT` 409：终态不可复决）＋ 1 枚 `fieldErrors[].code`（`FACT_NOT_MATCHED`：刻意**不**按名称 fuzzy 对齐，故它是「人工还没做完这一步」而非路由不存在），零新限流桶；⑦`docs/collect/` 作业面（README + `run.mjs`/`extract.mjs`/`import.mjs` + fixtures + run 记录，仅用 `frontend/node_modules` 既有 `@playwright/test` chromium 与 node 内置模块）：robots **先落盘再判定**（RFC 9309 子集 + `you.ctrip.com` 24 条 `Disallow` 原文逐字引用）、限速 ≥5s、单次 ≤60 请求、快照 ≤64 KB 按码点截断不切代理对。（完成：新增 2 类 **29 例**（`ImportValidatorTest` 18 / `AttractionFactsTest` 11），`sh scripts/check.sh` **`RESULT: PASS`**（2m14s，surefire **94 类 / 576 tests / 0 failures / 0 errors / 6 skipped**；归档 `mv` 后复跑亦 **`RESULT: PASS`**（1m45s，跑量逐项一致，§3 结构闸只列 `add-ai-writing-and-attraction-tools` 即证明移动被正确识别））；契约快照 **`+269/−0`**（三 operation `importFacts`/`accept`/`reject`），`ResponseShapeWhitelistTest` 以**键集差集**而非敏感词扫描钉 S13.7 候选零外泄——三个公开读面在候选入库后键集逐字不变。真实 run `20261228T141250Z`：`www.dpm.org.cn` 产 1 条快照、`you.ctrip.com` 判 `skipped:no-fields` **零产出**（proposal 前提③ 的实测复现，robots 未禁列不等于有字段）；**提取轨缺 `AI_CHAT_*` ⇒ 如实 `awaiting-credentials`、导入 dry-run `posted:0` 且未造数**（`env | grep -c '^AI_'` = 0）。**tasks 3.6 人工采纳演练同日补做**（用户「按照你的建议来」）：新作业 `runs/20261228T150303Z.md` 走**在线**分支取真实快照后由 operator 手抄候选，`import` `inserted:1`／同 sha 复跑 `skipped:1`、三道拒单（`rating` → `UNKNOWN_FIELD`、`apply:[]`、缺 `lastVerifiedAt`）后候选仍 `pending`、正例 `accept` 200 ＋重复 accept 409 `FACT_STATE_CONFLICT`，逐列核对只变 `apply` 两列、`status`/`publishedAt` 逐字节不变、`index_outbox` **恰好 +1**、PV 与 `ai_query_log` 零增量、`index/health` `pending` 57→**58**、`doc_embeddings` 仍 0 ⇒ **向量未更新，业务写入已完成**。该演练的**前置判断**才是本件最值钱的一条：`20261228T141250Z` 的快照由 `--offline` 的 fixture 渲染而来（手写占位），拿它 accept＝把占位写成已核实事实；在线重取后证实三处对不上（淡季止期 2月28日 vs **3月31日**、旺季停止入馆 16:10 vs **16:00**、淡季闭馆 17:00 vs **16:30**）。由此暴露的三条作业面缺陷与两条口径待裁决，见本文件上方后续项登记。自查登记口径缺口：表里 `listDate`/`userAgentNote` 两列在 S13.1 的 body 形状里没有对应键 ⇒ 本件**无写入方**，真实落点是 `docs/collect/runs/<runId>/manifest.jsonl`，加键即 MODIFIED S13.1 须另立 change。）
 
