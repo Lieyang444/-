@@ -55,8 +55,8 @@ class AutoAcceptTest extends AbstractIntegrationTest {
         return sendBody("POST", path, body, "authorization", "Bearer " + access);
     }
 
-    private int count(String sql) {
-        return jdbc.queryForObject(sql, Integer.class);
+    private int count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
     }
 
     /** 景点＋攻略成对造（S14：复核章只能落在 guide 行上）。 */
@@ -147,6 +147,11 @@ class AutoAcceptTest extends AbstractIntegrationTest {
     void unchangedValuesOnANewShaWriteNothingAndEnqueueNothing() throws Exception {
         loginAsOperator();
         String[] ag = mkAttractionWithGuide();
+        // 发布后才谈得上入队（S7.1 末句 draft 态零入队，§3.5 把这条判据补进采纳面）。
+        // publish 自己会入一行，所以基线按景点取，不写死全局数字。
+        assertThat(post(ADMIN + "/attractions/" + ag[0] + "/publish", "{}").status()).isEqualTo(200);
+        int queued = count("SELECT COUNT(*) FROM index_outbox"
+                + " WHERE sourceType = 'attraction' AND sourceId = ?", ag[0]);
         String first = importFact(candidate(ag[0], OFFICIAL, SHA, STRUCTURED));
 
         Resp run1 = post(FACTS + "/auto-accept", autoBody("run-1", first));
@@ -155,8 +160,9 @@ class AutoAcceptTest extends AbstractIntegrationTest {
         assertThat(json(run1.body()).path("attractions").asInt()).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM attraction_field_history")).as("两条真写入 ⇒ 两行历史")
                 .isEqualTo(2);
-        assertThat(count("SELECT COUNT(*) FROM index_outbox")).as("同轮两条字段只入队一次（按景点）")
-                .isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM index_outbox"
+                + " WHERE sourceType = 'attraction' AND sourceId = ?", ag[0]))
+                .as("同轮两条字段只入队一次（按景点）").isEqualTo(queued + 1);
         assertThat(jdbc.queryForObject("SELECT ticketPriceNote FROM attractions WHERE id = ?", String.class, ag[0]))
                 .as("第一轮确实改写").isEqualTo("大门票 旺季 60 元，淡季 40 元");
         String afterFirst = bizSnapshot(ag[0], ag[1]);
@@ -169,7 +175,9 @@ class AutoAcceptTest extends AbstractIntegrationTest {
         assertThat(json(run2.body()).path("applied").asInt()).as("值全同 ⇒ 零写入").isZero();
         assertThat(json(run2.body()).path("skipped").asInt()).as(run2.body()).isEqualTo(2);
         assertThat(bizSnapshot(ag[0], ag[1])).as("含 guide.lastVerifiedAt/updatedAt 在内逐列不动").isEqualTo(afterFirst);
-        assertThat(count("SELECT COUNT(*) FROM index_outbox")).as("不入队 ⇒ 不白付重嵌成本").isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM index_outbox"
+                + " WHERE sourceType = 'attraction' AND sourceId = ?", ag[0]))
+                .as("不入队 ⇒ 不白付重嵌成本").isEqualTo(queued + 1);
         assertThat(count("SELECT COUNT(*) FROM attraction_field_history")).as("历史不被刷成噪声").isEqualTo(2);
     }
 }

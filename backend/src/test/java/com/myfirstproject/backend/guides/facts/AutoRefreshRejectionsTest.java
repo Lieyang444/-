@@ -206,6 +206,9 @@ class AutoRefreshRejectionsTest extends AbstractIntegrationTest {
         loginAsOperator();
         String[] a = mkAttractionWithGuide();
         String[] b = mkAttractionWithGuide();
+        // 两条都发布：S7.1 末句 draft 态零入队（§3.5 补的判据），不发布就把"入队一次"的断言测成了空断言
+        assertThat(post(ADMIN + "/attractions/" + a[0] + "/publish", "{}").status()).isEqualTo(200);
+        assertThat(post(ADMIN + "/attractions/" + b[0] + "/publish", "{}").status()).isEqualTo(200);
 
         String applied = importFact(candidate(a[0], "official", DPM_URL, OFFICIAL, SHA, STRUCTURED));
         String manual = importFact(candidate(b[0], "ota", OTA_URL, OTA_SHELL, SHA_OTA,

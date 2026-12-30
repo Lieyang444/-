@@ -425,6 +425,8 @@ class AttractionFactsTest extends AbstractIntegrationTest {
     void acceptSideEffectsAreExactlyTheContractedOnes() throws Exception {
         loginAsOperator();
         String[] pair = mkAttractionWithGuide();
+        // 先发布：S7.1 末句 draft 态零入队（§3.5 把这条判据补进采纳面），本例要测的是"入队恰好一次"
+        assertThat(post(ADMIN + "/attractions/" + pair[0] + "/publish", "{}").status()).isEqualTo(200);
         String id = importOne(pair[0], LINKS_FIELDS);
         int queued = count("SELECT COUNT(*) FROM index_outbox WHERE sourceType = 'attraction'"
                 + " AND sourceId = ? AND op = 'UPSERT'", pair[0]);

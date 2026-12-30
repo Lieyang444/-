@@ -208,7 +208,14 @@ public class FactsService {
                         ? new Object[] {java.sql.Date.valueOf(verified), Timestamp.valueOf(nowTs()), guideId}
                         : new Object[] {java.sql.Date.valueOf(verified), mergedLinks,
                                 Timestamp.valueOf(nowTs()), guideId});
-        outbox.enqueue("attraction", row.attractionId(), "UPSERT");
+        // S7.1 末句：draft/offline 态 SHALL NOT 产生 outbox 行。admin PATCH 早就是这个判据
+        // （AdminContentService.patchAttraction），采纳面此前无条件入队 ⇒ 一个草稿景点的事实正文会被
+        // 消费者嵌进 doc_embeddings、从此可被检索引用——那是 specs/articles「draft 零泄漏」口径的旁路。
+        // 判据放在这一层，人工面与自动面（§3.5 复用同一条实现）一次收敛，不各写一份。
+        if ("published".equals(jdbc.queryForObject("SELECT status FROM attractions WHERE id = ?",
+                String.class, row.attractionId()))) {
+            outbox.enqueue("attraction", row.attractionId(), "UPSERT");
+        }
 
         LocalDateTime now = nowTs();
         jdbc.update("UPDATE attraction_facts SET status = 'accepted', appliedFields = ?, appliedAt = ?,"
