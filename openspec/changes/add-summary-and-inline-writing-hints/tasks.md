@@ -55,9 +55,17 @@
   - 绿数值：`mvn -o -B test -Dtest=ResponseShapeWhitelistTest,OpenApiContractSnapshotTest`
     → `Tests run: 23, Failures: 0, Errors: 0`（21 + 2）。
     注意 Maven 多类分隔符是逗号，`-Dtest='A+B'` 直接 BUILD FAILURE。
-- [ ] 1.4 后端段全量：`cd backend && mvn -o -B test`（带 jacoco，覆盖率地板 LINE≥0.90 只升不降 ⇒
+- [x] 1.4 后端段全量：`cd backend && mvn -o -B test`（带 jacoco，覆盖率地板 LINE≥0.90 只升不降 ⇒
   摘要支必须被 1.1 的用例真正走到）
   — 验证：0 failures / 0 errors，jacoco 不跌破
+  - 绿数值：`Tests run: 653, Failures: 0, Errors: 0, Skipped: 6` → `jacoco:0.8.16:report` →
+    `jacoco:0.8.16:check` → `BUILD SUCCESS`（`Total time: 02:10 min`）。地板只升不降成立：
+    摘要三条腿（200 键集 / >200 码点 502 / 产出侧送审被拒）在 1.1 就是契约级用例，覆盖率没靠
+    "新增生产代码未被走到"稀释——若那条支是死代码，check 会先把分数拖下去。
+  - 过程登记（非结论）：第一次后台跑的任务 ID 在上下文压缩后失效（`No task found with ID`），
+    取不回当时输出，故按同一命令重跑一次取回上面的数值；本次未加 `-Djacoco.skip=true`。
+    日志里的 `RedisConnectionException: localhost:6379` 属既有降级路径噪声（本机无 Redis），
+    不影响判定——6 条 Skipped 是既有条件跳过，与本 change 无关。
 
 ## 2. 前端：写作过程提示层（零模型调用，TDD）
 
@@ -146,11 +154,67 @@
 
 ## 3. 门与自检
 
-- [ ] 3.1 `sh scripts/check.sh` → 末行 `RESULT: PASS`（贴原文）
-- [ ] 3.2 按 `skills/requesting-code-review/` 自检整个 diff（重点：摘要腿是否绕过任一审核步骤、
+- [x] 3.1 `sh scripts/check.sh` → 末行 `RESULT: PASS`（贴原文）
+  - 原文（末两段）：
+    ```
+      [ok]   backend: mvn test
+      [ok]   frontend: tsc --noEmit
+      [ok]   frontend: vitest
+    RESULT: PASS
+    ```
+    `Total time: 2m 16s`；§1–§3（关键文件 / 技能 frontmatter / 进行中 change 结构）全 ok，
+    本 change 目录在 §3 被点名两次（proposal.md + tasks.md）——即"结构合规"这一层也过了。
+- [x] 3.2 按 `skills/requesting-code-review/` 自检整个 diff（重点：摘要腿是否绕过任一审核步骤、
   开关是否意外进提交门、提示层是否混入网络引用）
+  - 范围：diff 共 18 文件 / +1283 −112，逐文件都能指回 1.x–2.x 的某一项；调试残留 grep
+    （`TODO|FIXME|console.log|System.out|printStackTrace|.only(|debugger`）在 `src/` 只命中两处，
+    都是**内容**不是残留——`writing-hints.ts` 的占位符正则字面量与测试里那条解释性注释。
+  - 摘要腿未绕过任何审核（读 `B/qa/AssistService.java` 全文核对流水线）：专属桶 → MALFORMED →
+    UNKNOWN_FIELD → kind 值域 → content 上限 → **输入审** → `generate` → `summaryData` 产出守卫 →
+    **输出审** → slf4j。摘要腿只在第 7 步换了一支（`summaryData`），第 5/6/8 步全是同一条代码路径；
+    `suggestionText` 的取值链含 `summary` 键（少这一支会把 `null` 变成字符串 `"null"` 送去审核，
+    等于免审通行证——已写进该方法 Javadoc，并由 `s9_5_generatedOutputRejected…forAllFourKinds` 钉住）。
+  - 开关未进提交门（三重独立取证，不靠"我看过了"）：① `F/components/ArticleForm.tsx:274` 的
+    `disabled={submitDisabled(busy, { title, content, tags })}` 真值源唯一，签名里没有 `enabled`；
+    ② `FT/assist-toggle.test.ts` 钉 `submitDisabled.length === 2` 且**函数体源码不含**
+    `enabled/panel/Panel/localStorage/hint/Hint/writingHints`；③ 同一份草稿开/关两态与 R1 原式
+    独立复算逐次相等。另：`FT/assist-form.test.ts` 的 diff 里 `submitDisabled` 那一节**一行未动**
+    ——四 kind 扩张没有触碰发帖门。
+  - 提示层未混入网络引用：`F/lib/writing-hints.ts` 全文只有 `import type { CopyKey }`（编译期抹除），
+    运行时零依赖；S10.1 因此写成两条腿——源码断言挡"以后有人 import 请求门面"，
+    把 `globalThis.fetch` 换成即调即抛的假件挡"绕开 import 直接调"。
+  - 其余六项：测试（assist-form 的 diff 是纯扩张：`toHaveLength(3)`→`(4)`、`IDLE_BUSY` 键集加
+    `summary`，无一条断言被放宽或跳过）；错误处理（摘要空/非串在解析层抛、>200 码点服务端 502、
+    存储写失败返回 `false` 不抛、读垃圾值回落默认）；安全（无新密钥、无新 SQL——`AssistService` 里
+    jdbc 仍只有那一条 SELECT；新 localStorage 键只存一个布尔偏好，与本仓"token 永不进浏览器"
+    （HttpOnly Cookie 归 BFF）不冲突，React 对摘要文本按子节点转义）；数据（零迁移、零表改动）；
+    命名（`AssistPanel`/`writingHints.*`/`aiAssist.*` 与既有术语同族；唯一有意重复是
+    `MAX_HINT_TAGS` 与 `MAX_TAGS` 同值 5，为让提示模块保持运行时零依赖，已由
+    `expect(MAX_HINT_TAGS).toBe(MAX_TAGS)` 钉同源）；文档（无新环境变量、无新命令 ⇒
+    `project.md`/`harness/env.md`/`commands.md` 无需回写；`docs/tracking-events.md` 按"登记在前、
+    发放在后"未扩事件名，理由记在 2.4）。
 - [ ] 3.3 覆盖审计登记：`docs/spec-coverage-audit.md` 的 `articles` 节按 delta 合入后的新条目补登记
   （R9 摘要面 + R10 四场景），锚点用合入后的现行行号并按文末「复核方法」第 3 步机械复校
+  - **可在合入前完成的部分已做**：本 change 动了 9 个被审计引用的文件，按 `9076c58^` 与 HEAD 两版
+    逐行对齐（`difflib` 映射，不按 hunk 手算）机械平移 **48 处**锚点、实改文档 21 行；逐处核对
+    平移前后所指行的内容**逐字相同**且**无一例前移**；仅 1 处端点内容不等
+    （`ArticleForm.tsx:44-47` 旧面"注释 + `assistBusy` + `suggestion` 两只 state" ⇒ 新面"四行注释 +
+    合成后的 `panel` 一只 state"），手工定为 `51-55`，不当作机械平移的产物。复跑文末第 3 步 ⇒
+    清单 §1–§12 内 **0 缺文件、0 越界**（全文档另 4 处不合规锚点全在文末勘误段，是它引用的
+    "旧版写坏的锚点"反例本身）。文档头部的"行号均为 2026-12-29 现行号"已补该日重取说明。
+  - 顺带发现两处既有缺陷，按硬规则 7 **只登记不顺手修**（已写入文末勘误段）：① §4 节末
+    `> 复核 COUNT` 仍写 `✅=101 ❌=1`，而该节表头与正文均已无 ❌；② 第 908 行
+    `FT/home.test.ts:68-80,107-` 以悬空尾横线结尾，机械尺解析不出末行号。
+  - **未写入 §4 的部分与理由**：审计的条数口径是"`openspec/specs/*/spec.md` 现文件机械计数且逐能力
+    相等"——§4 现 102 条 ≡ `openspec/specs/articles/spec.md` 实测 102 条（`grep -c` WHEN+THEN）。
+    而 R9 的 S9.10（+2 条）与 R10 的 S10.1–S10.4（+8 条）目前只在
+    `changes/add-summary-and-inline-writing-hints/specs/articles/spec.md` 里；现在就写清单行，
+    等于让审计声称一份 spec 里尚不存在的条目，并让"801 条"与 spec 实测脱钩。⇒ 该项余下部分随
+    4.1 合入一起做：合入后 §4 = **112 条**、全文 801 → **811**，spec 侧锚点同时取合入后的现行号。
+    届时要写的行已经准备好落点：R9 摘要面挂在 S9.2/S9.3/S9.4/S9.5 现有四行上（值域/形状/超限/审核），
+    R10 四场景的取证锚点是 `F/lib/writing-hints.ts` 全文、`FT/writing-hints.test.ts`、
+    `F/lib/assist-form.ts` 的 R10 段、`FT/assist-toggle.test.ts`、`F/components/ArticleForm.tsx:51-55`
+    与 `:191-`（开关与提示层渲染），全部沿用"无 DOM 单测"括注口径。
 
 ## 4. 归档（用户验收后）
 

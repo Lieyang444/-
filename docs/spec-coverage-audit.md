@@ -1,6 +1,8 @@
 # Spec ↔ Code 全量覆盖审计（2026-12-29 全量重审 · 12 能力 801 条）
 
-> 对照 `openspec/specs/*/spec.md` 逐条核对 `backend/`、`frontend/` 实现；路径缩写见文末，行号均为 2026-12-29 现行号。
+> 对照 `openspec/specs/*/spec.md` 逐条核对 `backend/`、`frontend/` 实现；路径缩写见文末，行号均为 2026-12-29 现行号
+> （2026-12-30 因 `add-summary-and-inline-writing-hints` 改动 9 个被引用文件，**48 处**锚点已重取为该日现行号，
+> 范围与复校见文末「与上一版的差异与锚点勘误」最后一条）。
 > **统计：801 条 ／✅ 801 ／❌ 0**——2026-12-29 全量重审时的 4 条 ❌ 已于同日由 `close-audit-gaps-2026-12-29` 全部闭环（见下节）。801 即 spec 机械计数且逐能力相等：显式 `- **WHEN**`/`- **THEN**` 行 **648**
 > （WHEN 321 + THEN 327）＋ 散文式 `- **Sx.y**` 条目 **134**（`guides` 56／`home` 30／`qa` 48）
 > ＋ `guides` 复合条目展开 **19**（R6 校验矩阵 16 个表行、R8 全局防线 2 个 bullet、R5 列表端点 1 个 bullet）。
@@ -26,7 +28,7 @@
 
 | # | 能力 | 条目 | 修法与证据 |
 |---|---|---|---|
-| 1 | `articles` | R9 S9.6 THEN | **改代码向规格对齐**：`B/qa/AssistService.java:71` 改传 `"u:" + userId`（原传裸 `sub`，与 `openspec/specs/articles/spec.md:312` 及 `B/config/RateLimitConfig.java:74` 注释矛盾）；RED→GREEN 用例 `BT/qa/AssistContractTest.java:329-346`。阈值/响应/`Retry-After` 均未动 ⇒ 用户可观测行为不变 |
+| 1 | `articles` | R9 S9.6 THEN | **改代码向规格对齐**：`B/qa/AssistService.java:78` 改传 `"u:" + userId`（原传裸 `sub`，与 `openspec/specs/articles/spec.md:312` 及 `B/config/RateLimitConfig.java:74` 注释矛盾）；RED→GREEN 用例 `BT/qa/AssistContractTest.java:429-446`。阈值/响应/`Retry-After` 均未动 ⇒ 用户可观测行为不变 |
 | 2 | `guides` | R7 S7.3 | **补齐发射面**：`B/guides/index/IndexConsumer.java:148-151` 的死信 `log.error` 追加 `traceId={}`（取 `MDC.get("traceId")`）；用例 `BT/guides/index/IndexPipelineTest.java:373-399` 挂 logback ListAppender 断言 ERROR 行含 UUIDv7 形状 traceId（RED→GREEN）。未采纳"给 `application.yml` 加 `logging.pattern`"——那会改所有日志行的形状，且控制台渲染是 Spring Boot 自身契约、CI 里断不到 |
 | 3 | `search` | R2 S2.2 THEN | **改规格算例**：`openspec/specs/search/spec.md:46-47` 改「仅命中 1 个二元组 ⇒ `keywordScore = 1/3 < 0.5`」（原「命中 2 个 ⇒ 2/3 < 0.5」不成立，2/3≈0.667 ≥ `KEYWORD_MIN`）；实现与测试零改动——留着原例会把下一个实现者引向"提高门槛"的错误修法 |
 | 4 | `users` | R4 S4.3 THEN | **改规格按事实分派**：`openspec/specs/users/spec.md:83` 改「空昵称得 `form.err.required`、301 码点简介与 `http://` 头像 URL 各得 `form.err.field`」，与同 Requirement 正文「专用键优先」一致（`polish-profile-page-ux` 2.3 的既定行为）；`F/lib/userModule.ts:163` 与 `FT/user-module.test.ts:59` 零改动 |
@@ -473,24 +475,24 @@
 - ✅ R8 S8.6 THEN A 满不影响 B，游客满不影响 U（`ip:` 与 `u:` 互不影响） | `BT/post/ArticleRateLimitTest.java:198-219`
 
 ### R9 发帖 AI 写作辅助（建议不落库、人必须在环）
-- ✅ R9 S9.1 WHEN 登录用户 POST `{kind:"title",content}`，回 4 条候选（1 条 240 码点） | `B/qa/AssistController.java:34-38`；`B/qa/AssistService.java:121-128`
-- ✅ R9 S9.1 THEN 200 键集恰 `{kind,titles}`、≤3 条、每条 ≤200 码点、超限条丢弃不回传 | `B/qa/AssistService.java:219-236`；`B/qa/AssistService.java:43`；`BT/qa/AssistContractTest.java:102-121`
-- ✅ R9 S9.2 WHEN 依次请求 title / tags / polish（均合法） | `B/qa/AssistService.java:122-128`；`B/qa/AssistResponse.java:16-28`
-- ✅ R9 S9.2 THEN 三套键集各自恰好，不混合、不带 `id`/`createdAt` | `B/qa/AssistService.java:236`；`B/qa/AssistService.java:253`；`B/qa/AssistService.java:263`；`BT/qa/AssistContractTest.java:430-454`；`BT/contract/ResponseShapeWhitelistTest.java:828-869`
-- ✅ R9 S9.3 WHEN 带 `model` 键 / `kind=summarize` / content 纯空白 / content 8001 码点 | `B/qa/AssistService.java:87-93`；`B/qa/AssistService.java:95-100`；`B/qa/AssistService.java:105-111`；`B/qa/AssistService.java:49`
-- ✅ R9 S9.3 THEN 依次 `UNKNOWN_FIELD` / `VALIDATION_FAILED`(kind) / (content) / (content)，生成调用增量 0 | `BT/qa/AssistContractTest.java:127-172`
-- ✅ R9 S9.4 WHEN title 候选全 >200 码点；或 polish 产出 >（上限+200） | `B/qa/AssistService.java:231-235`；`B/qa/AssistService.java:256-262`；`B/qa/AssistService.java:46`
-- ✅ R9 S9.4 THEN 502 `LLM_UNAVAILABLE`，响应不出现任何生成片段，不返回 200 带超限建议 | `B/qa/AssistService.java:267-271`；`BT/qa/AssistContractTest.java:176-208`
-- ✅ R9 S9.5 WHEN ①输入被拒 ②输入审不可用 ③生成物被拒 ④生成物审不可用 | `B/qa/AssistService.java:115-119`；`B/qa/AssistService.java:131-136`；`B/qa/ModerationService.java:51-81`（凭据面待执行：本机 `AI_MODERATION_*` 恒未配置，判据走真 HTTP 桩）
-- ✅ R9 S9.5 THEN ①400 且零生成 ②503 ③400 不回显被裁文本 ④503 且无任何建议键 | `B/qa/AssistService.java:149-156`；`BT/qa/AssistContractTest.java:212-276`
-- ✅ R9 S9.6 WHEN 第 21 次调 assist；随后发一篇合法文章；另一场景先打满全局写预算 | `B/qa/AssistService.java:67-73`；`B/config/RateLimitConfig.java:81-85`；`B/auth/JwtAuthFilter.java:53-57`
-- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:71` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:312`）和 `B/config/RateLimitConfig.java:74` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:329-346`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:292-327` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:189`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
-- ✅ R9 S9.7 WHEN 三种 kind 各成功一次后逐表统计行数 | `B/qa/AssistService.java:319-325`（`AssistService` 内 jdbc 只有这一条 SELECT，零写）
-- ✅ R9 S9.7 THEN `articles`/`ai_query_log`/`index_outbox` 行数逐表不变，列表不因调用变化 | `B/qa/AssistService.java:139-140`（审计只走 slf4j）；`BT/qa/AssistContractTest.java:358-380`
-- ✅ R9 S9.8 WHEN 3 候选中 1 个不在字典 / 全部不在 / 向 `tags` 新增一行后再问 | `B/qa/AssistService.java:239-254`；`B/qa/AssistService.java:319-329`
-- ✅ R9 S9.8 THEN 字典内 2 项按字典拼法回传（≤5）/ 200 空数组不自造 / 新标签可被推荐 | `B/qa/AssistService.java:341`；`BT/qa/AssistContractTest.java:390-428`
-- ✅ R9 S9.9 WHEN 用户在 `/articles/create` 点生成，前端收到建议 | `F/components/ArticleForm.tsx:44-47`；`F/components/ArticleForm.tsx:104-120`；`F/lib/ai-assist.ts:99-110`（无 DOM 单测）
-- ✅ R9 S9.9 THEN 仅显式采纳写 state、不自动提交、不置 published、提交禁用条件不变 | `F/lib/assist-form.ts:42-47`；`F/lib/assist-form.ts:50-52`；`F/components/ArticleForm.tsx:126-133`；`F/components/ArticleForm.tsx:211`；`FT/assist-form.test.ts:81-109`；`FT/assist-form.test.ts:138-158`（无 DOM 单测）
+- ✅ R9 S9.1 WHEN 登录用户 POST `{kind:"title",content}`，回 4 条候选（1 条 240 码点） | `B/qa/AssistController.java:37-41`；`B/qa/AssistService.java:131-139`
+- ✅ R9 S9.1 THEN 200 键集恰 `{kind,titles}`、≤3 条、每条 ≤200 码点、超限条丢弃不回传 | `B/qa/AssistService.java:241-258`；`B/qa/AssistService.java:43`；`BT/qa/AssistContractTest.java:106-125`
+- ✅ R9 S9.2 WHEN 依次请求 title / tags / polish（均合法） | `B/qa/AssistService.java:132-139`；`B/qa/AssistResponse.java:16-28`
+- ✅ R9 S9.2 THEN 三套键集各自恰好，不混合、不带 `id`/`createdAt` | `B/qa/AssistService.java:258`；`B/qa/AssistService.java:275`；`B/qa/AssistService.java:285`；`BT/qa/AssistContractTest.java:533-566`；`BT/contract/ResponseShapeWhitelistTest.java:828-873`
+- ✅ R9 S9.3 WHEN 带 `model` 键 / `kind=summarize` / content 纯空白 / content 8001 码点 | `B/qa/AssistService.java:94-100`；`B/qa/AssistService.java:104-110`；`B/qa/AssistService.java:115-121`；`B/qa/AssistService.java:56`
+- ✅ R9 S9.3 THEN 依次 `UNKNOWN_FIELD` / `VALIDATION_FAILED`(kind) / (content) / (content)，生成调用增量 0 | `BT/qa/AssistContractTest.java:131-203`
+- ✅ R9 S9.4 WHEN title 候选全 >200 码点；或 polish 产出 >（上限+200） | `B/qa/AssistService.java:253-257`；`B/qa/AssistService.java:278-284`；`B/qa/AssistService.java:53`
+- ✅ R9 S9.4 THEN 502 `LLM_UNAVAILABLE`，响应不出现任何生成片段，不返回 200 带超限建议 | `B/qa/AssistService.java:301-305`；`BT/qa/AssistContractTest.java:207-239`
+- ✅ R9 S9.5 WHEN ①输入被拒 ②输入审不可用 ③生成物被拒 ④生成物审不可用 | `B/qa/AssistService.java:125-129`；`B/qa/AssistService.java:142-147`；`B/qa/ModerationService.java:51-81`（凭据面待执行：本机 `AI_MODERATION_*` 恒未配置，判据走真 HTTP 桩）
+- ✅ R9 S9.5 THEN ①400 且零生成 ②503 ③400 不回显被裁文本 ④503 且无任何建议键 | `B/qa/AssistService.java:160-167`；`BT/qa/AssistContractTest.java:285-376`
+- ✅ R9 S9.6 WHEN 第 21 次调 assist；随后发一篇合法文章；另一场景先打满全局写预算 | `B/qa/AssistService.java:74-80`；`B/config/RateLimitConfig.java:81-85`；`B/auth/JwtAuthFilter.java:53-57`
+- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:78` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:312`）和 `B/config/RateLimitConfig.java:74` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:429-446`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:392-427` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:189`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
+- ✅ R9 S9.7 WHEN 三种 kind 各成功一次后逐表统计行数 | `B/qa/AssistService.java:353-359`（`AssistService` 内 jdbc 只有这一条 SELECT，零写）
+- ✅ R9 S9.7 THEN `articles`/`ai_query_log`/`index_outbox` 行数逐表不变，列表不因调用变化 | `B/qa/AssistService.java:150-151`（审计只走 slf4j）；`BT/qa/AssistContractTest.java:458-483`
+- ✅ R9 S9.8 WHEN 3 候选中 1 个不在字典 / 全部不在 / 向 `tags` 新增一行后再问 | `B/qa/AssistService.java:261-276`；`B/qa/AssistService.java:353-363`
+- ✅ R9 S9.8 THEN 字典内 2 项按字典拼法回传（≤5）/ 200 空数组不自造 / 新标签可被推荐 | `B/qa/AssistService.java:375`；`BT/qa/AssistContractTest.java:493-531`
+- ✅ R9 S9.9 WHEN 用户在 `/articles/create` 点生成，前端收到建议 | `F/components/ArticleForm.tsx:51-55`；`F/components/ArticleForm.tsx:114-131`；`F/lib/ai-assist.ts:110-121`（无 DOM 单测）
+- ✅ R9 S9.9 THEN 仅显式采纳写 state、不自动提交、不置 published、提交禁用条件不变 | `F/lib/assist-form.ts:45-56`；`F/lib/assist-form.ts:59-61`；`F/components/ArticleForm.tsx:139-156`；`F/components/ArticleForm.tsx:274`；`FT/assist-form.test.ts:90-118`；`FT/assist-form.test.ts:148-168`（无 DOM 单测）
 
 > 复核 COUNT：条=102 ✅=101 ❌=1
 
@@ -500,7 +502,7 @@
 
 ### R1 社区占位落地页可公开访问（F1）
 - ✅ R1 S1.1 WHEN 游客 GET /community | `F/app/community/page.tsx:12-28`；`FT/community.test.ts:28-46`
-- ✅ R1 S1.1 THEN 200 含 Coming soon 文案+email 输入+提交控件，不要求登录（无 DOM 单测） | `F/app/community/page.tsx:24-27`；`F/components/WaitlistForm.tsx:58-70`；`F/lib/copy/en.ts:302-307`
+- ✅ R1 S1.1 THEN 200 含 Coming soon 文案+email 输入+提交控件，不要求登录（无 DOM 单测） | `F/app/community/page.tsx:24-27`；`F/components/WaitlistForm.tsx:58-70`；`F/lib/copy/en.ts:314-319`
 
 ### R2 waitlist 邮箱收集并按唯一索引去重（F1）
 - ✅ R2 S2.1 WHEN 匿名 POST waitlist 合法邮箱 | `B/community/WaitlistController.java:54-64`
@@ -1218,7 +1220,7 @@
 - 旧版 5 条 ❌ 已全部闭环（见文首复验表）；本版新查出 4 条 ❌（见文首表），均为「实现与 spec 文本互相矛盾」
   或「spec 自相矛盾」，不是端点/页面缺失。
 - **同日闭环（`close-audit-gaps-2026-12-29`）**：上述 4 条已全部翻 ✅（`❌` 归零），两条改代码
-  （`B/qa/AssistService.java:71` 键形、`B/guides/index/IndexConsumer.java:148-151` 死信消息带 traceId）、
+  （`B/qa/AssistService.java:78` 键形、`B/guides/index/IndexConsumer.java:148-151` 死信消息带 traceId）、
   两条改规格（`openspec/specs/search/spec.md:46-47` 算例、`openspec/specs/users/spec.md:83` 文案键分派）。
   代码改动使 **36 处**锚点组的行号整体位移（`AssistService.java` 21、`IndexConsumer.java` 5、
   `AssistContractTest.java` 3、`IndexPipelineTest.java` 7），已按 `git diff -U0` 的 hunk 机械平移后复跑
@@ -1227,3 +1229,25 @@
   第二遍按 hunk 重跑才真正位移 36 组，同时本轮新写的 ✅ 行里有 3 处现行号被二次平移（`IndexConsumer.java`
   `143-159`/`150-153`、`IndexPipelineTest.java` `415-441`）⇒ 由越界检查（441 > 437 行）当场抓回并改回。
   ⇒ 机械校验的价值恰恰在"自称已改"之后：改完必须复跑同一把尺，且**新写行的现行号要在平移之后校验**。
+- **后续代码改动引起的锚点位移（`add-summary-and-inline-writing-hints`，2026-12-30）**：该 change 改动了
+  9 个被本文档引用的文件（`B/qa/AssistController.java` +3、`B/qa/AssistService.java` +39、
+  `BT/qa/AssistContractTest.java`、`BT/contract/ResponseShapeWhitelistTest.java`、
+  `F/components/ArticleForm.tsx` +63、`F/lib/ai-assist.ts` +11、`F/lib/assist-form.ts` +118、
+  `F/lib/copy/en.ts` +12、`FT/assist-form.test.ts` +11）。按 `9076c58^` 与 HEAD 的两版文件逐行对齐
+  （`difflib` 映射，不是按 hunk 手算）平移 **48 处**锚点（落在清单 §4 `articles` 节为主，另有 §5 与
+  文首复验表、本节各引用到的同文件锚点），文档实际改动 **21 行**，逐处核对**平移前后所指行的内容逐字相同**
+  且**无一例前移**；仅 1 处端点内容不等 ⇒ 手工判定：`F/components/ArticleForm.tsx:44-47` 旧面是
+  "两行注释 + `assistBusy` + `suggestion` 两只 state"，新面对应 `51-55` 的"四行注释 + 合成后的 `panel`
+  一只 state"，语义落点仍是同一处建议槽声明，但跨度变了 ⇒ 记为 `51-55`，不冒充机械平移的产物。
+  复跑第 3 步机械校验：清单 §1–§12 内 **0 缺文件、0 越界**；全文档另有 4 处不合规锚点
+  （`B/resources/application.yml:53-61`、`B/guides/index/IndexPipelineRealtimeTest.java:61`、
+  `B/embed/EmbeddingClient.java:46-48`、`F/lib/engagement.ts:251-285`）**全部落在本节文字内**，
+  是上文举例引用的"旧版写坏的锚点"本身，不是清单锚点。
+  顺带发现的两处既有文档缺陷（不在本 change 范围内修，登记待下一轮）：① §4 节末 `> 复核 COUNT` 仍写
+  `✅=101 ❌=1`，而该节表头与正文均已无 ❌（`close-audit-gaps-2026-12-29` 翻绿时漏改此行）；
+  ② 第 908 行 `FT/home.test.ts:68-80,107-` 以**悬空尾横线**结尾，机械尺解析不出末行号。
+  该 change 的 R9 摘要面与 R10 四场景**未**写入 §4：本文档的条数口径按 `openspec/specs/*/spec.md` 现文件
+  机械计数（§4 现 102 条 ≡ `openspec/specs/articles/spec.md` 实测 102 条），而 R9 的 S9.10（+2）与
+  R10 的 S10.1–S10.4（+8）目前只存在于 `openspec/changes/add-summary-and-inline-writing-hints/specs/`
+  ——先登记就是让清单声称一份 spec 里还不存在的条目。合入后该节应为 **112 条**、全文 801 → **811**，
+  spec 侧锚点与这两个数一并届时补写（见该 change 的 tasks 3.3 / 4.1）。
