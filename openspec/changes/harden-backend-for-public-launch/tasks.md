@@ -5,24 +5,51 @@
 
 ## §0 前置取证（不改代码）
 
-- [ ] 0.1 现状盘点：`grep -rn -i "x-forwarded-for" backend/src`（main 应 9 处、test 侧列出依赖该头的用例清单）；
+- [x] 0.1 现状盘点：`grep -rn -i "x-forwarded-for" backend/src`（main 应 9 处、test 侧列出依赖该头的用例清单）；
   `grep -rn "coverImage\|coverUrl" backend/src/test backend/src/main/resources/db/seed | grep -v https://`
   （预判空；有违例先登记再定测试数据改法）；`grep -rn "x-bff-client" frontend/`（证实 BFF 转发带头，L-1 前置）；
   `grep -rn "\.offset()" backend/src/main --include=*.java`（Paging.offset 调用点全清单，long 化波及面）。
-  实录：
-- [ ] 0.2 `harness/env.md` 环境事实核对（版本/端口/启动命令）；发现漂移先修文档（规则 4）。
-  实录：
+  实录（2026-12-30）：①XFF **main 侧 10 处**（体检记 9 漏了 `auth/AuthController.java:296-304` 注册桶自用实现），
+  test 侧依赖该头分桶的 5 个文件 7 行：`CommentRateLimitTest`/`EngagementRateLimitTest`/`ArticleRateLimitTest`/
+  `SearchRateLimitTest`/`TodoGuardTest`——1.2 一并改 remoteAddr。②BFF **确发** `x-bff-client` 头
+  （`frontend/src/server/bff.ts`、`lib/api.ts`、`lib/chat.ts`、`lib/community.ts` 等）⇒ 3.1 可做。
+  ③coverImage/coverUrl 现值扫描：命中行全是**键名清单**；真实值侧（`GuidesQueryTest:26-28`、
+  `SpotRankingTest:41-43` 等直插 jdbc 的 `https://cdn.test/…` 或 null）全合规且绕过写侧校验不受影响——2.4 无测试数据要改。
+  ④`Paging.Window.offset()` 是 int 记录访问器，调用点 9 处（FavoriteService:78、PostsFeedService:145,168、
+  AttractionEngagementService:142,167、DirectMessageService:88,110、NotificationService:70）；
+  `GuidesService` nameEn 轨另有一套自算 offset（:252 起"与 common Paging.of"注释），2.2 同轮收上界。
+  ⑤**拓扑发现**：`AuthController:296` 灰带注释文档化"生产 BFF 与后端同机、BFF 转发 XFF"⇒ 单纯退回
+  getRemoteAddr 会匿名塌桶。方案改基线 `forward-headers-strategy: native`（ valve 仅采信受信对端的 XFF，
+  默认回环+RFC1918，同机 BFF 不塌桶、公网伪造无效），design D2 与 security-hardening R2 已按此改写。
+- [x] 0.2 `harness/env.md` 环境事实核对（版本/端口/启动命令）；发现漂移先修文档（规则 4）。
+  实录（2026-12-30）：本机事实（Node v26.15.1/JDK25/MySQL 8.4.9/Redis 8.12.2、端口 8090/3000、
+  测试依赖 MySQL+Redis 手起、max_connections≥400）与现状一致，无版本漂移。**两处文档将在本件落地后过期**，
+  按规则 4 归 4.2 同轮换版而非现在改（避免文档描述未实现的行为）：①:26 "`SPRINGDOC_ENABLED` 默认 true"
+  （2.1 后为默认 false）；②:26 "全部有本地默认值，可不设"（1.1 后裸启动被守卫拒）。
 
 ## §1 高危（H-1 → H-4）
 
-- [ ] 1.1 启动守卫 + prod 形态（H-1，收 M-1/M-2/M-3/M-4 的启动期半截）
+- [x] 1.1 启动守卫 + prod 形态（H-1，收 M-1/M-2/M-3/M-4 的启动期半截）
   - RED：`ProdConfigGuardTest`（ApplicationContextRunner：违例组合逐项拒启、多违例一次列全、
     `app.insecure-allowed=true` 放行）+ `application-prod.yml` 关键键无兜底默认断言。定向：
     `cd backend && mvn -q test -Dtest=ProdConfigGuardTest`
   - GREEN：`config/ProdConfigGuard`（判据=默认强制+显式豁免，见 design D1 清单①–⑦）、
     `application-prod.yml`（DB/Redis 无默认、ddl none、locations 去 seed、forward-headers native+TRUSTED_PROXIES、
     require-bff-client true）、`application-test.yml` 钉 `app.insecure-allowed: true`。
-  - 实录：
+  - 实录（2026-12-30）：RED 两跳才见真红——①首跑编译期 `找不到符号 ProdConfigGuard`（2 处引用）；②实现后
+    第二跑 16 例仍 11 红，但**红因不是守卫漏判**：`ApplicationContextRunner` 把"启动失败"的上下文也照样交给
+    消费者，消费者不碰它就是假绿（一次性探针实测 `started=true` 且 `run()` 正常返回）。夹具改成"先
+    `ctx.getBeanNamesForType` 摸一把替身、再记 started"，同时把 SAFE+overrides 按键去重（不去重时"覆盖"看着生效）。
+    GREEN：`mvn -B test -Dtest=ProdConfigGuardTest -Djacoco.skip=true` ⇒ **Tests run: 16, Failures: 0, Errors: 0**。
+    交付物：`config/ProdConfigGuard`（@Component+@PostConstruct，只读 Environment，违例一次列全，
+    已知默认串表只住这一处）、`application-prod.yml`（新增）、`application-test.yml`（+`app.insecure-allowed: true`）。
+    三条登记：①定向跑必须带 `-Djacoco.skip=true`（pom 把 `jacoco-check` 绑 `test` 阶段，单类必然跌破地板）——
+    这不是跳过门禁，统一门 4.3 全量跑；②prod 发信走 Boot 标准环境变量 `SPRING_MAIL_HOST`（基线 yml 本就无
+    `spring.mail.*`，prod yml 不新增键），清单④据此可满足；③prod yml 不设 springdoc 键——默认转关在 2.1（D5），
+    本件不重复设；`forward-headers-strategy` 同理只进基线（1.2），prod yml 仅给 `TRUSTED_PROXIES` 覆盖旋钮。
+    守卫进主上下文后的全量复跑：`mvn -B test` ⇒ **Tests run: 669, Failures: 0, Errors: 0, Skipped: 6** +
+    `All coverage checks have been met`（豁免面覆盖到位：全仓只有 `support/AbstractIntegrationTest` 一处
+    `@SpringBootTest`，其余集成测试都继承它 ⇒ 一个 profile 就够）。
 - [ ] 1.2 客户端 IP 口径 + 桶表自净（H-2，M-9 根因）
   - RED：`ClientIpTest`（假 XFF 不改键）；`SlidingWindowRateLimiter` 单测（窗过后键消失；60k 异键桶数 ≤50k）；
     既有以 XFF 头分桶的限流测试改用 remoteAddr（测试跟契约走，先改测试见红）。

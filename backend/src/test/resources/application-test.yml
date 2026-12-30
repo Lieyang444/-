@@ -20,6 +20,10 @@ spring:
     validate-on-migrate: false
 
 app:
+  # R1 S1.3 显式豁免（harden-backend-for-public-launch）：测试基座的口令/发信按守卫判据全违例
+  # （DB 口令=仓库默认串、Redis 无口令、无 SMTP），不豁免则每个 @SpringBootTest 上下文都起不来。
+  # 关键是【显式】——判据不看 profile，生产环境拿不到这一行。
+  insecure-allowed: true
   jwt-secret: test-secret-only-for-interface-tests
   # 测试隔离：不写本机共享 Redis，避免 HomeCacheTest 的 mock 榜单串味到其他测试类；
   # RankingCacheService 仍走 homeRankCache 单飞（HomeCacheTest A-缓存语义不变）。

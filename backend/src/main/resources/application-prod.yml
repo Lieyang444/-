@@ -1,0 +1,32 @@
+# 生产形态件（harden-backend-for-public-launch R1 / design D1）。只写"与基线不同"的键。
+#
+# 凭据一律 ${ENV} 且【无冒号兜底】：缺失即 Spring 占位符解析失败，比 ProdConfigGuard 更早拒启动，
+# 且失败原因是"少了一个环境变量"而不是"连上了 localhost/123456"（R1 S1.4）。
+# 守卫与本文件互补：本文件给形态，守卫给判据——忘设 SPRING_PROFILES_ACTIVE=prod 也躲不过守卫。
+spring:
+  datasource:
+    # 生产串须自带 sslMode=REQUIRED（此处不给默认串，避免静默连到 localhost）。
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      # host/port 沿用基线的 ${REDIS_HOST:localhost}/${REDIS_PORT:6379}，只钉口令。
+      password: ${REDIS_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    # 演示数据只进开发库：生产仅跑迁移。
+    locations: classpath:db/migration
+
+server:
+  tomcat:
+    remoteip:
+      # 采信转发地址的前提是代理被列入受信名单（design D2：采信策略本身在基线 yml，全 profile 生效）。
+      # 非回环/RFC1918 拓扑（独立网段的 nginx/ELB）必须列 TRUSTED_PROXIES，否则匿名桶=代理 IP 共享。
+      trusted-proxies: ${TRUSTED_PROXIES:}
+
+app:
+  # 写接口只认 BFF 转发（L-1）：BFF 侧 x-bff-client 头已在 §0.1 grep 证实。
+  require-bff-client: true
