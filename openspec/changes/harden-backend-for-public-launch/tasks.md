@@ -196,13 +196,45 @@
 
 ## §4 收尾（顺序敏感）
 
-- [ ] 4.1 错误面与契约同步：`openspec/specs/error-codes.md` 两行更新（`RATE_LIMITED` 加登录双新桶与 clientIp 口径；
-  `PAYLOAD_TOO_LARGE` chunked 缺口关闭 + 全局化）；OpenAPI 申报补 413 可达面；契约快照重录并逐行审 diff。实录：
-- [ ] 4.2 dev 文档同步：`harness/env.md`/backend README 登记本地 opt-out（`app.insecure-allowed=true`）与
-  `SPRINGDOC_ENABLED=true` 调法；`app.rate-limit` 注释块补两新桶。实录：
-- [ ] 4.3 统一门：`sh scripts/check.sh` ⇒ `RESULT: PASS`，数值贴实录（后端 surefire/前端 tsc+vitest）。实录：
-- [ ] 4.4 自检 + code review：八项清单（安全/错误语义/测试有效性/契约漂移/日志/配置/文档/最小改动）逐项过，
-  偏离登记进本文件。实录：
+- [x] 4.1 错误面与契约同步：`openspec/specs/error-codes.md` 两行更新（`RATE_LIMITED` 加登录双新桶与 clientIp 口径；
+  `PAYLOAD_TOO_LARGE` chunked 缺口关闭 + 全局化）；OpenAPI 申报补 413 可达面；契约快照重录并逐行审 diff。
+  - RED：`OpenApiContractTest#s2_3_413DeclarationsCoverBodyGateAndImageUpload`（413 未申报）。
+  - GREEN：`OpenApiConfig` 对 JSON 请求体写端点补 413 `PAYLOAD_TOO_LARGE`、上传端点专钉
+    413 `IMAGE_TOO_LARGE`（`correctWireShapes` 把 multipart `*/*` 归一成 `application/json`，故上传分支前置）；
+    `OpenApiContractTest` 14/14 绿。快照重录 **350 行纯增、0 删**（35 个 413 × 10 行，
+    34 条 `PAYLOAD_TOO_LARGE` + 1 条 `IMAGE_TOO_LARGE`，全部引用 `#/components/schemas/ApiError`，
+    不动任何 R8 响应白名单键）。
+  - `openspec/specs/error-codes.md`：`RATE_LIMITED` 补登录三面预算与容器连接源地址口径（注明 H-2 另案）；
+    `PAYLOAD_TOO_LARGE` 补全局 64KB + chunked 缺口关闭与判定序；另按 design D6 同步
+    `IMAGE_TOO_LARGE` 行补头部维度预算（共三行，多的一行系 D6 要求）。
+- [x] 4.2 dev 文档同步：`harness/env.md`/backend README 登记本地 opt-out（`app.insecure-allowed=true`）与
+  `SPRINGDOC_ENABLED=true` 调法；`app.rate-limit` 注释块补两新桶。
+  - 实录：`harness/env.md` 必需环境变量行 + 约定段新增本地 opt-out（`--app.insecure-allowed=true`、
+    `SPRINGDOC_ENABLED=true`、test yml 双钉），同步修正 `.env.example` 中 `SPRINGDOC_ENABLED` 默认 true 的漂移并补
+    `SPRING_BOOT_RUN_ARGUMENTS` 注释；仓库**无独立 `backend/README.md`**（已核实根 README 为骨架说明），
+    故按"不建第二份事实源"统一登记在 `harness/env.md`。`application.yml` 的 `app.rate-limit`
+    注释块已在 1.4 落地两新桶（`login-ip-fail-per-15min: 10`、`login-attempts-per-min: 300`），本轮复核无漂移。
+- [x] 4.3 统一门：`sh scripts/check.sh` ⇒ `RESULT: PASS`，数值贴实录（后端 surefire/前端 tsc+vitest）。
+  - 实录：`sh scripts/check.sh` 退出码 0，末行 `RESULT: PASS`；`[ok] backend: mvn test` /
+    `[ok] frontend: tsc --noEmit` / `[ok] frontend: vitest`；后端 surefire 汇总
+    **Tests run: 693, Failures: 0, Errors: 0, Skipped: 6** + jacoco BUNDLE 覆盖率地板过。
+- [x] 4.4 自检 + code review：八项清单（安全/错误语义/测试有效性/契约漂移/日志/配置/文档/最小改动）逐项过，
+  偏离登记进本文件。
+  - 实录：对照 `git diff 6aaa917...HEAD`（50 文件 +2204/−40）与工作树逐项复核：
+    ① **安全**：无硬编码新密钥；`visibleDocuments` 动态 IN 用 `?` 占位 + 常量个数的 `nCopies`（≤10），
+    `MaxBodyFilter` 流式计数无全文缓冲；无危险脚本残留。② **错误语义**：413 判定在 401/429 之后、
+    控制器/Argon2 之前（既有归档判定序），登录双新桶与 404 `COMMENT_NOT_FOUND` 同形复用既有码。
+    ③ **测试有效性**：新增测试零 `@Disabled`/`assumeTrue`，均为行为断言；RED→GREEN 实录逐项在案。
+    ④ **契约漂移**：7 份 spec delta 与已落地实现逐条对应，`error-codes.md` 三行已同步，
+    OpenAPI 快照 350 行纯增已逐条审计。⑤ **日志**：五个包零残留 Throwable 整栈点，
+    `LogRedactor` 扩至 10 键。⑥ **配置**：`application.yml`/`application-prod.yml`/
+    `application-test.yml`/`harness/env.md`/`.env.example` 口径一致（`SPRINGDOC_ENABLED` 基线 false、
+    prod `require-bff-client: true`、双新桶注释在位）。⑦ **文档**：design D2/D3/D12 实测偏离、
+    1.2 按用户指令暂缓与 stash@{0} 恢复指引均已登记。⑧ **最小改动**：diff 仅含本 change 相关文件，
+    无顺手重构或依赖升级。
+  - **遗留偏离（非阻塞，用户已知）**：1.2（R2/R3 clientIp 全量收口与桶表自净）
+    按用户「先忽略，进行下一步」暂缓，9 处 XFF 读头仍在 `src/main`；
+    `security-hardening` delta 的 R2/R3 待恢复 1.2 后方可合入。Q1/Q2 裁决见下方。
 - [ ] 4.5 验收后（用户确认才动）：合入 7 份 delta（MODIFIED 整块替换、ADDED 追加、delta 节头不带入）；
   `openspec/specs/README.md` 能力表新增 security-hardening 行并换 articles/qa/community/search/guides/bff 行；
   `docs/spec-coverage-audit.md` 逐能力补节/改行（新能力入册 §13，`quality-gates` 仍留另案）+ 头部统计 +

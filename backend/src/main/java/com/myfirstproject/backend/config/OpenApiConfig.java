@@ -214,6 +214,19 @@ public class OpenApiConfig {
         ApiResponses responses = op.getResponses();
         if (op.getRequestBody() != null) {
             putError(responses, "400", "请求体不可用：MALFORMED_JSON / UNKNOWN_FIELD / 字段校验失败（fieldErrors 给字段级原因）。", components);
+            // 上传端点先钉专用 413（correctWireShapes 已把 multipart 的 */* 归一成 application/json），
+            // 免得通用 JSON 体闸描述盖掉 IMAGE_TOO_LARGE 口径。
+            if (path.equals("/api/v1/chat/images")) {
+                putError(responses, "413", "上传超限：IMAGE_TOO_LARGE（>10MB 或解码边 >10,000 / 总像素 >40,000,000）；"
+                        + "multipart 字段超限走 PAYLOAD_TOO_LARGE。", components);
+            } else {
+                boolean jsonBody = op.getRequestBody().getContent() != null
+                        && op.getRequestBody().getContent().keySet().stream()
+                                .anyMatch(k -> k.toLowerCase(java.util.Locale.ROOT).contains("json"));
+                if (jsonBody) {
+                    putError(responses, "413", "请求体超 64KB：PAYLOAD_TOO_LARGE（全局 JSON 体闸，流式计数含 chunked）。", components);
+                }
+            }
         }
         // 凭据端点也真的会 401（INVALID_CREDENTIALS / TOKEN_INVALID），但 register 不会——按实况分别挂。
         if (!anonymous || path.equals("/api/v1/auth/login") || path.equals("/api/v1/auth/refresh")) {

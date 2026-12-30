@@ -17,7 +17,7 @@
 | `VALIDATION_FAILED` | 400 | 后端各写入口；后端 `GET /api/v1/search`（查询串闸） | 字段业务校验失败，fieldErrors 指明字段（S1.3/S1.4/S6.4/S6.5/S6.6）；读面唯一例外：`q` 缺省/纯空白或超 200 codepoint 时 field=`q`，同一码同一文案，不另立查询码（add-semantic-search R5） | add-account-profile / add-semantic-search |
 | `MALFORMED_REQUEST` | 400 | 后端全局异常处理 | body 非合法 JSON 封套 | add-account-profile |
 | `UNKNOWN_FIELD` | 400 | 后端全局字段白名单 | body 含未登记字段（全局契约，S1.5/S6.7） | add-account-profile |
-| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录 email/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min/contentReadLimiter 公开读/comment-per-min userId 10/engagement-per-min userId 60/todo-write-per-min userId 30/todo-read-per-min userId 120/search-per-min 10（已认证键 `u:<sub>`、匿名键 `ip:<clientIp>`）/ai-assist-per-min userId 20） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6；community R6/R9/R10 写面；todo 读写双桶；景点参与面复用读/评论/收藏三桶；搜索专属桶判于 `q` 校验之前，匿名与已认证各得独立预算，不可换 IP 绕开 `u:sub` 预算） | add-account-profile / add-home-feed / add-account-security / add-community-engagement / add-todo-list / connect-spots-to-backend / add-semantic-search |
+| `RATE_LIMITED` | 429 | 后端限流器（注册 IP/登录全局尝试 300/min + IP 失败 10/15min + email 失败 5/15min/已认证读写桶/home 匿名聚合 IP 60/min/验证邮件发送 userId 5\*15min/验证核销 IP 30/min/contentReadLimiter 公开读/comment-per-min userId 10/engagement-per-min userId 60/todo-write-per-min userId 30/todo-read-per-min userId 120/search-per-min 10（已认证键 `u:<sub>`、匿名键 `ip:<clientIp>`）/ai-assist-per-min userId 20） | 超限，附 `Retry-After`（S1.6/S2.4/R7；home S1.4；R12 S12.6；community R6/R9/R10 写面；todo 读写双桶；景点参与面复用读/评论/收藏三桶；搜索专属桶判于 `q` 校验之前，匿名与已认证各得独立预算，不可换 IP 绕开 `u:sub` 预算）。登录三面预算判定序为全局→IP→email→Argon2，全局桶计全部尝试、IP 桶只计失败，两新桶复用本码同形。`clientIp` 口径以容器（RemoteIpValve / `TRUSTED_PROXIES`）判定的连接源地址为准，XFF 仅在受信代理链下采信；跨实例桶表与 H-2 全量收口另案 | add-account-profile / add-home-feed / add-account-security / add-community-engagement / add-todo-list / connect-spots-to-backend / add-semantic-search / harden-backend-for-public-launch |
 | `METHOD_NOT_ALLOWED` | 405 | 后端路由 | 方法不提供（如 trip-profile 禁 PUT） | add-account-profile |
 | `NOT_FOUND` | 404 | 后端路由 | 路由不存在 | add-account-profile |
 | `FORBIDDEN` | 403 | 后端 AdminGateInterceptor；后端 articles 归属门；后端评论软删作者门；后端景点评论软删作者门 | JWT 有效但 sub ∉ `ADMIN_USER_IDS`（空白名单=全员 403 安全默认，S5.1）；articles PUT/DELETE 时 sub ≠ authorId（已认证但非作者，spec 后端 CRUD R3）；DELETE 评论时非作者（R8；含景点评论） | add-attraction-guides / spec-backend-crud / add-community-engagement / connect-spots-to-backend |
@@ -27,7 +27,7 @@
 | `SLUG_TAKEN` | 409 | 后端 admin 创建 | slug 表内 UNIQUE 冲突（S5.2，admin 看真话） | add-attraction-guides |
 | `GUIDE_STATE_CONFLICT` | 409 | 后端 admin 状态机 | 非法迁移（9 组合矩阵）或 guide 1:1 冲突（S5.3/S5.4，三资源共用） | add-attraction-guides |
 | `PUBLISH_GATE_FAILED` | 400 | 后端发布闸门 | 缺 bodyMd/外链<1 或非 https/核验日期未来（S5.5+fieldErrors） | add-attraction-guides |
-| `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸 | admin JSON body >64KB（依赖 Content-Length，chunked 缺口登记 MVP 接受）；recommend-slots PATCH 取 8KB UTF-8 字节闸（S7.2）；todo 创建/PATCH 与景点评论 POST 64KB UTF-8 字节闸，判定先于 JSON 解析（add-todo-list D9 / connect-spots-to-backend 并入本码，不另立） | add-attraction-guides / add-home-feed / add-todo-list / connect-spots-to-backend |
+| `PAYLOAD_TOO_LARGE` | 413 | 后端体积闸；全局 JSON 请求体闸 | `/api/v1/**` 写方法 + `application/json*` 请求体 >64KB 统一拒（推荐 slots PATCH 8KB 更严预算仍优先）；`MaxBodyFilter` 走 Content-Length 快速路 + 流式计数兜底，chunked（无 CL）缺口已关闭，溢出在该读即中止且先于认证/参数绑定/Argon2（判定序在 401/429 之后，遵循既有归档判定序）；multipart 上传不受本闸；推荐 slots PATCH 8KB UTF-8 字节闸（S7.2）；todo 创建/PATCH 与景点评论 POST 64KB UTF-8 字节闸，判定先于 JSON 解析（add-todo-list D9 / connect-spots-to-backend 并入本码，不另立） | add-attraction-guides / add-home-feed / add-todo-list / connect-spots-to-backend / harden-backend-for-public-launch |
 | `POST_NOT_FOUND` | 404 | 后端公开读 | 帖子不存在/offline/非法 id 三态响应字节一致（S5.2 防探测） | add-home-feed |
 | `MODERATION_REJECTED` | 400 | 后端 ask 输入审；上传提取文送审 | 审核一票否决零生成（R7；上传路径文案归旅行口径） | add-ai-assistant |
 | `INVALID_IMAGE` | 400 | 后端上传 | 文件缺失/空、magic 非 PNG/JPEG 或流不可解码（服务端只认 magic，声明 mime 无效，R5.1） | add-ai-assistant |
@@ -36,7 +36,7 @@
 | `IMAGE_NOT_FOUND` | 404 | 后端 ask 挂图校验 | 非本人或 `expiresAt` 过期同形（S5.2，TTL 30d） | add-ai-assistant |
 | `ASK_IN_PROGRESS` | 409 | 后端 AskLocks | 同会话并发提问，不排队不打断（R1.4） | add-ai-assistant |
 | `FEEDBACK_LOCKED` | 409 | 后端 feedback | 重复提交（S6.2 一次性；`UPDATE…WHERE solvedStatus IS NULL` 0 行守卫） | add-ai-assistant |
-| `IMAGE_TOO_LARGE` | 413 | 后端上传体积闸；全局 multipart 兜底 | 图片 >10MB（R5.1；与 admin 64KB `PAYLOAD_TOO_LARGE` 分码分口径） | add-ai-assistant |
+| `IMAGE_TOO_LARGE` | 413 | 后端上传体积闸；全局 multipart 兜底；图片解码头部维度预算 | 图片 >10MB（R5.1；与 admin 64KB `PAYLOAD_TOO_LARGE` 分码分口径）；或头部声明任一边 >10,000 / 总像素 >40,000,000（在 `ImageIO.read` 全量解码前只读 IHDR/SOF 判定，挡解压炸弹，harden-backend-for-public-launch M-6/D6） | add-ai-assistant / harden-backend-for-public-launch |
 | `ASK_RATE_LIMITED` | 429 | 后端 ask 桶（10/min/用户） | 超限附 `Retry-After`（R8.1；阈值 Bean 创建期冻结，见 change 登记） | add-ai-assistant |
 | `ASK_QUOTA_EXCEEDED` | 429 | 后端日配额（100/day，UTC 日切） | 超限附 `Retry-After`=距日切秒数（R8.2；判于分钟限流之后） | add-ai-assistant |
 | `LLM_UNAVAILABLE` | 502 | 后端上传（vision 故障/未配置 fail-closed）；后端 ai/assist（非流式腿供应商非 2xx/未配置/响应不可解析） | 无裸存图通道，提不了即拒（S5.3；流式面同码走 SSE error 帧，见注）；assist 侧超时另有 `LLM_TIMEOUT`（同一 502，超时≠不可达），解析段失败在对话侧按"无工具素材"降级、不放大成 5xx（specs/qa R10 S10.6） | add-ai-assistant / add-ai-writing-and-attraction-tools |

@@ -144,6 +144,20 @@ class OpenApiContractTest extends AbstractIntegrationTest {
                 .endsWith("/ApiError");
     }
 
+    /** 413 可达面申报：全局 64KB JSON 体闸与图片上传体积/维度闸共用 ApiError 封套。 */
+    @Test
+    void s2_3_413DeclarationsCoverBodyGateAndImageUpload() throws Exception {
+        JsonNode d = doc();
+        JsonNode body413 = d.path("paths").path("/api/v1/auth/login").path("post")
+                .path("responses").path("413");
+        assertThat(body413.path("description").asString()).contains("PAYLOAD_TOO_LARGE");
+        assertThat(body413.path("content").path("application/json").path("schema").path("$ref").asString())
+                .isEqualTo("#/components/schemas/ApiError");
+        JsonNode image413 = d.path("paths").path("/api/v1/chat/images").path("post")
+                .path("responses").path("413");
+        assertThat(image413.path("description").asString()).contains("IMAGE_TOO_LARGE");
+    }
+
     /** 2.3 抽查：401 / 400 / 429 三类错误响应用的是同一个封套组件，不是各写一份。 */
     @Test
     void s2_3_errorResponsesAllRefTheSharedEnvelope() throws Exception {
