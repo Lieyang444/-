@@ -618,4 +618,19 @@ class AdminGuidesTest extends AbstractIntegrationTest {
         assertThat(big.status()).isEqualTo(413);
         assertThat(json(big.body()).path("code").asText()).isEqualTo("PAYLOAD_TOO_LARGE");
     }
+
+    @Test
+    @DisplayName("M-7 R6 coverUrl scheme 白名单：javascript:/data: ⇒ 400 field=coverUrl（创建与 PATCH 同口径），https 回归")
+    void coverUrlMustBeHttps() throws Exception {
+        loginAsOperator();
+        String slug = "attr-" + UUID.randomUUID().toString().substring(0, 8);
+        for (String bad : new String[]{"javascript:alert(1)", "data:image/png;base64,AAAA"}) {
+            assertFieldError(post("/attractions", attrBody(slug).replace("https://cdn.test/a.jpg", bad)), "coverUrl");
+        }
+        Resp created = post("/attractions", attrBody(slug));
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String id = json(created.body()).path("id").asText();
+        assertFieldError(patch("/attractions/" + id, "{\"coverUrl\":\"data:text/html,x\"}"), "coverUrl");
+        assertThat(patch("/attractions/" + id, "{\"coverUrl\":\"https://cdn.test/b.jpg\"}").status()).isEqualTo(200);
+    }
 }

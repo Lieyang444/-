@@ -308,4 +308,30 @@ class PostCrudTest extends AbstractIntegrationTest {
         assertThat(junk.status()).isEqualTo(400);
         assertThat(json(junk.body()).path("code").asString()).isEqualTo("VALIDATION_FAILED");
     }
+
+    @Test
+    @DisplayName("M-7 coverImage scheme 白名单：javascript:/data:/http ⇒ 400 field=coverImage；https 与缺省回归")
+    void coverImageMustBeHttps() throws Exception {
+        Session s = register("crud-cover@x.com");
+        for (String bad : new String[]{"javascript:alert(1)", "data:image/png;base64,AAAA", "http://cdn.test/a.png"}) {
+            Resp r = sendBody("POST", COLLECTION,
+                    "{\"title\":\"Cover\",\"content\":\"body\",\"coverImage\":\"" + bad + "\"}",
+                    AUTHORIZATION, "Bearer " + s.accessToken());
+            assertThat(r.status()).as(bad + " → " + r.body()).isEqualTo(400);
+            assertThat(json(r.body()).path("code").asString()).isEqualTo("VALIDATION_FAILED");
+            assertThat(json(r.body()).path("fieldErrors").get(0).path("field").asString()).isEqualTo("coverImage");
+        }
+
+        String id = createDraft(s, "CoverOK");
+        Resp upd = sendBody("PUT", COLLECTION + "/" + id,
+                "{\"coverImage\":\"javascript:alert(2)\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(upd.status()).as(upd.body()).isEqualTo(400);
+        assertThat(json(upd.body()).path("fieldErrors").get(0).path("field").asString()).isEqualTo("coverImage");
+
+        Resp ok = sendBody("POST", COLLECTION,
+                "{\"title\":\"Cover\",\"content\":\"body\",\"coverImage\":\"https://cdn.test/a.png\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(ok.status()).as(ok.body()).isEqualTo(201);
+    }
 }

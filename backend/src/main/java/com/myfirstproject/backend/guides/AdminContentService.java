@@ -77,7 +77,7 @@ public class AdminContentService {
         }
         String addressEn = textOrErr(body, "addressEn", 255, false, errs);
         String price = textOrErr(body, "ticketPriceNote", 200, false, errs);
-        String coverUrl = textOrErr(body, "coverUrl", 500, false, errs);
+        String coverUrl = coverUrlOrErr(body, errs);
         BigDecimal[] geo = geoPair(body, null, null, errs);
         String openHours = openHoursJson(body, errs);
         String transport = transportJson(body, errs);
@@ -120,7 +120,7 @@ public class AdminContentService {
         }
         String addressEn = textOrErr(body, "addressEn", 255, false, errs);
         String price = textOrErr(body, "ticketPriceNote", 200, false, errs);
-        String coverUrl = textOrErr(body, "coverUrl", 500, false, errs);
+        String coverUrl = coverUrlOrErr(body, errs);
         BigDecimal[] geo = geoPair(body, decimal(row.get("lat")), decimal(row.get("lng")), errs);
         String openHours = openHoursJson(body, errs);
         String transport = transportJson(body, errs);
@@ -658,6 +658,15 @@ public class AdminContentService {
      * 裁决登记：strip 豁免 \n/\t——"输入仅 strip 控制字符"若含换行，"正文 Markdown 原样存储"即不可满足
      * （Markdown 无换行不成立）；\r 一并剥除（换行统一 LF 口径）。required=必须给且非空。
      */
+    /** M-7（R6 校验矩阵新增行）：景点 coverUrl 非空时必须 ^https://，与 images[].url 同判法。 */
+    private String coverUrlOrErr(JsonNode body, List<FieldError> errs) {
+        String url = textOrErr(body, "coverUrl", 500, false, errs);
+        if (url != null && !url.startsWith("https://")) {
+            errs.add(new FieldError("coverUrl", "Image url must start with https://."));
+        }
+        return url;
+    }
+
     private String textOrErr(JsonNode body, String field, int maxCp, boolean required, List<FieldError> errs) {
         return ContentFields.textOrErr(body, field, maxCp, required, errs);
     }

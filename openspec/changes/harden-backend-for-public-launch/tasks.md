@@ -132,8 +132,17 @@
   未及时重编旧 class 导致运行期出现 `Unresolved compilation problem` 500；`mvn clean` 全量编译后定位真因。
   定向 `ChatImageTest` **12/12 绿**（含两枚炸弹零落库 + 正常 png/jpeg 全绿）；
   全量 `mvn -B test` ⇒ **Tests run: 682, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
-- [ ] 2.4 coverImage / coverUrl scheme 白名单（M-7）：PostService `coverImage` 与 admin `coverUrl` 钉 `^https://`。
-  RED：`javascript:`/`data:` ⇒ 400（field 各就各位）；https/缺省回归；seed/测试现值复扫贴实录。实录：
+- [x] 2.4 coverImage / coverUrl scheme 白名单（M-7）：PostService `coverImage` 与 admin `coverUrl` 钉 `^https://`。
+  RED：`javascript:`/`data:` ⇒ 400（field 各就各位）；https/缺省回归；seed/测试现值复扫贴实录。
+  实录（2026-12-30）：现值复扫 `grep -rn "coverImage\|coverUrl" src/test src/main/resources/db/seed | grep -v https://`
+  ⇒ 命中全是键名/字段清单/SQL 模板/注释，真实值侧（`GuidesQueryTest`/`SpotRankingTest` 直插或 null、
+  V4 种子 picsum https）全合规，无测试数据要改（§0.1 预判成立）。
+  RED=**27 例 2 红**（`javascript:alert(1)` 两处都落 201 并原样入库，`http://` 亦未挡）；
+  首跑 `PostCrudTest` 因增量编译残留旧 class 报 `Unresolved compilation problems`，`mvn clean` 后见真红。
+  GREEN：`PostService.optionalHttpsCover`（create/update 共用，覆盖 `javascript:`/`data:`/`http://`）
+  与 `AdminContentService.coverUrlOrErr`（创建/PATCH 共用，沿用 images[].url 同款判词），field 各归
+  `coverImage`/`coverUrl`；定向 `PostCrudTest` 11 + `AdminGuidesTest` 16 = **27/27 绿**；
+  全量 `mvn -B test` ⇒ **Tests run: 684, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
 - [ ] 2.5 日志脱敏扩展 + 栈纪律（M-8）：LogRedactor 键表 +7 键；7 处整栈点改类名（+redacted 文本）。
   RED：新键掩码用例 + ListAppender 断言降级分支日志无 `\tat ` 行。实录：
 

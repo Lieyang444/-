@@ -98,7 +98,7 @@ public class PostService {
         List<FieldError> errors = new ArrayList<>();
         String title = requireText(body, "title", MAX_TITLE_LENGTH, errors);
         String content = requireText(body, "content", 0, errors);
-        String coverImage = optionalText(body, "coverImage", MAX_COVER_LENGTH, errors);
+        String coverImage = optionalHttpsCover(body, errors);
         List<String> tags = optionalTags(body, errors);
         PostStatus status = optionalStatus(body, PostStatus.DRAFT, errors);
         if (!errors.isEmpty()) {
@@ -129,7 +129,7 @@ public class PostService {
         }
         String title = body.has("title") ? requireText(body, "title", MAX_TITLE_LENGTH, errors) : null;
         String content = body.has("content") ? requireText(body, "content", 0, errors) : null;
-        String coverImage = optionalText(body, "coverImage", MAX_COVER_LENGTH, errors);
+        String coverImage = optionalHttpsCover(body, errors);
         List<String> tags = optionalTags(body, errors);
         PostStatus status = optionalStatus(body, null, errors);
         if (!errors.isEmpty()) {
@@ -233,6 +233,19 @@ public class PostService {
             return null;
         }
         return value;
+    }
+
+    /**
+     * M-7（R8）封面 scheme 白名单：非空必须 {@code https://}，与 user avatar 同口径。
+     * 挡住 {@code javascript:}/{@code data:} 被后续前端塞进 {@code <img src>} 或链接位；
+     * 缺席/空串仍归 null（PUT 清空语义不变）。
+     */
+    private static String optionalHttpsCover(JsonNode body, List<FieldError> errors) {
+        String cover = optionalText(body, "coverImage", MAX_COVER_LENGTH, errors);
+        if (cover != null && !cover.startsWith("https://")) {
+            errors.add(new FieldError("coverImage", "Cover image must start with https://."));
+        }
+        return cover;
     }
 
     /** 可空字符串：缺席/显式 null/空串都归 null（PUT 里即「清空该列」的语义）。 */
