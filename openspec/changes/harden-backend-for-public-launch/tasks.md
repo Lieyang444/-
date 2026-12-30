@@ -103,8 +103,14 @@
 
 ## §2 中危
 
-- [ ] 2.1 springdoc 基线转关（M-2 的默认值半截）：`SPRINGDOC_ENABLED` 默认 false（两处）；test yml 钉 true。
-  RED=文档/契约快照腿先红后修 test 配置；api-contract S4.1/S4.2 断言语义零改动复确认。实录：
+- [x] 2.1 springdoc 基线转关（M-2 的默认值半截）：`SPRINGDOC_ENABLED` 默认 false（两处）；test yml 钉 true。
+  RED=文档/契约快照腿先红后修 test 配置；api-contract S4.1/S4.2 断言语义零改动复确认。
+  实录（2026-12-30）：RED=`application.yml` 两处 `${SPRINGDOC_ENABLED:true}` 改 `false` 后，
+  `OpenApiContractTest` **12/13 红** + `OpenApiContractSnapshotTest` **2/2 红**（文档 200→404）。
+  GREEN 首跳踩坑：若 test yml 钉 `springdoc.api-docs.enabled: true`，该显式属性压过
+  `@TestPropertySource(SPRINGDOC_ENABLED=false)` 的占位符覆盖，`OpenApiDisabledTest.s4_1` 变红（200≠404）；
+  改钉占位符键本身 `SPRINGDOC_ENABLED: true` 后三者全绿（**17/17**），S4.1/S4.2 断言一字未改。
+  全量 `mvn -B test` ⇒ **Tests run: 675, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
 - [ ] 2.2 分页全局上界（M-5）：`Paging` MAX_PAGE=10_000 + offset long 化（调用点随迁）。
   RED：Paging 单测（10_001/2^31-1 ⇒ 越界拒绝、无负 offset）+ 一条列表端点 400 形状冒烟。实录：
 - [ ] 2.3 图片解码维度预算（M-6）：头部判定边 ≤10,000、总像素 ≤40M ⇒ 413 `IMAGE_TOO_LARGE`。

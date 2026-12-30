@@ -19,6 +19,10 @@ spring:
     # 启动期校验只会把上下文挡死在重建之前，故关闭；dev/prod 保持默认 validate=true。
     validate-on-migrate: false
 
+# D5 默认即关后，契约快照/文档测试依赖文档面：test profile 显式钉回占位符键 true
+# （钉这里而不是 springdoc.*，@TestPropertySource 的 SPRINGDOC_ENABLED=false 才能按 S4.1/S4.2 覆盖）。
+SPRINGDOC_ENABLED: true
+
 app:
   # R1 S1.3 显式豁免（harden-backend-for-public-launch）：测试基座的口令/发信按守卫判据全违例
   # （DB 口令=仓库默认串、Redis 无口令、无 SMTP），不豁免则每个 @SpringBootTest 上下文都起不来。

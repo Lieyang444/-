@@ -48,14 +48,15 @@ spring:
 
 # 后端接口面文档（specs/api-contract R1/R4）：一个开关同时管文档端点与 Swagger UI。
 # 置 false 时三条路径 404（不是 401/403——不透露文档端点存在），业务端点行为不受影响；
-# 生产必须 SPRINGDOC_ENABLED=false。文档描述的是接口形状，凭据/写门判定只作用于 /api/v1/**，
-# 故这些路径不消耗限流桶也不走写门（路径前缀不同）。
+# 默认即关（harden-backend-for-public-launch D5 / security-hardening R1 清单⑤）：
+# 本地要调 Swagger 显式设 SPRINGDOC_ENABLED=true；test profile 已钉 true（契约快照依赖）。
+# 文档描述的是接口形状，凭据/写门判定只作用于 /api/v1/**，故这些路径不消耗限流桶也不走写门。
 springdoc:
   api-docs:
-    enabled: ${SPRINGDOC_ENABLED:true}
+    enabled: ${SPRINGDOC_ENABLED:false}
     path: /v3/api-docs
   swagger-ui:
-    enabled: ${SPRINGDOC_ENABLED:true}
+    enabled: ${SPRINGDOC_ENABLED:false}
     path: /swagger-ui.html
     operations-sorter: alpha
     tags-sorter: alpha
