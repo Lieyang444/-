@@ -7,6 +7,7 @@ import java.util.Map;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import com.myfirstproject.backend.common.LogRedactor;
 import com.myfirstproject.backend.common.Uuid7;
 import com.myfirstproject.backend.embed.EmbeddingClient;
 import org.slf4j.Logger;
@@ -61,7 +62,7 @@ public class IndexConsumer {
         try {
             drainBatch();
         } catch (Exception e) {
-            log.error("index poll tick failed", e);
+            log.error("index poll tick failed type={}", e.getClass().getSimpleName());
         }
     }
 
@@ -138,7 +139,8 @@ public class IndexConsumer {
                 }
             } catch (Exception e) {
                 log.error("stale-version cleanup failed (idempotent, next swap retries)"
-                        + " sourceType={} sourceId={}", type, sourceId, e);
+                        + " sourceType={} sourceId={} detail={}",
+                        type, sourceId, LogRedactor.redact(e.toString()));
             }
         } catch (Exception e) {
             int attempts = priorAttempts + 1;

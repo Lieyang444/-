@@ -84,7 +84,8 @@ public class HomeService {
             return block.get();
         } catch (RuntimeException ex) {
             String traceId = UUID.randomUUID().toString().replace("-", "");
-            log.warn("home block degraded to null block={} traceId={}", name, traceId, ex);
+            log.warn("home block degraded to null block={} traceId={} type={}",
+                    name, traceId, ex.getClass().getSimpleName());
             return null; // 键保留、值 null（S3.4 §3.4 示意），前端隐藏区块
         }
     }

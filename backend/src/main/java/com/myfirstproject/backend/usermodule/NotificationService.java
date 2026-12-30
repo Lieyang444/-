@@ -42,7 +42,8 @@ public class NotificationService {
                             + " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     Uuid7.next(), recipientId, actorId, type, targetType, targetId, LocalDateTime.now());
         } catch (Exception e) {
-            log.warn("notification emit failed type={} recipient={}", type, recipientId, e);
+            log.warn("notification emit failed type={} recipient={} exceptionType={}",
+                    type, recipientId, e.getClass().getSimpleName());
         }
     }
 

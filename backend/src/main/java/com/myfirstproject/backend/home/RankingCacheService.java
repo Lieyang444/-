@@ -57,14 +57,15 @@ public class RankingCacheService {
                 return json.readValue(cached, LIST_TYPE);
             }
         } catch (RuntimeException ex) {
-            log.warn("ranking redis read failed, falling back to SpotService key={}", key, ex);
+            log.warn("ranking redis read failed, falling back to SpotService key={} type={}",
+                    key, ex.getClass().getSimpleName());
             return spotService.getRanking(type); // fail-open，不再尝试写
         }
         List<Map<String, Object>> loaded = spotService.getRanking(type);
         try {
             redis.opsForValue().set(key, json.writeValueAsString(loaded), ttl);
         } catch (RuntimeException ex) {
-            log.warn("ranking redis write failed key={}", key, ex);
+            log.warn("ranking redis write failed key={} type={}", key, ex.getClass().getSimpleName());
         }
         return loaded;
     }
@@ -76,7 +77,7 @@ public class RankingCacheService {
         try {
             redis.delete(key);
         } catch (RuntimeException ex) {
-            log.warn("ranking redis evict failed key={}", key, ex);
+            log.warn("ranking redis evict failed key={} type={}", key, ex.getClass().getSimpleName());
         }
         fallback.evict(key);
     }

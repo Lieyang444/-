@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
+import com.myfirstproject.backend.common.LogRedactor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,7 +78,8 @@ public class BlockCache {
                 T value = loader.get();
                 entries.put(key, new Entry(value, System.nanoTime() + ttlNanos, 0));
             } catch (RuntimeException ex) {
-                log.warn("home cache refresh failed, keeping stale key={}", key, ex);
+                log.warn("home cache refresh failed, keeping stale key={} detail={}",
+                        key, LogRedactor.redact(ex.toString()));
                 entries.put(key, new Entry(stale.value(), stale.freshUntilNanos(),
                         System.nanoTime() + FAILURE_COOLDOWN_NANOS));
             } finally {

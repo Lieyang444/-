@@ -143,8 +143,16 @@
   与 `AdminContentService.coverUrlOrErr`（创建/PATCH 共用，沿用 images[].url 同款判词），field 各归
   `coverImage`/`coverUrl`；定向 `PostCrudTest` 11 + `AdminGuidesTest` 16 = **27/27 绿**；
   全量 `mvn -B test` ⇒ **Tests run: 684, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
-- [ ] 2.5 日志脱敏扩展 + 栈纪律（M-8）：LogRedactor 键表 +7 键；7 处整栈点改类名（+redacted 文本）。
-  RED：新键掩码用例 + ListAppender 断言降级分支日志无 `\tat ` 行。实录：
+- [x] 2.5 日志脱敏扩展 + 栈纪律（M-8）：LogRedactor 键表 +7 键；7 处整栈点改类名（+redacted 文本）。
+  RED：新键掩码用例 + ListAppender 断言降级分支日志无 `\tat ` 行。
+  实录（2026-12-30）：RED=`LogRedactorTest` **2/2 红**（七新键值原样外泄；ListAppender 捕获到
+  `ThrowableProxy` 整栈）。GREEN：`LogRedactor` 键表抽 `KEYS` 常量扩至 10 键（password/passwd/email/
+  token/accessToken/refreshToken/authorization + 原三键）并加 `Bearer <token>` 掩码；7 点按 design D9
+  去掉 Throwable 实参（RankingCacheService×3 / BlockCache / HomeService / NotificationService /
+  IndexConsumer×2），记事件键 + `getClass().getSimpleName()`，需要消息处用 `redact(e.toString())`。
+  断言用 `event.getThrowableProxy()==null` 而非只看格式化消息——后者会漏掉"栈由日志框架另打"。
+  定向 **2/2 绿**；`grep` 复查五个包零残留整栈日志点；
+  全量 `mvn -B test` ⇒ **Tests run: 686, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
 
 ## §3 低危
 
