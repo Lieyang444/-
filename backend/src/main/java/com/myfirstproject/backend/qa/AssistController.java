@@ -26,9 +26,12 @@ public class AssistController {
         this.assist = assist;
     }
 
-    @Operation(summary = "AI 写作辅助（标题/标签/润色）",
+    @Operation(summary = "AI 写作辅助（标题/标签/润色/摘要）",
             description = "非流式、纯无状态：零落库，建议不落库（事实源 openspec/specs/articles R9）。"
-                    + "响应 data 的键集按 kind 分三套：{kind,titles} / {kind,tags} / {kind,content}。"
+                    + "请求体 kind 取值域为 title / tags / polish / summary，越界 ⇒ 400 VALIDATION_FAILED。"
+                    + "响应 data 的键集按 kind 分四套：{kind,titles} / {kind,tags} / {kind,content} /"
+                    + " {kind,summary}，不存在按 kind 混合的键集。"
+                    + "四类建议共用同一前置（认证、字段白名单、专属桶、输入审、输出审），summary 无豁免。"
                     + "失败面：400 UNKNOWN_FIELD / VALIDATION_FAILED / MODERATION_REJECTED，"
                     + "429 RATE_LIMITED（专属桶），502 LLM_UNAVAILABLE，503 MODERATION_UNAVAILABLE。")
     @PostMapping(value = "/api/v1/ai/assist", produces = MediaType.APPLICATION_JSON_VALUE)

@@ -2917,7 +2917,7 @@
     },
     "/api/v1/ai/assist" : {
       "post" : {
-        "description" : "非流式、纯无状态：零落库，建议不落库（事实源 openspec/specs/articles R9）。响应 data 的键集按 kind 分三套：{kind,titles} / {kind,tags} / {kind,content}。失败面：400 UNKNOWN_FIELD / VALIDATION_FAILED / MODERATION_REJECTED，429 RATE_LIMITED（专属桶），502 LLM_UNAVAILABLE，503 MODERATION_UNAVAILABLE。",
+        "description" : "非流式、纯无状态：零落库，建议不落库（事实源 openspec/specs/articles R9）。请求体 kind 取值域为 title / tags / polish / summary，越界 ⇒ 400 VALIDATION_FAILED。响应 data 的键集按 kind 分四套：{kind,titles} / {kind,tags} / {kind,content} / {kind,summary}，不存在按 kind 混合的键集。四类建议共用同一前置（认证、字段白名单、专属桶、输入审、输出审），summary 无豁免。失败面：400 UNKNOWN_FIELD / VALIDATION_FAILED / MODERATION_REJECTED，429 RATE_LIMITED（专属桶），502 LLM_UNAVAILABLE，503 MODERATION_UNAVAILABLE。",
         "operationId" : "assist",
         "parameters" : [ {
           "description" : "固定为 1，由 BFF 转发时附加（架构 §4.1）。生产（REQUIRE_BFF_CLIENT=true）缺失即 403 BFF_CLIENT_REQUIRED；本地 dev 默认关闭这道门（REQUIRE_BFF_CLIENT=false），不带头也放行。",
@@ -2974,7 +2974,7 @@
         "security" : [ {
           "bearerAccessJwt" : [ ]
         } ],
-        "summary" : "AI 写作辅助（标题/标签/润色）",
+        "summary" : "AI 写作辅助（标题/标签/润色/摘要）",
         "tags" : [ "assist-controller" ]
       }
     },

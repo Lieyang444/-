@@ -847,18 +847,22 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(java.nio.file.Files.readString(p)).as(p.toString()).doesNotContain("facts");
     }
 
-    // ---- articles R9：写作辅助三 kind 的响应键集（S9.2） ----
+    // ---- articles R9：写作辅助四 kind 的响应键集（S9.2） ----
 
     /**
      * R9 的产出面是自由形状 JSON：供应商多回一个键、服务端少滤一个键，就是一次"响应里多放字段"。
-     * 所以三 kind 各自的键集钉在本类（本类是"多一个字段就红"的唯一门）；
+     * 所以四 kind 各自的键集钉在本类（本类是"多一个字段就红"的唯一门）；
      * {@code qa/AssistContractTest} 钉的是产出内容、长度守卫与零落库，两边不重复。
      *
-     * <p>三面都断非空投影：{@code titles} 2 条、{@code tags} 1 条（越界标签被字典滤掉）、
-     * {@code content} 一句——空对空的键集比较等于没测（S13.7 同判例）。
+     * <p>四面都断非空投影：{@code titles} 2 条、{@code tags} 1 条（越界标签被字典滤掉）、
+     * {@code content} 一句、{@code summary} 一句——空对空的键集比较等于没测（S13.7 同判例）。
+     *
+     * <p>摘要腿单独值得钉一层：它没有表单落点（S9.10），所以"多带一个字段"在这里的形态不是
+     * 泄漏，而是有人顺手把摘要塞进 {@code content} 或替作者回一个 {@code summaryEditable} 之类的
+     * 开关位——键集白名单是挡这种顺手的唯一门。
      */
     @Test
-    @DisplayName("articles R9 S9.2：title/tags/polish 的 data 键集各自恰好 {kind, titles|tags|content}")
+    @DisplayName("articles R9 S9.2：title/tags/polish/summary 的 data 键集各自恰好 {kind, titles|tags|content|summary}")
     void assistResponsesExposeExactlyWhitelistedKeysPerKind() throws Exception {
         Session s = register("shape-assist@x.com");
         String base = "http://127.0.0.1:" + upstream.getAddress().getPort();
@@ -896,6 +900,17 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
             JsonNode contentData = json(polished.body()).path("data");
             assertThat(keys(contentData)).containsExactlyInAnyOrder("kind", "content");
             assertThat(contentData.path("content").asString()).isNotBlank();
+
+            upstreamContent.set("Four checks fix most Alipay card-binding failures.");
+            Resp summarised = sendBody("POST", ASSIST,
+                    "{\"kind\":\"summary\",\"title\":\"Fixing Alipay card binding\","
+                            + "\"content\":\"Open the app, then check these four things.\"}", auth, bearer);
+            assertThat(summarised.status()).as(summarised.body()).isEqualTo(200);
+            JsonNode summaryData = json(summarised.body()).path("data");
+            // 恰两键：摘要请求不得顺带回 content，也不得多带"要不要采纳"之类的开关位
+            assertThat(keys(summaryData)).containsExactlyInAnyOrder("kind", "summary");
+            assertThat(summaryData.path("kind").asString()).isEqualTo("summary");
+            assertThat(summaryData.path("summary").asString()).isNotBlank();
         } finally {
             environment.getPropertySources().remove("assistShapeProps");
         }

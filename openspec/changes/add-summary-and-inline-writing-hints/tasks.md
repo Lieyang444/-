@@ -39,10 +39,22 @@
   - 附带两处口径同步（同一条腿的必要部分，非顺手重构）：kind 错误文案改由 `KINDS` 现拼，值域再扩
     不会出现"提示只列三个合法值"；`userPrompt` 的"带 title"支从 `tags` 扩到 `tags|summary`，
     否则 design 请求例里的 `title` 会被静默丢弃。
-- [ ] 1.3 契约面：`BT/contract/ResponseShapeWhitelistTest.java` 加摘要键集钉（恰 `{kind,summary}`）；
+- [x] 1.3 契约面：`BT/contract/ResponseShapeWhitelistTest.java` 加摘要键集钉（恰 `{kind,summary}`）；
   重生成快照 `cd backend && mvn -o -B test -Dtest=OpenApiContractSnapshotTest -Dopenapi.snapshot.update=true`
   并按 `specs/api-contract` R3 人工审阅 diff（预期只有 `kind` 描述/枚举取值变化，端点与状态码零增减）。
   — 验证：快照 diff 逐行过目后确认；`OpenApiContractSnapshotTest` 绿
+  - 键集钉：`assistResponsesExposeExactlyWhitelistedKeysPerKind` 加摘要腿（恰 `{kind,summary}` 两键 +
+    `summary` 非空白），类 Javadoc 与 `@DisplayName` 的"三 kind"同步为四 kind；
+    `ToolChatClientTest` 类 Javadoc 的"assist 三面"同步为四面（同一处事实，不留半旧描述）。
+  - 快照 diff 实测**恰 2 行**：`/api/v1/ai/assist` 的 `description`（补四值取值域 + 四套键集 +
+    "summary 无豁免"）与 `summary`（`（标题/标签/润色）`→`（标题/标签/润色/摘要）`）；
+    `paths=83 operations=110` 不变，无端点/状态码/schema 结构变化。
+  - 与 1.3 预期的小偏差（登记，不改结论）：本端点以 `String` 原文读体、无请求 DTO，`kind` 在 OpenAPI 里
+    本来就是 `type: string` 而无 `enum`，所以快照变化是 `@Operation` 的**散文**而非枚举取值。
+    值域的强约束面在契约测试（1.1 的 `s9_3_kindOutsideFourValues…` 断言文案含四个值），不在 schema。
+  - 绿数值：`mvn -o -B test -Dtest=ResponseShapeWhitelistTest,OpenApiContractSnapshotTest`
+    → `Tests run: 23, Failures: 0, Errors: 0`（21 + 2）。
+    注意 Maven 多类分隔符是逗号，`-Dtest='A+B'` 直接 BUILD FAILURE。
 - [ ] 1.4 后端段全量：`cd backend && mvn -o -B test`（带 jacoco，覆盖率地板 LINE≥0.90 只升不降 ⇒
   摘要支必须被 1.1 的用例真正走到）
   — 验证：0 failures / 0 errors，jacoco 不跌破

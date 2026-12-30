@@ -152,7 +152,7 @@ class ToolChatClientTest {
     }
 
     /**
-     * assist 三面（title/tags/polish）一个工具都不给：空 {@code tools: []} 在严格供应商处是 400，
+     * assist 四面（title/tags/polish/summary）一个工具都不给：空 {@code tools: []} 在严格供应商处是 400，
      * 而 {@code tool_choice} 在没有 tools 时无意义 ⇒ 两键一起缺席（tasks 3.2 落地时发现的需求）。
      */
     @Test
