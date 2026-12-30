@@ -24,9 +24,9 @@
 **`application-prod.yml`**（配置形态件，与守卫互补）：`url: ${DB_URL}`（无兜底，注释钉 sslMode=REQUIRED 口径）、
 `username: ${DB_USER}`、`password: ${DB_PASSWORD}`（三个都无默认 ⇒ 缺失即 Spring 占位符解析失败，先于守卫就拒启）、
 `spring.data.redis.password: ${REDIS_PASSWORD}`、`ddl-auto: none`、`flyway.locations: classpath:db/migration`、
-`server.forward-headers-strategy: native`、`server.tomcat.remoteip.trusted-proxies: ${TRUSTED_PROXIES:}`
-（空 = 不信任何代理 = fail-closed；反代部署必设，不设的后果是全体用户共桶而非信假头）、
-`app.require-bff-client: true`（L-1；前置动作：grep `frontend/` BFF 确认转发时确带 `x-bff-client: 1`，不带则本条改登记）。
+`server.tomcat.remoteip.trusted-proxies: ${TRUSTED_PROXIES:}`（prod 覆盖旋钮；基线 yml 已给
+`forward-headers-strategy: native`，见 D2——prod 不重复设 strategy）、
+`app.require-bff-client: true`（L-1；§0 已证实 `frontend/src/server/bff.ts` 等发 `x-bff-client` 头）。
 
 失败测试：`ProdConfigGuardTest`——裸 `ApplicationContextRunner` 注入各违例组合断言启动失败与违例项出现在消息里、
 `insecure-allowed=true` 时全放行；`application-prod.yml` 存在性 + 关键键无默认值（读资源断言正则 `\$\{[A-Z_]+}` 无冒号兜底）。
@@ -34,7 +34,15 @@
 ## D2 客户端 IP 口径与桶表自净（H-2、M-9 根因）
 
 - 新增 `common/ClientIp.of(HttpServletRequest)` = `request.getRemoteAddr()`（原样返回，不解析任何转发头）。
-- 9 个控制器的 `clientIp()` 方法体改一行委托（保留方法名最小 diff）；全仓 `grep -rn "x-forwarded-for" src/main` 归零（登记）。
+- 控制器/闸的 `clientIp()` 方法体改一行委托（保留方法名最小 diff）；全仓 `grep -rn -i "x-forwarded-for" src/main` 归零（登记）。
+  **§0 实测为 10 处而非 9 处**：漏计 `auth/AuthController.java:296-304`（注册 IP 桶自用，且其灰带注释登记了关键拓扑事实：
+  *生产 BFF 与后端同机、BFF 转发 XFF*）。
+- **拓扑修正（§0 发现，推翻本节初稿的"退回裸 remoteAddr + prod 才 native"方案）**：既然文档化生产拓扑是 BFF 同机转发，
+  直接 `getRemoteAddr()` 会让全站匿名流量塌进同一桶（比可伪造更糟）。改法：`server.forward-headers-strategy: native`
+  进**基线 yml（全 profile）**——转发地址的采信整体交 Tomcat `RemoteIpValve`：XFF 仅在 socket 对端落在受信代理网段时才生效，
+  默认 `internalProxies` = 回环 + RFC1918（同机 BFF ⇒ 采信成立、匿名桶照常分用户；公网直连者伪造 XFF ⇒ 对端不受信 ⇒ 忽略）。
+  `TRUSTED_PROXIES` env 仅在 `application-prod.yml` 作覆盖旋钮（非私网拓扑的 nginx 须列入，否则匿名桶=代理 IP 共享——
+  该取舍从"任何人可绕"降为"须位于受信网段"，方向如实登记）。dev 同机拓扑行为与今一致（不塌桶）。
 - `SlidingWindowRateLimiter`：`buckets` 换 `LinkedHashMap`（accessOrder=false）+ `removeEldestEntry`（>50_000 逐出最旧插入项）；
   每次 `check/record` 的 evict 后该键 deque 已空 ⇒ `buckets.remove(key)`。类不加新公开面（测试用包私有访问器读桶数）。
 - 契约同步：articles R8 的键句与 S8.6 改 `ip:<连接源地址>`（delta 见 specs/articles）；error-codes.md `RATE_LIMITED`

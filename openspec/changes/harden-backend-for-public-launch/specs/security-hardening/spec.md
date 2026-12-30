@@ -31,17 +31,18 @@
 ### Requirement: R2 限流与风控的客户端键 SHALL 只取连接源地址
 
 系统 SHALL 经唯一 helper `common/ClientIp.of(request)` 取客户端地址（= `getRemoteAddr()`），
-SHALL NOT 在业务代码中解析 `X-Forwarded-For` 或任何转发头；`prod` profile 下转发地址的采信
-SHALL 整体委托容器（`forward-headers-strategy: native` + 受信代理经 `TRUSTED_PROXIES` 注入，未配置 = 不信任何代理）。
-原 9 处复制的 `clientIp()` 私有实现 SHALL 全部改为委托该 helper。
+SHALL NOT 在业务代码中解析 `X-Forwarded-For` 或任何转发头；转发地址的采信 SHALL 整体委托容器
+（基线 `forward-headers-strategy: native`，Tomcat `RemoteIpValve` 仅在 socket 对端落入受信网段
+——默认回环+RFC1918，`TRUSTED_PROXIES` 可在 prod 覆盖——时才改写 remoteAddr；文档化的同机 BFF 拓扑据此不塌桶）。
+原 10 处复制的 `clientIp()` 私有实现 SHALL 全部改为委托该 helper。
 
-#### Scenario: S2.1 伪造转发头不改键
-- **WHEN** 同一连接源每次请求携带不同的 `X-Forwarded-For` 首段打匿名限流面
-- **THEN** 全部落入同一 `ip:` 桶并按预算 429（换头不再换桶）
+#### Scenario: S2.1 业务层无视转发头
+- **WHEN** 同一连接源每次请求携带不同的 `X-Forwarded-For` 首段打匿名限流面（连接源不受信/未过阀，如 MockMvc 直调）
+- **THEN** 全部落入同一 `ip:` 桶并按预算 429（业务代码不再换头换桶）
 
-#### Scenario: S2.2 九处闸同源
+#### Scenario: S2.2 十处闸同源
 - **WHEN** 静态检查 `src/main` 内 `x-forwarded-for`（大小写不敏感）
-- **THEN** 零命中；9 个控制器的取址路径均经 `ClientIp.of`
+- **THEN** 零命中；10 个控制器/闸的取址路径均经 `ClientIp.of`
 
 ### Requirement: R3 限流桶表自净（防无界增长）
 
