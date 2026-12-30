@@ -6,8 +6,14 @@
 
 ## 进行中
 
+> **`harden-backend-for-public-launch/`** 进行中（2026-12-30 起草并于当日获用户批准「按 tasks 顺序实现」；
+> 源头是当日上线前安全体检：4 高危/10 中危/8 低危，逐条带行号，见其 proposal.md）。方案=新能力
+> `security-hardening`（启动守卫/连接源地址口径/桶表自净/JSON 总闸/登录三面预算/分页上界/图片维度预算/
+> 日志纪律）+ 6 份既有能力 delta；零迁移零新错误码。开放问题已裁决：Q1 注册 409 oracle **不收口**（产品
+> 决策，维持登记）；Q2 守卫裸启动拒启动的破坏性**接受**（dev/test 显式豁免）。
 > **`add-weekly-fact-auto-refresh/`** 进行中：§1–§3 已实现（含 `docs/collect/runs/20261229T131042Z.md`
-> 的逐源可采性实测），§4–§9 尚未获批准 ⇒ 批准前不动规格正文、不归档。
+> 的逐源可采性实测），§4–§9 尚未获批准 ⇒ 批准前不动规格正文、不归档。本件与其互不触碰（guides 面仅动
+> `coverUrl` 校验与 R6 表两行，weekly-fact 的 deltas 尚未合入，无同块冲突面）。
 > `add-summary-and-inline-writing-hints` 已于 2026-12-30 合入 `specs/articles` 并归档，delta 去向与
 > 全部偏离登记见下方「已归档」首条、`archive/2026-12-30-add-summary-and-inline-writing-hints/`。
 > `harness/guardrails.md:48`「一次会话只推进一个 change」继续成立。
