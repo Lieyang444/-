@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26/27/28：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26/27/28/29：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22", "23", "25", "26", "27", "28");
+                        "21", "22", "23", "25", "26", "27", "28", "29");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -1013,7 +1013,7 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                         "snapshotSha:char(64):NO",
                         "extractor:varchar(60):NO",
                         "payloadJson:json:NO",
-                        "status:enum('pending','accepted','rejected'):NO",
+                        "status:enum('pending','accepted','rejected','auto_applied','auto_skipped'):NO",
                         "rejectReason:varchar(200):YES",
                         "appliedFields:json:YES",
                         "appliedAt:datetime(3):YES",
@@ -1070,6 +1070,17 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForList("SELECT COLUMN_NAME FROM information_schema.COLUMNS"
                         + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_guides' AND COLUMN_NAME = 'attractionId'"))
                 .as("攻略仍只有 attractionId 一列承载归属（零新列）").hasSize(1);
+
+        // V29（design D10 ④）：自动面终态是同一真值域的成员——不是第二列，也不是自由文本
+        String firstFact = jdbc.queryForObject("SELECT id FROM attraction_facts WHERE attractionId = ?",
+                String.class, attrId);
+        for (String terminal : new String[] {"auto_applied", "auto_skipped"}) {
+            jdbc.update("UPDATE attraction_facts SET status = ? WHERE id = ?", terminal, firstFact);
+            assertThat(jdbc.queryForObject("SELECT status FROM attraction_facts WHERE id = ?", String.class, firstFact))
+                    .as(terminal + " 落不了库 ⇒ 值未变的候选会按 ~19 行/周常驻人工待审队列").isEqualTo(terminal);
+        }
+        assertThatThrownBy(() -> jdbc.update("UPDATE attraction_facts SET status = 'auto' WHERE id = ?", firstFact))
+                .isInstanceOf(DataIntegrityViolationException.class);  // 仍是枚举，扩成员不等于放开自由文本
 
         // FK = SET NULL：删景点不卡删除，证据留在表里等人工重对齐
         jdbc.update("DELETE FROM attractions WHERE id = ?", attrId);

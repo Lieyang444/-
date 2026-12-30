@@ -316,6 +316,35 @@ public class FactsService {
         return slash < 0 ? s : s.substring(0, slash);
     }
 
+    // ===== 自动面终态（add-weekly-fact-auto-refresh D10 ④）=====
+
+    /**
+     * 自动采纳落 {@code auto_applied}。{@link #accept} 刚把这行写成 {@code accepted}——自动面复用
+     * 人工面那条实现是刻意的（同一道白名单门、同一次形状核验、同一条 outbox 入队），这里只把
+     * "谁裁的"从"某个 operator 点了采纳"改成"作业裁的"，好让自动量不混进人工统计。
+     *
+     * <p>{@code updatedAt} 刻意不再盖第二次：accept 里那一次就是这行最后的改动时刻，
+     * 再盖一次就有两个"这行什么时候定的"答案。
+     */
+    @Transactional
+    public void markAutoApplied(String id) {
+        jdbc.update("UPDATE attraction_facts SET status = 'auto_applied' WHERE id = ?", id);
+    }
+
+    /**
+     * 值未变的候选落 {@code auto_skipped}：D7 让它零写入，但 D10 ④ 要它落终态——7 天节奏下
+     * {@code snapshotSha} 逐周必变（实测：故宫同一页只差一行天气），留在 {@code pending} 就是
+     * 每周 ~19 行、一年 ~250 行运营噪声。
+     *
+     * <p>{@code appliedFields} / {@code appliedAt} / {@code decidedBy} 一律不填：它没应用过任何字段，
+     * 也没有任何人做过裁决。给自动终态伪造一个人的签名，等于把审计痕迹变成谎言（D5）。
+     */
+    @Transactional
+    public void markAutoSkipped(String id) {
+        jdbc.update("UPDATE attraction_facts SET status = 'auto_skipped', updatedAt = ? WHERE id = ?",
+                Timestamp.valueOf(nowTs()), id);
+    }
+
     // ===== reject（S14.6）=====
 
     /** 驳回对业务表与 outbox 零影响：本方法只 UPDATE 候选自己。 */

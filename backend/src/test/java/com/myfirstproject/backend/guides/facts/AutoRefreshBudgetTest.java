@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 
@@ -46,6 +47,20 @@ class AutoRefreshBudgetTest extends AbstractIntegrationTest {
     private static final String ONE_FIELD = "{" + PRICE + "}";
 
     private String access;
+
+    /**
+     * 属性源挂进的是<b>共享 Spring 上下文</b>的 {@code Environment}，不是本用例的私有状态：
+     * 上下文按配置缓存、跨测试类复用，留着它下一个碰 auto-accept 的类就会拿到 {@code per-attraction=1}
+     * 这种专为反例设的值，莫名其妙 409（§3.4 实跑到：{@code AutoRefreshRejectionsTest} 正常轮被顶成
+     * {@code AUTO_REFRESH_BUDGET_EXCEEDED}）。红不红取决于类执行顺序，那就是隐藏 flake。
+     */
+    @AfterEach
+    void removeBudgetOverrides() {
+        var sources = environment.getPropertySources();
+        if (sources.contains("autoRefreshBudget")) {
+            sources.remove("autoRefreshBudget");
+        }
+    }
 
     /** 每请求现读 ⇒ 覆盖即生效，不需要 @SpringBootTest(properties) 各起一个上下文。 */
     private void budget(int perAttraction, int global) {

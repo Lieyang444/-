@@ -31,8 +31,14 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>它不写 {@code attractions} 一个字节。</b>真写入全部交给 {@link FactsService#accept}——
  * 同一道白名单门、同一次 {@code ContentFields} 值形状核验、同一条 {@code IndexOutbox} 入队实现
- * （R7 S7.1 禁止复制第二套 {@code version++}）。本类只做人工面本来由"人"承担的两件事：
- * 挑字段（D2 白名单 + D7 值级 diff）与记账（{@link AttractionFieldHistory}）。
+ * （R7 S7.1 禁止复制第二套 {@code version++}）。本类只做人工面本来由"人"承担的三件事：
+ * 挑字段（D2 白名单 + D7 值级 diff）、记账（{@link AttractionFieldHistory}）、
+ * 落候选终态（D10 ④ 的 {@code auto_applied}/{@code auto_skipped}，仍经 {@link FactsService} 写）。
+ *
+ * <p>拒绝分支的判罚形状与 R14 人工面<b>逐字同形</b>（§3.4）：未知候选 404 {@code NOT_FOUND}
+ * 同 S14.6、未对齐候选 400 {@code FACT_NOT_MATCHED} 同 S14.3、空 {@code ids} 400 同 S14.1。
+ * 同一批候选先过自动面、剩下的进人工队列，两条通路对一个输入给两种码，运营就得记两套规则。
+ * 未对齐候选是<b>等人的活</b>，所以它留在 {@code pending}——自动面无权把它判成任何终态。
  *
  * <p>两道门的判罚形状刻意不同：
  * <ul>
@@ -108,9 +114,13 @@ public class AutoRefreshService {
 
         for (Plan p : plans) {
             if (p.apply().isEmpty()) {
-                continue;   // D7：一个字段都没变 ⇒ 不调 accept、不入队、不记历史
+                // D7：一个字段都没变 ⇒ 不调 accept、不入队、不记历史。但按 D10 ④ 落 auto_skipped 终态，
+                // 否则这条候选下周又带着一个新 sha 回到人工队列里。
+                facts.markAutoSkipped(p.factId());
+                continue;
             }
             facts.accept(p.factId(), acceptBody(p.apply()));
+            facts.markAutoApplied(p.factId());   // accept 写的是 accepted，这里换成自动面终态
             LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
             for (String f : p.apply()) {
                 history.record(p.attractionId(), f, p.prev().get(f), p.next().get(f), p.factId(), runId, ACTOR, at);
