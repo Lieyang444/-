@@ -61,13 +61,38 @@
 
 ## 2. 前端：写作过程提示层（零模型调用，TDD）
 
-- [ ] 2.1 先写失败测试 `FT/writing-hints.test.ts`：S10.2 的五种输入逐项断言（含"无问题 ⇒ 空数组"）、
+- [x] 2.1 先写失败测试 `FT/writing-hints.test.ts`：S10.2 的五种输入逐项断言（含"无问题 ⇒ 空数组"）、
   阈值边界成对钉（119/120 与 121 码点、800/801 码点单块、5/6 个标签）、条数 ≤4、`warn` 先于 `info`、
   同输入两次调用逐项相等；S10.1 的源码断言（`writing-hints.ts` 源码不含 `apiFetch`/`fetch(`/`XMLHttpRequest`）。
   — 验证：`cd frontend && npx vitest run tests/writing-hints.test.ts` 先红（模块不存在）
-- [ ] 2.2 实现 `F/lib/writing-hints.ts`（`HintCode` 六值域、纯函数、常量阈值）+
+  - 先红实测：`Error: Cannot find module '../src/lib/writing-hints'`（与归档 change 同判例——
+    失败原因是"功能不存在"，不是断言笔误）。
+  - 超出清单的三条钉（写测试时判断能挡住真实漂移才加）：`empty` 与其余码互斥、提示体恰
+    `{code,level}` 两键且不含正文哨兵、入参冻结成语句后运行不被改动；另把 S10.1 从"源码断言"
+    扩成两条腿——源码断言挡"以后有人 import 请求门面"，把 `globalThis.fetch` 换成一调用就抛的
+    假件挡"以后有人绕开 import 直接调 fetch"。
+  - 阈值同源改为测试钉：模块不 `import { MAX_TAGS }`（见 2.2 的零依赖理由），故加
+    `expect(MAX_HINT_TAGS).toBe(MAX_TAGS)` 钉住两处数字不许各自漂移。
+  - 测试自身的一处算术纠正：用例名说"正文 600 码点"而构造实为 590（`A quiet morning at
+    Jingshan.` 28 + 分隔 2 + 560），把 560 改成 570 让构造与名字对齐——不变量本身两侧都成立，
+    但一个说 600 却造出 590 的用例，下次没人敢信它的边界。
+- [x] 2.2 实现 `F/lib/writing-hints.ts`（`HintCode` 六值域、纯函数、常量阈值）+
   `F/lib/copy/{en,zh}.ts` 加 `writingHints.*` 六条键（中英同源，键缺一条即测试红）。
   — 验证：2.1 全绿
+  - 落地后：`npx tsc --noEmit` 无输出 + `npx vitest run tests/writing-hints.test.ts tests/copy.test.ts`
+    → `Test Files 2 passed (2) / Tests 24 passed (24)`（writing-hints 21 + copy 键集 3）。
+  - 键面比清单多 5 条：除 `writingHints.*` 六条，另加 `aiAssist.summary` / `.summaryNote` /
+    `.on` / `.off` 四条（2.4 的摘要腿与开关按钮要用）与 `writingHints.title`（提示区标题）。
+    先加键再接线是有意的——`zh: Record<CopyKey,string>` 少任一键即编译失败，字典这一层
+    本身就是"中英不许漂移"的门（`tests/copy.test.ts` 再钉一次键集）。
+  - 设计取舍（写成注释留在模块里）：本模块**运行时零依赖**，只 `import type { CopyKey }`；
+    代价是阈值 5 复制一份、由测试钉同源。理由是一旦 import `ai-assist.ts`，"提示层零网络"
+    就退化成"运行时恰好没走到那条分支"的不可静态检查断言。
+  - 两条实现期发现：① `hintCopyKey(code): CopyKey` 返回模板字面量类型 ⇒ 字典少任一键直接编译不过，
+    比运行时断言更早；② S10.1 的源码断言按字面查本文件，所以模块注释里也不能出现那些门面的名字
+    （首版注释写了它，会把该断言自己弄红，已改措辞）。
+  - 上限 4 条是结构性保证而非裁剪技巧：`empty` 与其余互斥、`shortBody`/`longBlock` 互斥
+    （越短的正文不可能有 >800 码点的块）⇒ 同场最多 4 条，`slice(0, MAX_HINTS)` 只是护栏。
 - [ ] 2.3 先写失败测试扩 `FT/assist-form.test.ts`：S10.3 开关纯函数（默认态、切换、持久化读写用注入的
   storage 假件、关闭态"旧建议一并撤下"）、**提交门双向钉**（同一草稿开/关两态判定逐次相等）、
   S10.4（提示不改 state：提示计算函数无副作用）；`FT/ai-assist.test.ts` 加第四 kind 的请求体与
