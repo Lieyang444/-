@@ -1,12 +1,13 @@
-# Spec ↔ Code 全量覆盖审计（2026-12-29 全量重审 · 12 能力 801 条）
+# Spec ↔ Code 全量覆盖审计（2026-12-29 全量重审 · 2026-12-30 随 articles R9/R10 合入扩至 12 能力 811 条）
 
 > 对照 `openspec/specs/*/spec.md` 逐条核对 `backend/`、`frontend/` 实现；路径缩写见文末，行号均为 2026-12-29 现行号
 > （2026-12-30 因 `add-summary-and-inline-writing-hints` 改动 9 个被引用文件，**48 处**锚点已重取为该日现行号，
 > 范围与复校见文末「与上一版的差异与锚点勘误」最后一条）。
-> **统计：801 条 ／✅ 801 ／❌ 0**——2026-12-29 全量重审时的 4 条 ❌ 已于同日由 `close-audit-gaps-2026-12-29` 全部闭环（见下节）。801 即 spec 机械计数且逐能力相等：显式 `- **WHEN**`/`- **THEN**` 行 **648**
-> （WHEN 321 + THEN 327）＋ 散文式 `- **Sx.y**` 条目 **134**（`guides` 56／`home` 30／`qa` 48）
+> **统计：811 条 ／✅ 811 ／❌ 0**——2026-12-29 全量重审时的 4 条 ❌ 已于同日由 `close-audit-gaps-2026-12-29` 全部闭环（见下节）；2026-12-30 由 `add-summary-and-inline-writing-hints` 合入 articles 的 R9 摘要面（S9.2/S9.3/S9.4/S9.5 扩写 + 新增 S9.10）与 R10 四场景 ⇒ 801 → **811**（§4 102 → **112**）。811 与该十二项的 spec 机械计数逐能力相等：显式 `- **WHEN**`/`- **THEN**` 行 **658**
+> （WHEN 326 + THEN 332，`articles` 56+56）＋ 散文式 `- **Sx.y**` 条目 **134**（`guides` 56／`home` 30／`qa` 48）
 > ＋ `guides` 复合条目展开 **19**（R6 校验矩阵 16 个表行、R8 全局防线 2 个 bullet、R5 列表端点 1 个 bullet）。
-> 另有 10 条 `AND` 补充行（全在 `todo` 节）不计入条数，故清单共 811 行。
+> 另有 10 条 `AND` 补充行（全在 `todo` 节）不计入条数，故清单共 821 行。
+> **口径限定（2026-12-30 登记，未修）**：`openspec/specs/` 下现有 **13** 个能力，第 13 个 `quality-gates`（**8** 条，2026-12-29 由 `add-jacoco-coverage-gate` 新建）**不在本清单里**——本清单的"逐能力相等"只覆盖 §1–§12 那十二项，`specs/` 的全量机械计数实为 **819** 条。给一个描述"门什么时候红"的非产品能力定取证方式（断言对象是 `scripts/check.sh` 与 `pom.xml` 而非端点/页面）需要另定口径，另开 change 补 §13。
 > 与上一版（`91f9cd3`，2026-12-27：10 能力 666 条，✅666／❌0）的差额 **+135** 全部来自新增规格，不是重算口径变了：
 > 补入当时未入册的 `users`（22 条）与 `search`（42 条）；覆盖此后合入的 `articles` R9（+18）、
 > `qa` R9/R10 与 R3 改写（+14）、`guides` R7/R12/R13/R14（+39）。其余条目全部重开锚点复验：旧版 23 处锚点失效或
@@ -17,18 +18,19 @@
 > **本轮两条括注口径**：「无 DOM 单测」——`frontend/vitest.config.ts` 为 node 环境、无 jsdom，
 > 组件渲染层只能以 `src/lib/*.ts` 纯函数 + 测试内源码断言取证；「凭据面待执行」——本机
 > `AI_CHAT_*`/`AI_EMBED_*`/`AI_MODERATION_*` 实测各 **0** 枚（恒未配置），按代码面判定，不把外部供应商效果当作已验收。
-> **取证口径**：清单 §1–§12（本文档第 99–1167 行；2026-12-30 插入的 §6 对账段占第 50–98 行，故本节行号整体后移 49）内 **1734 处锚点（展开 2146 个行号区间）**全部机械校验
+> **取证口径**：清单 §1–§12（本文档第 103–1183 行）内 **1779 处锚点（展开 2191 个行号区间）**全部机械校验
 > （路径存在 + 末行号 ≤ 文件行数）⇒ **0 缺文件、0 越界**；尺子只计「反引号内含 `B/`｜`BT/`｜`F/`｜`FT/`
-> 或仓库相对路径 + `:行号[区间]`」的锚点，另有 8 处 `` `:NN` `` 短形式随其前一同文件锚点计、不单列
-> （上一版报 1772／2192 系把短形式与节内注记一并计入，条数与 ✅／❌ 判定不受影响）。
-> 统一门 `sh scripts/check.sh` → **`RESULT: PASS`**（2026-12-29 闭环后复跑；后端 surefire 98 类 / 623 tests /
-> 0 failures / 0 errors / 6 skipped，前端 `tsc --noEmit` 无输出 + vitest 31 files / 361 tests）。
+> 或仓库相对路径 + `:行号[区间]`」的锚点；另有 **8** 处 `` `:NN` `` 短形式随其前一同文件锚点计、不单列。
+> 该数值为 2026-12-30 重测（宽窄口径之争就此了结：本尺**含**仓库相对路径、**不含** `` `:NN` `` 与节内注记）；
+> 此前文中并存的 1734／2146 与 1772／2192 两组数只是同一批内容在不同统计范围下的读数，条数与 ✅／❌ 判定不受影响。
+> 统一门 `sh scripts/check.sh` → **`RESULT: PASS`**（2026-12-30 本 change 归档后复跑，2m3s；后端 surefire 105 类 / 653 tests /
+> 0 failures / 0 errors / 6 skipped，前端 `tsc --noEmit` 无输出 + vitest 33 files / 411 tests）。
 
 ## 本轮 4 条 ❌ 的闭环记录（`close-audit-gaps-2026-12-29`，2026-12-29）
 
 | # | 能力 | 条目 | 修法与证据 |
 |---|---|---|---|
-| 1 | `articles` | R9 S9.6 THEN | **改代码向规格对齐**：`B/qa/AssistService.java:78` 改传 `"u:" + userId`（原传裸 `sub`，与 `openspec/specs/articles/spec.md:312` 及 `B/config/RateLimitConfig.java:74` 注释矛盾）；RED→GREEN 用例 `BT/qa/AssistContractTest.java:429-446`。阈值/响应/`Retry-After` 均未动 ⇒ 用户可观测行为不变 |
+| 1 | `articles` | R9 S9.6 THEN | **改代码向规格对齐**：`B/qa/AssistService.java:78` 改传 `"u:" + userId`（原传裸 `sub`，与 `openspec/specs/articles/spec.md:313` 及 `B/config/RateLimitConfig.java:74` 注释矛盾）；RED→GREEN 用例 `BT/qa/AssistContractTest.java:429-446`。阈值/响应/`Retry-After` 均未动 ⇒ 用户可观测行为不变 |
 | 2 | `guides` | R7 S7.3 | **补齐发射面**：`B/guides/index/IndexConsumer.java:148-151` 的死信 `log.error` 追加 `traceId={}`（取 `MDC.get("traceId")`）；用例 `BT/guides/index/IndexPipelineTest.java:373-399` 挂 logback ListAppender 断言 ERROR 行含 UUIDv7 形状 traceId（RED→GREEN）。未采纳"给 `application.yml` 加 `logging.pattern`"——那会改所有日志行的形状，且控制台渲染是 Spring Boot 自身契约、CI 里断不到 |
 | 3 | `search` | R2 S2.2 THEN | **改规格算例**：`openspec/specs/search/spec.md:46-47` 改「仅命中 1 个二元组 ⇒ `keywordScore = 1/3 < 0.5`」（原「命中 2 个 ⇒ 2/3 < 0.5」不成立，2/3≈0.667 ≥ `KEYWORD_MIN`）；实现与测试零改动——留着原例会把下一个实现者引向"提高门槛"的错误修法 |
 | 4 | `users` | R4 S4.3 THEN | **改规格按事实分派**：`openspec/specs/users/spec.md:83` 改「空昵称得 `form.err.required`、301 码点简介与 `http://` 头像 URL 各得 `form.err.field`」，与同 Requirement 正文「专用键优先」一致（`polish-profile-page-ux` 2.3 的既定行为）；`F/lib/userModule.ts:163` 与 `FT/user-module.test.ts:59` 零改动 |
@@ -372,7 +374,7 @@
 
 ---
 
-## 4 `articles`（102 条：✅ 102 / ❌ 0，显式 WHEN/THEN 逐行）
+## 4 `articles`（112 条：✅ 112 / ❌ 0，显式 WHEN/THEN 逐行）
 
 ### R1 文章的读写 CRUD（既有事实回写）
 - ✅ R1 S1.1 WHEN 库内 1 published + 1 draft，游客 GET 列表 | `B/post/PostService.java:55-66`；`BT/post/PostCrudTest.java:56-74`
@@ -477,24 +479,36 @@
 ### R9 发帖 AI 写作辅助（建议不落库、人必须在环）
 - ✅ R9 S9.1 WHEN 登录用户 POST `{kind:"title",content}`，回 4 条候选（1 条 240 码点） | `B/qa/AssistController.java:37-41`；`B/qa/AssistService.java:131-139`
 - ✅ R9 S9.1 THEN 200 键集恰 `{kind,titles}`、≤3 条、每条 ≤200 码点、超限条丢弃不回传 | `B/qa/AssistService.java:241-258`；`B/qa/AssistService.java:43`；`BT/qa/AssistContractTest.java:106-125`
-- ✅ R9 S9.2 WHEN 依次请求 title / tags / polish（均合法） | `B/qa/AssistService.java:132-139`；`B/qa/AssistResponse.java:16-28`
-- ✅ R9 S9.2 THEN 三套键集各自恰好，不混合、不带 `id`/`createdAt` | `B/qa/AssistService.java:258`；`B/qa/AssistService.java:275`；`B/qa/AssistService.java:285`；`BT/qa/AssistContractTest.java:533-566`；`BT/contract/ResponseShapeWhitelistTest.java:828-873`
-- ✅ R9 S9.3 WHEN 带 `model` 键 / `kind=summarize` / content 纯空白 / content 8001 码点 | `B/qa/AssistService.java:94-100`；`B/qa/AssistService.java:104-110`；`B/qa/AssistService.java:115-121`；`B/qa/AssistService.java:56`
-- ✅ R9 S9.3 THEN 依次 `UNKNOWN_FIELD` / `VALIDATION_FAILED`(kind) / (content) / (content)，生成调用增量 0 | `BT/qa/AssistContractTest.java:131-203`
-- ✅ R9 S9.4 WHEN title 候选全 >200 码点；或 polish 产出 >（上限+200） | `B/qa/AssistService.java:253-257`；`B/qa/AssistService.java:278-284`；`B/qa/AssistService.java:53`
-- ✅ R9 S9.4 THEN 502 `LLM_UNAVAILABLE`，响应不出现任何生成片段，不返回 200 带超限建议 | `B/qa/AssistService.java:301-305`；`BT/qa/AssistContractTest.java:207-239`
+- ✅ R9 S9.2 WHEN 依次请求 title / tags / polish / **summary**（均合法） | `B/qa/AssistService.java:40`（`KINDS` 四值）；`B/qa/AssistService.java:132-139`；`B/qa/AssistResponse.java:16-28`
+- ✅ R9 S9.2 THEN 四套键集各自恰好、不按 kind 混合（`summary` 请求不得同时回 `content`）、不带 `id`/`createdAt` | `B/qa/AssistService.java:258`；`B/qa/AssistService.java:275`；`B/qa/AssistService.java:285`；`B/qa/AssistService.java:293-297`（`summaryData` 只回 `{kind,summary}`）；`BT/qa/AssistContractTest.java:533-562`（摘要腿 `550-561`）；`BT/contract/ResponseShapeWhitelistTest.java:866-917`（摘要键集钉 `906-913`）
+- ✅ R9 S9.3 WHEN 带 `model` 键 / `kind=tone`（与 `summary` 只差两字符 ⇒ 钉的是精确匹配而非前缀匹配；原反例 `summarize` 随 `summary` 转正而失效）/ `kind` 缺失或 `null` / content 纯空白 / content 8001 码点 | `B/qa/AssistService.java:94-100`；`B/qa/AssistService.java:104-110`；`B/qa/AssistService.java:115-121`；`B/qa/AssistService.java:56`
+- ✅ R9 S9.3 THEN 依次 `UNKNOWN_FIELD` / `VALIDATION_FAILED`(kind，其 `message` 逐一点名四个取值含 `summary`) / (content) / (content)，生成调用增量 0；`kind` 缺失或 `null` 与 `tone` 同判 | `BT/qa/AssistContractTest.java:131-203`（`kind` 缺失/`null` 一例在 `170-182`）；`BT/qa/AssistContractTest.java:150-166`（文案含四个取值）；`BT/qa/AssistContractTest.java:268-281`（摘要腿空白与 8001 码点同判）
+- ✅ R9 S9.4 WHEN title 候选全 >200 码点；或 polish 产出 >（上限+200）；或 **summary 产出 >200 码点** | `B/qa/AssistService.java:253-257`；`B/qa/AssistService.java:278-284`；`B/qa/AssistService.java:53`；`B/qa/AssistService.java:50`＋`293-296`（`SUMMARY_MAX_CODEPOINTS` 与产出守卫）
+- ✅ R9 S9.4 THEN 502 `LLM_UNAVAILABLE`，响应不出现任何生成片段，不返回 200 带超限建议，也不以任何截断代替 502 | `B/qa/AssistService.java:301-305`；`BT/qa/AssistContractTest.java:207-239`；`BT/qa/AssistContractTest.java:246-264`（摘要 >200 码点 ⇒ 502 不截断，同用例另钉恰 200 码点放行）
 - ✅ R9 S9.5 WHEN ①输入被拒 ②输入审不可用 ③生成物被拒 ④生成物审不可用 | `B/qa/AssistService.java:125-129`；`B/qa/AssistService.java:142-147`；`B/qa/ModerationService.java:51-81`（凭据面待执行：本机 `AI_MODERATION_*` 恒未配置，判据走真 HTTP 桩）
-- ✅ R9 S9.5 THEN ①400 且零生成 ②503 ③400 不回显被裁文本 ④503 且无任何建议键 | `B/qa/AssistService.java:160-167`；`BT/qa/AssistContractTest.java:285-376`
+- ✅ R9 S9.5 THEN ①400 且零生成 ②503 ③400 不回显被裁文本 ④503 且无任何建议键（四种 kind 各自验一遍，`summary` 无豁免） | `B/qa/AssistService.java:160-167`；`B/qa/AssistService.java:176-179`（`suggestionText` 取值链含 `summary` 键——少这一支 `null` 会被拼成字符串送审，等于免审通行证）；`BT/qa/AssistContractTest.java:285-376`，其中 `344-362` 逐 kind 遍历四值
 - ✅ R9 S9.6 WHEN 第 21 次调 assist；随后发一篇合法文章；另一场景先打满全局写预算 | `B/qa/AssistService.java:74-80`；`B/config/RateLimitConfig.java:81-85`；`B/auth/JwtAuthFilter.java:53-57`
-- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:78` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:312`）和 `B/config/RateLimitConfig.java:74` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:429-446`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:392-427` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:189`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
-- ✅ R9 S9.7 WHEN 三种 kind 各成功一次后逐表统计行数 | `B/qa/AssistService.java:353-359`（`AssistService` 内 jdbc 只有这一条 SELECT，零写）
-- ✅ R9 S9.7 THEN `articles`/`ai_query_log`/`index_outbox` 行数逐表不变，列表不因调用变化 | `B/qa/AssistService.java:150-151`（审计只走 slf4j）；`BT/qa/AssistContractTest.java:458-483`
+- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:78` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:313`）和 `B/config/RateLimitConfig.java:74` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:429-446`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:392-427` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:189`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
+- ✅ R9 S9.7 WHEN 四种 kind 各成功一次后逐表统计行数（摘要腿也走一遍——它没有表单落点，最容易被顺手存一下） | `B/qa/AssistService.java:353-359`（`AssistService` 内 jdbc 只有这一条 SELECT，零写）
+- ✅ R9 S9.7 THEN `articles`/`ai_query_log`/`index_outbox` 行数逐表不变，列表不因调用变化 | `B/qa/AssistService.java:150-151`（审计只走 slf4j）；`BT/qa/AssistContractTest.java:458-478`
 - ✅ R9 S9.8 WHEN 3 候选中 1 个不在字典 / 全部不在 / 向 `tags` 新增一行后再问 | `B/qa/AssistService.java:261-276`；`B/qa/AssistService.java:353-363`
 - ✅ R9 S9.8 THEN 字典内 2 项按字典拼法回传（≤5）/ 200 空数组不自造 / 新标签可被推荐 | `B/qa/AssistService.java:375`；`BT/qa/AssistContractTest.java:493-531`
 - ✅ R9 S9.9 WHEN 用户在 `/articles/create` 点生成，前端收到建议 | `F/components/ArticleForm.tsx:51-55`；`F/components/ArticleForm.tsx:114-131`；`F/lib/ai-assist.ts:110-121`（无 DOM 单测）
 - ✅ R9 S9.9 THEN 仅显式采纳写 state、不自动提交、不置 published、提交禁用条件不变 | `F/lib/assist-form.ts:45-56`；`F/lib/assist-form.ts:59-61`；`F/components/ArticleForm.tsx:139-156`；`F/components/ArticleForm.tsx:274`；`FT/assist-form.test.ts:90-118`；`FT/assist-form.test.ts:148-168`（无 DOM 单测）
+- ✅ R9 S9.10 WHEN 用户请求 `kind=summary` 拿到 `{kind:"summary",summary:"…"}`，随后点该建议的采纳、改写正文后重新请求 | `F/lib/ai-assist.ts:11`（`AssistKind` 四值）；`F/lib/ai-assist.ts:83-91`（摘要解析支：非串或空白即抛，不给建议区一个假成功）；`F/components/ArticleForm.tsx:33`（`ASSIST_KINDS` 四值 ⇒ 第四 kind 有入口）；`F/components/ArticleForm.tsx:253-260`（摘要只展示、`userSelect: "text"` 可复制，**该支没有采纳按钮**）（无 DOM 单测）
+- ✅ R9 S9.10 THEN 摘要只进建议区；`title`/`content`/`coverImage`/`tags` 不因该次请求或该次采纳而改变；重新请求以新正文重生成、不复用上次结果 | `F/lib/assist-form.ts:45-52`（`applySuggestion` 摘要支返回**同一对象引用**，连一次多余重渲染都不产生）；`F/components/ArticleForm.tsx:139-146`（采纳只写 `next` 的 title/content/tags 三格）；`F/components/ArticleForm.tsx:114-119`（`generate` 每次以当前 `title`/`content` 现取现发、无缓存 ⇒ 无从复用旧结果）；`FT/assist-form.test.ts:54-57`；`FT/ai-assist.test.ts:166-172`（摘要原样出、前端不裁剪）（无 DOM 单测）
 
-> 复核 COUNT：条=102 ✅=101 ❌=1
+### R10 写作过程提示层与作者侧开关（零模型调用、零配额、不参与发帖门）
+- ✅ R10 S10.1 WHEN 编辑页连续输入 20 次正文触发提示重算，全程不点任何生成按钮；同时机械检查 `F/lib/writing-hints.ts` 的引用面 | `F/lib/writing-hints.ts` 全文（运行时零依赖，只有 `import type { CopyKey }`，编译期即抹除）；`F/components/ArticleForm.tsx:161-165`（提示层只调本地纯函数）；`FT/writing-hints.test.ts:205-226`
+- ✅ R10 S10.1 THEN assist 请求增量为 0、两桶计数零变化；该文件不含 `apiFetch`／`fetch(`／`XMLHttpRequest` 任一引用；关闭开关后同样零请求 | `FT/writing-hints.test.ts:208-213`（源码断言：挡"以后有人 import 请求门面"）；`FT/writing-hints.test.ts:215-225`（把 `globalThis.fetch` 换成即调即抛的假件后跑完全部输入，一次都没被打到：挡"绕开 import 直接调"）；`F/components/ArticleForm.tsx:114-115`（关闭态在离网络最近处再挡一道）；`FT/assist-toggle.test.ts:261-265`（关闭态不渲染建议面与提示层）
+- ✅ R10 S10.2 WHEN 依次构造：无标题＋正文 80 码点；正文含一个 900 码点的单一块；`tags` 填 6 项；正文含 `TODO`；以及标题齐／正文 600 码点／标签 3 项／无占位符的稿子 | `F/lib/writing-hints.ts:38-57`（四个阈值常量与 `HINT_CODES` 六值域）；`F/lib/writing-hints.ts:69-76`（占位符与分块正则）；`F/lib/writing-hints.ts:86-111`（`writingHints` 纯函数）；`FT/writing-hints.test.ts:32-87`（五种输入逐项命中＋值域封闭＋"无问题⇒空数组"）
+- ✅ R10 S10.2 THEN 前四种命中 `noTitle`＋`shortBody`／`longBlock`／`tooManyTags`／`placeholder`，第五种空数组；条数 ≤4 且 `warn` 排在 `info` 前；同一输入两次调用逐项相等 | `FT/writing-hints.test.ts:91-133`（119/120/121 与 800/801、5/6 成对边界，emoji 按码点计；阈值与 assist 的 `MAX_TAGS` 由 `expect(MAX_HINT_TAGS).toBe(MAX_TAGS)` 钉同源）；`FT/writing-hints.test.ts:137-166`（≤4 条、`warn` 恒在前、同输入两次调用逐项相等）；`F/lib/writing-hints.ts:59-67`（`LEVEL` 表：`warn` 只有 `noTitle`/`placeholder`）；`F/lib/copy/en.ts:297-303`＋`F/lib/copy/zh.ts:295-301`（`writingHints.*` 中英同源，字典少一键直接编译不过；`FT/copy.test.ts` 再钉一次键集）
+- ✅ R10 S10.3 WHEN 同一份合法草稿在开关**开启**与**关闭**两态各判一次提交门；随后在关闭态填写表单再切回开启态 | `F/lib/assist-form.ts:58-61`（`submitDisabled` 仍是 R1 原式，签名面只有 `{busy, form}`）；`F/lib/assist-form.ts:93-151`（键名常量、默认态、序列化与读写、存储不可用回落）；`F/lib/assist-form.ts:165-177`（`initialPanel`／`toggleAssistPanel`：切换只动 `enabled` 并撤下旧建议）；`F/components/ArticleForm.tsx:152-156`＋`:194-196`（开关的一次状态迁移与其渲染）
+- ✅ R10 S10.3 THEN 两态提交门逐次相等；切换不改四字段 state；关闭态不渲染建议区与提示层且旧建议一并撤下；开关选择重新进入编辑页后仍成立 | `FT/assist-toggle.test.ts:170-210`（双向钉：两态各判一次与 R1 原式独立复算对表 ＋ `submitDisabled.length === 2` ＋ 函数体源码不含开关标识符 ＋ R10 每个导出的签名接不到表单）；`FT/assist-toggle.test.ts:127-168`（面板迁移：旧建议撤下、`busy` 一格不动、入参不被改）；`FT/assist-toggle.test.ts:74-125`（默认态、持久化读写、垃圾值回落、存储不可用不抛）；`F/components/ArticleForm.tsx:55`（重进编辑页即再读一次同一存储 ⇒ 持久化的可判定形式）；`F/components/ArticleForm.tsx:274`（提交按钮真值源仍是 `submitDisabled(busy, { title, content, tags })`）
+- ✅ R10 S10.4 WHEN 提示层给出 4 条提示（含 `shortBody`、`placeholder`） | `F/lib/writing-hints.ts:26-29`（`Hint` 恰 `{code, level}` 两键 ⇒ 结构上带不走作者正文片段）；`F/components/ArticleForm.tsx:212-223`（提示层走 `role="status"`，与提交错误面 `role="alert"` 分开，提示不抢错误的播报位）
+- ✅ R10 S10.4 THEN 所有字段 state 与提示出现前逐字段相等；不因提示自动调用任何 kind 的生成、自动裁剪正文、自动删标签或自动提交；每条提示是 copy 字典键、不内嵌正文片段 | `FT/writing-hints.test.ts:170-201`（两键且不含正文哨兵、入参冻结成语句后运行不被改动、每条提示查得到中英两套文案）；`FT/assist-toggle.test.ts:212-235`（算完提示后表单逐字段相等、提交门仍等于 R1 原式、不产生任何建议与请求）；`F/lib/writing-hints.ts:113-115`（`hintCopyKey(code): CopyKey` 返回模板字面量类型 ⇒ 字典少一键直接编译不过）
+
+> 复核 COUNT：条=112 ✅=112 ❌=0（2026-12-30 随 `add-summary-and-inline-writing-hints` 合入由 102 条扩至 112 条；顺带纠正本节此前遗留的 `✅=101 ❌=1` —— 该节表头与正文在 `close-audit-gaps-2026-12-29` 翻绿后已无 ❌，此行当时漏改）
 
 ---
 
@@ -1182,8 +1196,8 @@
    801（648 + 134 + 19），与各节实际枚举行数逐节相等（`todo` 另含 10 条 `AND` 补充行，不计入条数）。
 2. 每条锚点用 Read/Grep **打开文件复验**语义；只允许更新行号，不允许沿用上一版行号。
 3. 收尾对清单 §1–§12 每一处反引号锚点跑机械校验（抽出 `` `path:start-end` `` → 展开 `B/BT/F/FT` 前缀 →
-   断言文件存在且 `end ≤ wc -l`）：本轮闭环后复测 **1734 处锚点 / 2146 个行号区间**，0 缺文件、0 越界
-   （尺子只计带路径前缀的反引号锚点，`` `:NN` `` 短形式 8 处随前一同文件锚点计、不单列）。
+   断言文件存在且 `end ≤ wc -l`）：2026-12-30 随 articles R9/R10 合入后复测 **1779 处锚点 / 2191 个行号区间**，
+   0 缺文件、0 越界（本尺含仓库相对路径、不含 `` `:NN` `` 短形式 8 处与节内注记，口径见文首「取证口径」）。
 4. 跑 `sh scripts/check.sh` 记录统一门数值；❌ 条目必须同时给「矛盾点」与「建议修法」。
 5. 修完一条 ❌ 后除翻标记外还必须做两件机械事：按本次代码 diff 的 hunk 平移受影响文件的**所有**锚点行号
    （本轮 4 个被改文件共平移 36 处锚点组），再复跑第 3 步确认 0 越界——只翻 ✅ 不移行号，下一次复核就会
@@ -1243,11 +1257,26 @@
   （`B/resources/application.yml:53-61`、`B/guides/index/IndexPipelineRealtimeTest.java:61`、
   `B/embed/EmbeddingClient.java:46-48`、`F/lib/engagement.ts:251-285`）**全部落在本节文字内**，
   是上文举例引用的"旧版写坏的锚点"本身，不是清单锚点。
-  顺带发现的两处既有文档缺陷（不在本 change 范围内修，登记待下一轮）：① §4 节末 `> 复核 COUNT` 仍写
-  `✅=101 ❌=1`，而该节表头与正文均已无 ❌（`close-audit-gaps-2026-12-29` 翻绿时漏改此行）；
-  ② 第 908 行 `FT/home.test.ts:68-80,107-` 以**悬空尾横线**结尾，机械尺解析不出末行号。
-  该 change 的 R9 摘要面与 R10 四场景**未**写入 §4：本文档的条数口径按 `openspec/specs/*/spec.md` 现文件
-  机械计数（§4 现 102 条 ≡ `openspec/specs/articles/spec.md` 实测 102 条），而 R9 的 S9.10（+2）与
-  R10 的 S10.1–S10.4（+8）目前只存在于 `openspec/changes/add-summary-and-inline-writing-hints/specs/`
-  ——先登记就是让清单声称一份 spec 里还不存在的条目。合入后该节应为 **112 条**、全文 801 → **811**，
-  spec 侧锚点与这两个数一并届时补写（见该 change 的 tasks 3.3 / 4.1）。
+  顺带发现的既有文档缺陷（登记待下一轮）：① 节末 `> 复核 COUNT` 与节表头不一致的有 **4** 处
+  （§4 `✅=101 ❌=1`、§7 `✅=102 ❌=1`、§11 `✅=21 ❌=1`、§12 `✅=41 ❌=1`），而这四节的表头与正文在
+  `close-audit-gaps-2026-12-29` 翻绿后都已无 ❌ —— 那次闭环只翻了正文标记、没改这四行 COUNT；本次只改了
+  自己必须动的那一行（§4，理由见下条），其余三行不在本 change 触碰的行上，按最小改动只登记；
+  ② §8 有一处 `FT/home.test.ts:68-80,107-` 以**悬空尾横线**结尾，机械尺解析不出末行号（尺子按"形状良好"
+  整体不匹配它，因此不会被悄悄改坏，但也得人工修）。
+- **合入后补写 §4（同一 change，2026-12-30）**：deltas 已合入 `openspec/specs/articles/spec.md`（351 → **387** 行），
+  审计补登 **10 条** ⇒ §4 102 → **112**、全文 801 → **811**、清单 811 → **821** 行；§4 节末 `> 复核 COUNT`
+  同时改为 `条=112 ✅=112 ❌=0`（既随合入扩条，也顺带纠正上面 ① 里本 change 必须触碰的那一行）。
+  R9 的摘要面**不另起场景行**——四条腿分别挂在 S9.2/S9.3/S9.4/S9.5 既有四行上（形状 / 值域 / 超限 / 审核），
+  新增行只有 S9.10（2 行）与 R10 的 S10.1–S10.4（8 行）。R10 全部沿用「无 DOM 单测」括注：取证落在
+  `F/lib/writing-hints.ts` 全文（运行时零依赖）、`F/lib/assist-form.ts` 的 R10 段与
+  `FT/writing-hints.test.ts`、`FT/assist-toggle.test.ts`；组件面只能以源码断言与纯函数接线取证
+  （`F/components/ArticleForm.tsx:51-55`／`152-156`／`194-196`／`212-223`／`253-260`）。
+- 补写时顺带收紧 **4 处旧锚点跨度**（不是行号位移，是旧写法本就指偏）：S9.2 THEN 的
+  `BT/qa/AssistContractTest.java:533-566` → `533-562`（旧终点越进下一节的注释）、
+  `BT/contract/ResponseShapeWhitelistTest.java:828-873` → `866-917`（旧区间把 facts 采集面的 S13.7 用例整段圈进来，
+  摘要键集钉 `906-913` 原本还在区间外）、S9.7 THEN 的 `BT/qa/AssistContractTest.java:458-483` → `458-478`
+  （旧终点落在 `names(...)` 助手上）；另有 spec 侧 1 处随 R9 块整块替换下移一行：
+  `openspec/specs/articles/spec.md:312` → `:313`（两处引用同步）。
+- 本清单**漏了一个能力**：`quality-gates`（**8** 条，2026-12-29 由 `add-jacoco-coverage-gate` 新建并合入）
+  从未入册 ⇒ `openspec/specs/` 的全量机械计数实为 **819** 条而非 811。文首「统计」处已加口径限定，
+  补 §13 需先为非产品能力定取证口径（断言对象是 `scripts/check.sh` 与 `pom.xml`），另开 change 做。

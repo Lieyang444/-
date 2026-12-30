@@ -6,9 +6,14 @@
 
 ## 进行中
 
-> 本节现为空：`add-ai-writing-and-attraction-tools` 已于 2026-12-29 实现并归档
-> （delta 去向与全部偏离登记见下方「已归档」首条、`archive/2026-12-29-add-ai-writing-and-attraction-tools/`）。
-> 下一件提案从本行起；`harness/guardrails.md:48`「一次会话只推进一个 change」继续成立。
+> **`add-weekly-fact-auto-refresh/`** 进行中：§1–§3 已实现（含 `docs/collect/runs/20261229T131042Z.md`
+> 的逐源可采性实测），§4–§9 尚未获批准 ⇒ 批准前不动规格正文、不归档。
+> `add-summary-and-inline-writing-hints` 已于 2026-12-30 合入 `specs/articles` 并归档，delta 去向与
+> 全部偏离登记见下方「已归档」首条、`archive/2026-12-30-add-summary-and-inline-writing-hints/`。
+> `harness/guardrails.md:48`「一次会话只推进一个 change」继续成立。
+> **登记本表自身的漂移（不在本件修）**：上述两件起草时都没往本节立条目（本行改写前 `grep -n` 两个
+> change-id 于本文件均 **0** 命中），本节上一版因此写着"本节现为空"而与实际目录不符；本行按现状改写，
+> `add-weekly-fact-auto-refresh` 的起草叙事与评审事实不在此回填，以其 `proposal.md` 为准。
 
 （最近三件 `add-attraction-fact-collection`、`add-semantic-search`、`expand-rag-knowledge-base`
 均已于 2026-12-28 归档，各自的立论事实与实现记录见下与 `archive/2026-12-28-<change-id>/`。）
@@ -261,6 +266,8 @@
 ## 已归档
 
 （命名按 AGENTS.md：`archive/YYYY-MM-DD-<change-id>/`）
+
+- `archive/2026-12-30-add-summary-and-inline-writing-hints/` — **发帖 AI 辅助补第四 kind「摘要」＋编辑面写作过程提示层与作者侧开关**（需求原文「为发帖功能添加AI辅助能力……提供基于当前帖子内容的写作建议与润色选项，支持自动生成标题、摘要与标签推荐，并在编辑过程中给出实时提示。确保AI辅助功能可随时开启或关闭，不影响正常发帖流程，同时保证生成内容的可编辑性与可控性」；2026-12-30 起草（`5646012`）、同日用户批准「按 tasks.md 顺序执行 §1→§3」；design 五节（方案概述／关键决策／接口形状／新增依赖／边界与失败模式）、tasks §1–§4）。`specs/articles` **MODIFIED R9（整块替换，块内含 S9.1–S9.10，其中 S9.10 为本轮新增）＋ ADDED R10（S10.1–S10.4）**，现 **10 Requirement / 56 Scenario**；同轮手工同步 §1 In Scope 第⑥项与 Out of Scope（delta 机制不覆盖 Requirement 之外的散文）。三项定调全部落地：①**摘要只展示、绝不自动写进正文**——`frontend/src/lib/assist-form.ts` 摘要支 `return form` 原引用返回、`ArticleForm` 摘要条**无采纳按钮**，采纳与否仍是用户动作（`tests/assist-form.test.ts` 以「同引用」钉住）；②**提示层零模型调用、零配额、不参与发帖门**——`frontend/src/lib/writing-hints.ts`（115 行纯函数，运行时零 import 依赖）算六类提示 `noTitle|shortBody|longBlock|tooManyTags|placeholder|empty`，返回体只有 `{code, level}` 且 SHALL NOT 内嵌作者正文片段，发帖链路判定序与埋点逐字节不变；③**开关关的是提示层与 AI 面板、不是发帖**——作者侧本地态，中英词典成对新增 `writingHints.*` 六键。后端第四 kind 原样走 R9 六步流水线：`AssistService` `KINDS` 扩为四值（S9.3 反例由 `summarize` 改钉 `tone`，`kind` 缺失/`null` 同路）、`SUMMARY_MAX_CODEPOINTS=200` 超限返 502 而非静默截断、产出守卫新增 `case "summary"`、`suggestionText` 取值链补齐 `summary` 键（少一键会把 `null` 经 `String.valueOf` 变成字符串 `"null"` 送审 ⇒ 该 kind 拿到免审通行证，机理写进 Javadoc）。零迁移零新表零新列、零新端点、零新错误码、零新限流桶、`ai_query_log` 零写入。验证：TDD 红→绿（后端 `AssistContractTest` 先红 **24 run / 6 failures** → 全类绿、全量 **653 tests / 0 failures / 0 errors / 6 skipped**；前端 `writing-hints.test.ts` 先红 `Cannot find module` → 绿，`assist-toggle/assist-form/ai-assist` 三文件先红 **26 failed | 48 passed** → 全量 `tsc --noEmit` 无输出 + vitest **33 files / 411 tests**）；`sh scripts/check.sh` **`RESULT: PASS`**（2m3s，归档后复跑）。审计：`docs/spec-coverage-audit.md` §4 由 102 条扩至 **112 条（✅ 112 / ❌ 0）**、全文 **811 条 / ✅ 811 / ❌ 0**，锚点机械尺复校 **1779 处／2191 个行号区间／0 缺文件／0 越界**，并顺带收紧本件造成的 4 处锚点跨度。**四处偏离如实登记**：①R9 的 spec 标题未随第四 kind 改名（delta 说什么就合什么，"标题少列一个 kind"记为可改进项，合入时不顺手改）；②归档目录名取归档当日 **2026-12-30**，而 tasks 4.3 原预写 `2026-12-31`；③合入第一遍把 delta 的 `## ADDED Requirements` 节头带进了 spec 文件，发现后删除并以 `difflib` 逐行对表复验（spec 第 305 行起到文件末尾与 delta 去掉两个节头后的内容逐行相同）；④复校时发现同文档 **4** 处 stale `复核 COUNT`（§4/§7/§11/§12）与第 13 个能力 `quality-gates`（8 条）从未入册，本件只修必须触碰的 §4 那行，其余三项登记另开 change。
 
 - `archive/2026-12-29-add-ai-writing-and-attraction-tools/` — **发帖 AI 写作辅助 ＋ AI 助手工具调用查景点**（2026-12-28 立提案、2026-12-29 用户「批准并实现」并逐点定调；tasks §1–§9）。`specs/articles` **ADDED R9（S9.1–S9.9）**＋`specs/qa` **ADDED R10（S10.1–S10.7）**；同轮手工同步 `specs/articles` §1 In Scope 补 ⑥ 与 Out of Scope 例外口径、`specs/qa` 验收节新增「A-工具循环」、`specs/error-codes.md`（`MODERATION_UNAVAILABLE` 提升为 HTTP 503 ⇒ 净增 1 面，另两行为 `RATE_LIMITED`/`LLM_UNAVAILABLE` 的生产方与语义补注，共 3 行）。用户四点定调全部落地：①发帖侧 AI 只做文章（社区 `posts` 零写面）；②自研 tool loop 零新依赖 ⇒ `git diff --stat qa/LlmChatClient.java config/SecurityConfig.java auth/JwtAuthFilter.java` **为空**；③不开路径级限流豁免（assist 与所有写面共享全局 `authWriteLimiter`，另加专属桶 `app.rate-limit.ai-assist-per-min=20`，S9.6 如实暴露该耦合）；④效果类断言本轮不验收 ⇒ §8 三条登记「待执行」且未造数（`AI_CHAT_*`/`AI_MODERATION_*` 实测各 **0** 枚，仓库只有 `.env.example` 的注释行）。实现面：`qa/ToolChatClient`＋`OpenAiToolChatClient`（非流式带 tools 的补全腿，与流式腿不共用抽象）、`qa/AiToolRegistry`（两把只读工具 `search_attractions`/`get_attraction`：schema 与分派同源、显式不记 PV、published-only）、`qa/AssistController`＋`AssistService`＋`AssistResponse`（三 kind、审核 fail-closed、标签取值域取自 `tags` 字典）、`GuidesService.toolFact`（紧凑事实投影，不经公开 DTO）、`AskService.resolveToolFacts`（挂在流式生成**之前**、兜底双轨 return 之后；帧序/引用/预算/限流归属四项承诺零变化）；前端 `lib/ai-assist.ts`（请求装配＋响应解析＋按 code 映射文案五个纯函数）、`lib/assist-form.ts`（S9.9 采纳面）、`components/ArticleForm.tsx` 三按钮＋建议条、BFF `POST /api/bff/ai/assist`、埋点 `article_ai_title_request`/`article_ai_suggest_apply` 两处同改。零迁移零新表零新列、零新 SSE 帧名、`ai_query_log` 零写入。验证：`sh scripts/check.sh` **`RESULT: PASS`**（1m54s；后端 surefire **98 类 / 621 tests / 0 failures / 0 errors / 6 skipped**，前端 `tsc --noEmit` 无输出＋vitest **31 files / 361 tests**）。**两处偏离如实登记**：6.3 的 `error-codes.md` 改了 3 行（任务授权 2 行，多出的一行是 `LLM_UNAVAILABLE` 生产方补注，用户裁决保留）；7.4 因 vitest 无 jsdom 且本 change 零新 npm 包，S9.9 的组件渲染层不进单测，改由 `lib/assist-form.ts` 纯函数＋同测试文件内的真值源断言钉住，浏览器面取证并入待执行面。
 

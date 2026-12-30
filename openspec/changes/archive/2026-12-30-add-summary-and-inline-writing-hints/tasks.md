@@ -193,7 +193,7 @@
     `expect(MAX_HINT_TAGS).toBe(MAX_TAGS)` 钉同源）；文档（无新环境变量、无新命令 ⇒
     `project.md`/`harness/env.md`/`commands.md` 无需回写；`docs/tracking-events.md` 按"登记在前、
     发放在后"未扩事件名，理由记在 2.4）。
-- [ ] 3.3 覆盖审计登记：`docs/spec-coverage-audit.md` 的 `articles` 节按 delta 合入后的新条目补登记
+- [x] 3.3 覆盖审计登记：`docs/spec-coverage-audit.md` 的 `articles` 节按 delta 合入后的新条目补登记
   （R9 摘要面 + R10 四场景），锚点用合入后的现行行号并按文末「复核方法」第 3 步机械复校
   - **可在合入前完成的部分已做**：本 change 动了 9 个被审计引用的文件，按 `9076c58^` 与 HEAD 两版
     逐行对齐（`difflib` 映射，不按 hunk 手算）机械平移 **48 处**锚点、实改文档 21 行；逐处核对
@@ -202,29 +202,63 @@
     合成后的 `panel` 一只 state"），手工定为 `51-55`，不当作机械平移的产物。复跑文末第 3 步 ⇒
     清单 §1–§12 内 **0 缺文件、0 越界**（全文档另 4 处不合规锚点全在文末勘误段，是它引用的
     "旧版写坏的锚点"反例本身）。文档头部的"行号均为 2026-12-29 现行号"已补该日重取说明。
-  - 顺带发现两处既有缺陷，按硬规则 7 **只登记不顺手修**（已写入文末勘误段）：① §4 节末
-    `> 复核 COUNT` 仍写 `✅=101 ❌=1`，而该节表头与正文均已无 ❌；② 第 908 行
-    `FT/home.test.ts:68-80,107-` 以悬空尾横线结尾，机械尺解析不出末行号。
-  - **未写入 §4 的部分与理由**：审计的条数口径是"`openspec/specs/*/spec.md` 现文件机械计数且逐能力
-    相等"——§4 现 102 条 ≡ `openspec/specs/articles/spec.md` 实测 102 条（`grep -c` WHEN+THEN）。
-    而 R9 的 S9.10（+2 条）与 R10 的 S10.1–S10.4（+8 条）目前只在
-    `changes/add-summary-and-inline-writing-hints/specs/articles/spec.md` 里；现在就写清单行，
-    等于让审计声称一份 spec 里尚不存在的条目，并让"801 条"与 spec 实测脱钩。⇒ 该项余下部分随
-    4.1 合入一起做：合入后 §4 = **112 条**、全文 801 → **811**，spec 侧锚点同时取合入后的现行号。
-    届时要写的行已经准备好落点：R9 摘要面挂在 S9.2/S9.3/S9.4/S9.5 现有四行上（值域/形状/超限/审核），
-    R10 四场景的取证锚点是 `F/lib/writing-hints.ts` 全文、`FT/writing-hints.test.ts`、
-    `F/lib/assist-form.ts` 的 R10 段、`FT/assist-toggle.test.ts`、`F/components/ArticleForm.tsx:51-55`
-    与 `:191-`（开关与提示层渲染），全部沿用"无 DOM 单测"括注口径。
+  - **合入后补写已完成（与 4.1 同轮）**：§4 102 → **112 条**（实测清单行 112、✅ 112、❌ 0）、
+    全文 801 → **811 条**、清单 811 → **821 行**；WHEN/THEN 648 → **658**（WHEN 326 + THEN 332，其中
+    `articles` 56+56）。R9 摘要面**不另起场景行**——四条腿分别挂在 S9.2/S9.3/S9.4/S9.5 既有四行上
+    （形状／值域／超限／审核各一条腿）；新增行只有 S9.10（2 行）与 R10 的 S10.1–S10.4（8 行），
+    全部沿用"无 DOM 单测"括注：取证落在 `F/lib/writing-hints.ts` 全文（运行时零依赖）、
+    `F/lib/assist-form.ts` 的 R10 段与 `FT/writing-hints.test.ts`、`FT/assist-toggle.test.ts`，
+    组件面另有源码断言（`F/components/ArticleForm.tsx:51-55`／`152-156`／`194-196`／`212-223`／`253-260`）。
+    复跑文末第 3 步 ⇒ 清单 §1–§12 内 **1779 处锚点 / 2191 个行号区间，0 缺文件、0 越界**；
+    文首「统计」「取证口径」与文末「复核方法」第 3 步三处数值同步为该次数值。
+  - 补写时收紧 **4 处旧锚点跨度**（前三处不是行号位移，是旧写法本就指偏；越界的机械尺抓不到，
+    只有逐处核对内容才抓得到）：`BT/qa/AssistContractTest.java:533-566`→`533-562`（旧终点越进下一节注释）、
+    `BT/contract/ResponseShapeWhitelistTest.java:828-873`→`866-917`（旧区间把 facts 采集面 S13.7 用例整段圈进来，
+    而本次要引的摘要键集钉 `906-913` 原本还在区间外）、`BT/qa/AssistContractTest.java:458-483`→`458-478`
+    （旧终点落在 `names(...)` 助手上）；第 4 处是 spec 侧：R9 块整块替换后那句 `u:<sub>` 从 312 行下移到
+    **313** 行，文档里两处引用一并改。
+  - 上面"顺带发现两处既有缺陷"的第 ① 项**当时判断不足**：漏改的 `> 复核 COUNT` 不是 1 处而是 **4** 处
+    （§4 `✅=101 ❌=1`、§7 `✅=102 ❌=1`、§11 `✅=21 ❌=1`、§12 `✅=41 ❌=1`），四节的表头与正文在
+    `close-audit-gaps-2026-12-29` 翻绿后都已无 ❌——那次只翻了正文标记。本 change 只改自己必须触碰的
+    §4 那行（它正好是本次要扩条的那一行），§7/§11/§12 按规则 5/7 继续只登记。第 ② 项（§8 那处
+    `FT/home.test.ts:68-80,107-` 悬空尾横线）仍只登记；机械尺按"形状良好"整体不匹配它，因此不会被悄悄改坏。
+  - 新登记的口径缺口（**不在本 change 修**）：`openspec/specs/` 现有 **13** 个能力，`quality-gates`（8 条，
+    2026-12-29 由 `add-jacoco-coverage-gate` 合入）从未入本清单 ⇒ `specs/` 全量机械计数实为 **819** 条。
+    已在文首「统计」加限定句说明"逐能力相等"只对 §1–§12 那十二项成立，补 §13 需先为非产品能力
+    定取证口径，另开 change。
 
 ## 4. 归档（用户验收后）
 
-- [ ] 4.1 deltas 合入 `openspec/specs/articles/spec.md`：MODIFIED 块整块替换 R9（原 304-351 行区段），
+- [x] 4.1 deltas 合入 `openspec/specs/articles/spec.md`：MODIFIED 块整块替换 R9（原 304-351 行区段），
   ADDED 的 R10 追加至 Requirements 末尾
-- [ ] 4.2 人工同步两处非 Requirement 文本（delta 机制不覆盖）：`spec.md:39` In Scope 第⑥项改为
+  - 机械拼接不做人工重写：保留 spec 1–302 行 + delta 的 R9 块 + delta 的 R10 块。合入后**逐行对表**：
+    `spec.md` 第 305 行起到文件末尾，与 delta 去掉 `## MODIFIED`／`## ADDED` 两个节头后的内容
+    `difflib` 比对**完全相同**（唯一差异是文件末尾那个换行）。351 → **387 行**；`R9` 在 305、`R10` 在 360；
+    S9 场景 10 个、S10 场景 4 个；`grep -c` WHEN=**56**、THEN=**56** ⇒ 与 §4 补登后的 112 条逐能力相等。
+  - 两处需要判断的地方都按"delta 说什么就合什么"处理并登记：① delta 的 R9 标题仍是原名
+    （`（生成标题 / 推荐标签 / 润色）`），没随第四 kind 改名 ⇒ MODIFIED 整块替换照抄不改标题；
+    "标题少列一个 kind"属可改进项，不在合入时顺手改。② 第一遍拼接把 delta 的 `## ADDED Requirements`
+    节头一起带进了 spec（spec 文件不用 delta 语法），发现后删掉该行，再复跑上面的逐行对表才过。
+- [x] 4.2 人工同步两处非 Requirement 文本（delta 机制不覆盖）：`spec.md:39` In Scope 第⑥项改为
   "四 kind 建议 + 写作过程提示层 + 作者开关"；`spec.md:40-41` Out of Scope 改写为
   "不覆盖组件实现与视觉细节；R9 S9.9/S9.10 与 R10 收的是可判定的前端行为口径"
-- [ ] 4.3 目录移入 `openspec/changes/archive/2026-12-31-add-summary-and-inline-writing-hints/`
+  - §1 措辞与 delta 正文对齐：⑥ 收 R9 四 kind 建议 + R10 提示层与开关，并写明两者收的是**可判定的
+    前端行为口径**（纯函数输入输出、状态迁移、源码断言），不覆盖组件实现与视觉细节。
+  - 同步后复扫残留：`grep -n "三类建议|三 kind|三种 kind"` 在 `openspec/specs/articles/spec.md` **0 命中**，
+    `grep -n "kind ∈"` 只命中 307 行的四值一条 ⇒ §1 与 R9/R10 无半旧描述并存。
+  - 同轮更新 `openspec/specs/README.md` 的 `articles` 行（判例 `e077d02`/`f33acd2`/`854f72a`）：登记本次合入
+    内容 + 现 10 Requirement / 56 Scenario，并登记该表的既有漂移——它此前停在 2026-12-26，
+    `add-ai-writing-and-attraction-tools`（`ece0ec2`，2026-12-29）合入 R9 时漏更本行
+    （`git log -S "R9 发帖 AI 写作辅助"` 定位合入提交，`git log -- openspec/specs/README.md` 证明该提交未改此表）。
+- [x] 4.3 目录移入 `openspec/changes/archive/2026-12-30-add-summary-and-inline-writing-hints/`
   （按 `openspec/AGENTS.md`）
+  - `git mv` 整体移入（四个文件 design/proposal/tasks + `specs/articles/spec.md` 均以 `R` 记录，历史不断）。
+  - **登记与预案的偏差**：本行原写 `2026-12-31-…`，实际归档为 `2026-12-30-…`。归档目录名按 AGENTS.md
+    取**归档当日**，而非 tasks 起草时预写的日期；判例 `archive/2026-12-29-add-jacoco-coverage-gate/`
+    由合入提交 `854f72a`（2026-12-29）当日建立，`archive/2026-12-29-add-ai-writing-and-attraction-tools/`
+    同理（合入提交 `ece0ec2`，同日）。
+  - 归档后 `openspec/changes/` 下仅剩 `add-weekly-fact-auto-refresh`（§4–§9 未批准，本 change 不触碰）；
+    `scripts/check.sh` §3 会遍历 changes 目录结构，故归档后复跑统一门（结果记入提交信息与审计头部「统一门」行）。
 
 ## 未纳入本 change（发现即登记，不顺手做）
 

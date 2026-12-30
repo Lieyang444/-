@@ -36,9 +36,11 @@
 **In Scope：** ①`articles` 五个 CRUD 端点的现行契约（R1，回写）②文章评论的发布/回复/分页/作者软删
 （R2–R4）③文章投票（一人一票、赞踩互斥、可撤）与收藏（幂等）与"我的状态"（R5–R6）
 ④文章列表项与详情的三个实时计数（R7）⑤三条公开读的匿名放行登记与三把独立限流桶（R8）
-⑥发帖 AI 写作辅助 `POST /api/v1/ai/assist`（R9：三 kind 建议、零落库、采纳由用户决定）。
-**Out of Scope：** 前端任何渲染与 BFF 登记（后端 only；R9 只把 S9.9 的**采纳口径**收进规范，
-不覆盖组件实现）；articles 版"我的收藏"列表；`downCount` 外露；
+⑥发帖 AI 写作辅助 `POST /api/v1/ai/assist`（R9：四 kind 建议、零落库、采纳由用户决定）
+与编辑面的写作过程提示层、作者侧开关（R10：零模型调用、零配额、不参与发帖门）。
+**Out of Scope：** BFF 登记（后端 only 的原口径对 assist 的调用面仍然适用）与前端的渲染实现细节与
+视觉样式——R9 S9.9/S9.10 与 R10 收的是**可判定的前端行为口径**（纯函数输入输出、状态迁移、
+源码断言），不覆盖组件实现与视觉细节；articles 版"我的收藏"列表；`downCount` 外露；
 作者删他人评论；`articles` 加 `publishedAt`/`slug`/`sort`；`post` 包改名；posts 侧任何端点。
 **复用且不改：** `common/BodyFields`、`common/ApiException`、`common/Uuid7`、`common/PageResult`、
 `SlidingWindowRateLimiter` + `RateLimitGate`；`common/Paging`（本 change 由 `community/Paging`
@@ -300,46 +302,47 @@ PUT 成功返回 200 `{value}`；DELETE 成功返回 204 空体，且对"本来�
 #### Scenario: S8.6 键维度区分
 - **WHEN** 游客 A 与游客 B（不同 `X-Forwarded-For`）各自打读桶；登录用户 U 打满 `u:U`
 - **THEN** A 打满不影响 B；游客打满不影响 U（键规则 `ip:` 与 `u:` 互不影响）
-
 ### Requirement: R9 发帖 AI 写作辅助（生成标题 / 推荐标签 / 润色），建议不落库、人必须在环
 
-系统 SHALL 提供 `POST /api/v1/ai/assist` 为文章写作提供三类建议，`kind ∈ {title, tags, polish}`，
+系统 SHALL 提供 `POST /api/v1/ai/assist` 为文章写作提供四类建议，`kind ∈ {title, tags, polish, summary}`，
 请求体字段白名单为 `{kind, title, content}`（未登记字段 ⇒ 400 `UNKNOWN_FIELD`，判定先于业务校验）。
 该端点 SHALL 要求 access 认证（未登录 ⇒ 401 `AUTH_REQUIRED`），SHALL NOT 出现在任何匿名放行清单内。
 该端点 SHALL 是**纯无状态**的：SHALL NOT 写任何业务表、SHALL NOT 创建或修改 `articles` 行、
-SHALL NOT 写 `ai_query_log`（该表是问答能力的观测面，复用即污染其配额与观测口径），
+SHALL NOT 写 `ai_query_log`（该表是问答能力的观测面，复用即污染其配额与观测口径，design D8），
 调用审计 SHALL 走应用日志。
 系统 SHALL 使用**专属限流桶** `ai-assist-per-min`（默认 20/分，键为登录态 `u:<sub>`），
 SHALL NOT 复用 `article-read` / `article-comment` / `article-engagement` 任一桶。
 生成物在离开服务端之前 SHALL 全部通过审核（R7 同源 `ModerationService` 语义，fail-closed），
 SHALL NOT 把被裁或未能送审的文本回给客户端。
+四类建议 SHALL 共用上述全部前置（认证、白名单、限流、输入审、输出审、零落库）；
+`summary` SHALL NOT 获得任何一条前置的豁免，也 SHALL NOT 引入新桶、新配置键或新表。
 
 #### Scenario: S9.1 生成标题（条数与单条长度守卫在产出侧）
 - **WHEN** 已登录用户 POST `{kind:"title", content:"<8000 码点内的正文>"}`，供应商返回 4 条候选（其中 1 条 240 码点）
 - **THEN** 返回 200 且响应键集恰为 `{kind,titles}`；`titles` 长度 ≤3 且**每条 ≤200 码点**（与 R1 的 title 上限同值）；超限那条被丢弃而非原样回传（不得出现"采纳后被自家表单拒收"）
 
-#### Scenario: S9.2 三种 kind 的响应形状各自固定
-- **WHEN** 依次请求 `kind=title` / `kind=tags` / `kind=polish`（均合法）
-- **THEN** 三者响应键集分别恰为 `{kind,titles}` / `{kind,tags}` / `{kind,content}`；SHALL NOT 出现按 kind 混合的键集，也不得携带 `id`/`createdAt` 等暗示落库的键
+#### Scenario: S9.2 四种 kind 的响应形状各自固定
+- **WHEN** 依次请求 `kind=title` / `kind=tags` / `kind=polish` / `kind=summary`（均合法）
+- **THEN** 四者响应键集分别恰为 `{kind,titles}` / `{kind,tags}` / `{kind,content}` / `{kind,summary}`；SHALL NOT 出现按 kind 混合的键集（`summary` 请求不得同时回 `content`），也不得携带 `id`/`createdAt` 等暗示落库的键
 
 #### Scenario: S9.3 校验失败零生成调用
-- **WHEN** 分别提交：body 含未登记键 `model`；`kind:"summarize"`；`content` 为纯空白；`content` 长 8001 码点
-- **THEN** 依次 400 `UNKNOWN_FIELD` / `VALIDATION_FAILED`（`fieldErrors[].field=="kind"`）/ `VALIDATION_FAILED`（field=`content`）/ `VALIDATION_FAILED`（field=`content`）；四种情形对供应商的调用次数增量 SHALL 为 0
+- **WHEN** 分别提交：body 含未登记键 `model`；`kind:"tone"`；`content` 为纯空白；`content` 长 8001 码点
+- **THEN** 依次 400 `UNKNOWN_FIELD` / `VALIDATION_FAILED`（`fieldErrors[].field=="kind"`，其 `message` 逐一点名四个合法取值含 `summary`）/ `VALIDATION_FAILED`（field=`content`）/ `VALIDATION_FAILED`（field=`content`）；四种情形对供应商的调用次数增量 SHALL 为 0；`kind` 缺失或为 `null` 与 `kind:"tone"` 同判
 
 #### Scenario: S9.4 生成物全部超限按不可用处理，不回传超限文本
-- **WHEN** 供应商对 `kind=title` 返回的 3 条候选全部 >200 码点；或对 `kind=polish` 返回 >（输入上限 +200）码点的正文
-- **THEN** 502 `LLM_UNAVAILABLE`（生成物不可用），响应体 SHALL NOT 出现任何生成内容片段；SHALL NOT 返回 200 带超限建议
+- **WHEN** 供应商对 `kind=title` 返回的 3 条候选全部 >200 码点；或对 `kind=polish` 返回 >（输入上限 +200）码点的正文；或对 `kind=summary` 返回 >200 码点的摘要
+- **THEN** 502 `LLM_UNAVAILABLE`（生成物不可用），响应体 SHALL NOT 出现任何生成内容片段；SHALL NOT 返回 200 带超限建议；SHALL NOT 以"截断到上限"代替 502（截断回传等于把半句话当成品交给作者）
 
 #### Scenario: S9.5 审核 fail-closed 四态，均未审文本零回显
 - **WHEN** ①输入送审被拒；②输入审核端点不可用；③输入通过但**生成物**送审被拒；④生成物送审时端点不可用
-- **THEN** ①400 `MODERATION_REJECTED` 且供应商调用次数增量为 0；②503 `MODERATION_UNAVAILABLE`；③400 `MODERATION_REJECTED` 且响应不回显被裁生成内容；④503 `MODERATION_UNAVAILABLE` 且 `titles`/`tags`/`content` 任一建议键 SHALL NOT 出现在响应体中
+- **THEN** ①400 `MODERATION_REJECTED` 且供应商调用次数增量为 0；②503 `MODERATION_UNAVAILABLE`；③400 `MODERATION_REJECTED` 且响应不回显被裁生成内容；④503 `MODERATION_UNAVAILABLE` 且 `titles`/`tags`/`content`/`summary` 四个建议键任一 SHALL NOT 出现在响应体中（四种 kind 各自验一遍，`summary` 不得因"只是摘要"而绕过输出审）
 
 #### Scenario: S9.6 专属桶与写面预算互不挤占（并如实暴露全局耦合）
 - **WHEN** 同一用户 1 分钟内第 21 次调用 assist；随后 `POST /api/v1/articles` 发一篇合法文章；另一场景先把全局已认证写预算（`auth-write-per-min`）打满再调 assist
 - **THEN** 第 21 次 assist ⇒ 429 `RATE_LIMITED` + `Retry-After`；随后的发文章仍 201（专属桶不外溢到文章面）；而全局写预算打满时 assist 也 429——assist 是 POST，与所有写面共享全局桶是既有 filter 层结构（同 `ask`），本能力 SHALL 如实呈现该耦合而非声称预算完全隔离
 
 #### Scenario: S9.7 零落库（可证伪）
-- **WHEN** 连续成功调用三种 kind 各一次，随后逐表统计行数
+- **WHEN** 连续成功调用四种 kind 各一次，随后逐表统计行数
 - **THEN** `articles`、`ai_query_log`、`index_outbox` 三表行数与调用前逐表相等；`GET /api/v1/articles` 列表不因这些调用而变化
 
 #### Scenario: S9.8 推荐标签取值域限定在标签字典内，越界项丢弃而非报错
@@ -349,3 +352,36 @@ SHALL NOT 把被裁或未能送审的文本回给客户端。
 #### Scenario: S9.9 采纳由用户决定，AI 永不代用户发布
 - **WHEN** 用户在 `/articles/create` 点击"生成标题/推荐标签/润色"，前端收到建议
 - **THEN** 建议 SHALL 呈现在建议区且 `content`/`title`/`tags` 的表单 state SHALL NOT 因"生成"这一动作而改变；只有用户显式点采纳才写入 state；系统 SHALL NOT 自动提交表单、SHALL NOT 自动把 `status` 置为 `published`；提交按钮的禁用条件保持 R1 现状不因 AI 辅助而放宽
+
+#### Scenario: S9.10 摘要无表单落点：只进建议区，采纳也不改任何表单字段
+- **WHEN** 用户请求 `kind=summary` 并拿到 `{kind:"summary",summary:"…"}`；随后点该建议的"采纳"、再切换语言或改写正文后重新请求
+- **THEN** 摘要 SHALL 只呈现在建议区（可选中复制，供作者自行贴到站外摘要位）；`title`/`content`/`coverImage`/`tags` 四项 state SHALL NOT 因该次请求或该次采纳而改变（`articles` 无摘要列、R1 写体白名单不含 `summary`，写进任一字段都必然被自家 400 `UNKNOWN_FIELD` 拒收）；重新请求 SHALL 以新正文为准重新生成，SHALL NOT 复用上一次结果
+
+### Requirement: R10 写作过程提示层与作者侧开关：零模型调用、零配额、不参与发帖门
+
+系统 SHALL 在 `/articles/create` 编辑面提供**写作过程提示层**：由当前 `title`/`content`/`tags` 计算的
+本地启发式提示，随输入即时更新。该层 SHALL NOT 发起任何网络请求（SHALL NOT import 任何 fetch 门面），
+SHALL NOT 消耗 `ai-assist-per-min` 或 `auth-write-per-min` 任一配额；判定 SHALL 落在可单测的纯函数
+（`F/lib/writing-hints.ts`）内，提示文案 SHALL 走 copy 字典键（中英同源），SHALL NOT 在组件里硬编码。
+系统 SHALL 提供**作者侧开关**持久化记住"用/不用 AI 辅助"；关闭态 SHALL NOT 渲染建议区与提示层、
+SHALL NOT 发起 assist 请求。
+提示与开关 SHALL NOT 改变发帖流程：提交按钮的禁用条件 SHALL 与 R1/S9.9 完全一致，
+提示存在与否 SHALL NOT 阻止提交，切换开关 SHALL NOT 改变任何表单字段 state。
+本 Requirement 只规范**可判定的行为口径**（纯函数输入输出 + 源码断言 + 状态迁移），
+SHALL NOT 约束组件内部实现与视觉样式。
+
+#### Scenario: S10.1 提示层零网络、零配额（可证伪）
+- **WHEN** 在编辑页连续输入 20 次正文（每次触发提示重算），全程不点任何"生成"按钮；同时机械检查 `F/lib/writing-hints.ts` 的 import 清单
+- **THEN** 对 `/api/bff/ai/assist` 的请求次数增量为 **0**，`ai-assist-per-min` 与 `auth-write-per-min` 计数零变化；该文件 SHALL NOT 出现 `apiFetch`/`fetch(`/`XMLHttpRequest` 任一引用；关闭开关后同样为零请求
+
+#### Scenario: S10.2 提示项值域、阈值与条数上限固定
+- **WHEN** 依次构造：无标题且正文 80 码点；正文含一个 900 码点的单一 Markdown 块；`tags` 填 6 项；正文含 `TODO`；以及一篇标题齐、正文 600 码点、标签 3 项、无占位符的稿子
+- **THEN** 前四种分别命中 `noTitle`＋`shortBody`（正文 <120 码点）、`longBlock`（单块 >800 码点）、`tooManyTags`（>5，与 assist 的 `MAX_TAGS` 同源）、`placeholder`；第五种返回**空数组**（无问题不发提示，不硬凑一条）；任何输入下返回条数 SHALL ≤4 且 `warn` 排在 `info` 之前；同一输入两次调用返回逐项相等（纯函数，无随机、无时间依赖）
+
+#### Scenario: S10.3 开关只关建议面，不动发帖门（双向钉）
+- **WHEN** 同一份合法草稿，在开关**开启**与**关闭**两态下各判一次提交门；随后在关闭态下填写表单再切回开启态
+- **THEN** 两态的提交门判定逐次相等（提交按钮禁用条件不因开关而放宽或收紧）；切换 SHALL NOT 改变 `title`/`content`/`coverImage`/`tags` 任一 state；关闭态下建议区与提示层 SHALL NOT 渲染，且已展示的旧建议 SHALL 一并撤下（不留"看不见但仍生效"的残留）；开关选择 SHALL 在重新进入编辑页后仍成立（持久化）
+
+#### Scenario: S10.4 提示只提示，不代作者改一个字
+- **WHEN** 提示层给出 4 条提示（含 `shortBody`、`placeholder`）
+- **THEN** 所有表单字段 state 与提示出现前逐字段相等；SHALL NOT 因提示而自动调用任何 kind 的生成、自动裁剪正文、自动删除标签或自动提交；每条提示 SHALL 是文案键（渲染走 copy 字典），SHALL NOT 内嵌作者正文片段
