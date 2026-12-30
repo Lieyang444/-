@@ -69,7 +69,7 @@
   - GREEN：`config/MaxBodyFilter`（65,536B，Content-Length 快速路 + 流式计数；封套与 GlobalExceptionHandler 同形）。
   - 实录（2026-12-30）：RED 实测 **Tests run: 3 / Failures: 2**——两发超限体都进到了控制器，被字段白名单
     挡成 `400 UNKNOWN_FIELD`（Field 'pad' is not accepted），证明闸前确实零防线；multipart 回归那条先绿。
-    GREEN：`config/MaxBodyFilter`（order -149 紧随 CredentialPolicyFilter -150，在安全链前；作用域
+    GREEN（首版）：`config/MaxBodyFilter`（原设 order -149 紧随 CredentialPolicyFilter -150；作用域
     `/api/v1/**` + 写方法 + `application/json*`，multipart 放行）+ SecurityConfig 注册 ⇒
     `mvn -B test -Dtest=MaxBodyFilterTest -Djacoco.skip=true` **Tests run: 3 / Failures: 0 / Errors: 0**。
     超限异常走 `ApiException(413, PAYLOAD_TOO_LARGE)` 由 GlobalExceptionHandler 出标准封套，过滤器兜底直写同形；
@@ -80,12 +80,26 @@
     改挂安全链内 `JwtAuthFilter` 之后（design D3 已按实测改写）：401/429 仍先于 413，413 仍先于控制器/
     JSON 解析/Argon2（S4.1 零落库）；复跑全量 **Tests run: 672, Failures: 0, Errors: 0, Skipped: 6** +
     `All coverage checks have been met`。
-- [ ] 1.4 登录三面预算（H-4）
+- [x] 1.4 登录三面预算（H-4）
   - RED：同 IP×12 错邮箱序列 ⇒ 10×401 + 2×429 `RATE_LIMITED`(+Retry-After)；换 IP 预算独立；
     全局桶属性覆盖=2 时第 3 次尝试 429 且未进 Argon2（断言手段实录说明）。
   - GREEN：`RateLimitConfig` 两新桶（yml 阈值键 `login-ip-fail-per-15min: 10`、`login-attempts-per-min: 300`）；
     `AuthService.login` 判定序=全局→IP→(Argon2+email 桶)，IP 桶仅失败计数。
-  - 实录：
+  - 实录（2026-12-30）：RED 实测 **Tests run: 3 / Failures: 3**——第 11 发喷洒与全局覆盖第 3 发都落到
+    `401 INVALID_CREDENTIALS`（无新桶），证明三面预算缺位。首版 `@SpyBean` 在 Boot 4 / Spring 7 已移除，
+    改用 `org.springframework.test.context.bean.override.mockito.MockitoSpyBean`（实测确认）。
+    GREEN：`RateLimitConfig` + `loginIpFailLimiter`/`loginAttemptsLimiter`；`AuthService.login` 增加
+    `clientIp` 形参，判定序=全局 `tryAcquire("login:attempts")`（计全部）→ IP `checkLimit("ip:"+ip)`
+    （只计失败，两处 401 分支各 `record`）→ email 桶 → Argon2；`AuthController.login` 复用既有
+    `clientIp(request)` 传入（1.2 落地后自动切到 `ClientIp.of`）。S5.3 用 `@MockitoSpyBean PasswordHasher`
+    + `clearInvocations` + `verifyNoInteractions` 实证第 3 发零 Argon2（非靠耗时猜测）。
+    定向 `mvn -B test -Dtest=LoginBudgetTest,LoginGlobalBudgetTest -Djacoco.skip=true` ⇒
+    **Tests run: 3 / Failures: 0 / Errors: 0**。
+    **全量暴露的既有用例冲突与适配**：首轮全量 **675 例 1 红**——`AuthLoginTest.s2_4_bruteForceLimitAndReset`
+    在同一连接地址上连发 13 次失败（5+3+5），第 11 次撞上新 IP 桶 429；该用例测的是 account S2.4
+    的 email 桶清零语义，不该顺手打满地址桶。在 `AuthLoginTest.request` 按序号赋不同 `x-forwarded-for`
+    （回环对端经容器 valve 采信）隔离 IP 维度，401/429 断言一字未动；地址桶语义由 `LoginBudgetTest` 钉。
+    复跑全量 **Tests run: 675, Failures: 0, Errors: 0, Skipped: 6** + `All coverage checks have been met`。
 
 ## §2 中危
 

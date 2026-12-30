@@ -14,8 +14,13 @@ class AuthLoginTest extends AbstractIntegrationTest {
     private static final String LOGIN = "/api/v1/auth/login";
     private static final String PASSWORD = "correct-horse-9";
 
+    /** 连接地址序号：R5（H-4）新添 ip: 失败桶（10/15min），S2.4 的 email 桶用例须把 IP 维度隔离出去。 */
+    private int ipSeq;
+
     private Resp request(String url, String email, String password) throws Exception {
-        return sendBody("POST", url, "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
+        String ip = "198.51.100." + (++ipSeq % 200 + 1);
+        return sendBody("POST", url, "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}",
+                "x-forwarded-for", ip);
     }
 
     private void register(String email) throws Exception {

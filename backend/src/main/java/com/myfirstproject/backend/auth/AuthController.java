@@ -91,10 +91,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody String raw) {
+    public Map<String, Object> login(@RequestBody String raw, HttpServletRequest request) {
         JsonNode body = parseCredentialBody(raw);
+        // R5（H-4）：登录 IP 失败桶取连接地址；复用本控制器既有 clientIp() 口径（1.2 统一为 ClientIp.of）。
         AuthService.IssuedSession session = authService.login(
-                textField(body, "email"), textField(body, "password"));
+                textField(body, "email"), textField(body, "password"), clientIp(request));
         return sessionJson(session);
     }
 

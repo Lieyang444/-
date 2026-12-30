@@ -71,6 +71,8 @@ app:
   rate-limit:
     register-per-hour: 10        # S1.6 每 IP 注册次数/小时
     login-fail-per-15min: 5      # S2.4 每 email 失败次数/15min
+    login-ip-fail-per-15min: 10  # R5 每连接地址失败次数/15min（只计失败；H-4 防同出口多邮箱喷洒）
+    login-attempts-per-min: 300  # R5 登录全局尝试次数/分（计全部尝试，护 Argon2 CPU 顶棚）
     auth-write-per-min: 30       # R7 已认证写/用户/分
     read-per-min: 120            # R7 读/用户/分
     public-read-per-min: 120     # guides R8 公开读/分（登录=sub，匿名=IP）

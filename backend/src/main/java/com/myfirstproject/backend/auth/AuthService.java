@@ -43,17 +43,23 @@ public class AuthService {
     private final PasswordHasher hasher;
     private final JwtService jwt;
     private final SlidingWindowRateLimiter loginFailLimiter;
+    private final SlidingWindowRateLimiter loginIpFailLimiter;
+    private final SlidingWindowRateLimiter loginAttemptsLimiter;
     private final EmailVerificationService emailVerification;
     private final boolean emailVerificationRequired;
 
     public AuthService(JdbcTemplate jdbc, PasswordHasher hasher, JwtService jwt,
                        @Qualifier("loginFailLimiter") SlidingWindowRateLimiter loginFailLimiter,
+                       @Qualifier("loginIpFailLimiter") SlidingWindowRateLimiter loginIpFailLimiter,
+                       @Qualifier("loginAttemptsLimiter") SlidingWindowRateLimiter loginAttemptsLimiter,
                        EmailVerificationService emailVerification,
                        @Value("${app.email-verification.required:false}") boolean emailVerificationRequired) {
         this.jdbc = jdbc;
         this.hasher = hasher;
         this.jwt = jwt;
         this.loginFailLimiter = loginFailLimiter;
+        this.loginIpFailLimiter = loginIpFailLimiter;
+        this.loginAttemptsLimiter = loginAttemptsLimiter;
         this.emailVerification = emailVerification;
         this.emailVerificationRequired = emailVerificationRequired;
     }
@@ -96,10 +102,21 @@ public class AuthService {
     }
 
     /**
-     * R2：规范化 → 爆破限流 → 密码格式 → 凭据 → 双路径同封套 401（S2.2）→ 成功清零计数并开新族（S2.4/S2.6）。
-     * 限流只排在 email 规范化之后（键需要先算出来），其余一律在密码校验之前——S2.4"该 email 所有登录尝试一律 429"。
+     * R2 + R5（H-4）：三面预算 → 密码格式 → 凭据 → 双路径同封套 401（S2.2）→ 成功清零 email 计数并开新族（S2.4/S2.6）。
+     * 判定序 = 全局尝试桶（计全部）→ 连接地址失败桶（只计失败）→ email 失败桶（语义不变）→ Argon2。
+     * 前两道先于 email 规范化与密码散列：超限尝试连 Argon2 都烧不到（S5.3），
+     * 同出口对多邮箱喷洒在 email 桶各未触顶时就被地址桶截断（S5.1）。
      */
-    public IssuedSession login(String rawEmail, String rawPassword) {
+    public IssuedSession login(String rawEmail, String rawPassword, String clientIp) {
+        String ipKey = "ip:" + clientIp;
+        OptionalLong globalLimited = loginAttemptsLimiter.tryAcquire("login:attempts");
+        if (globalLimited.isPresent()) {
+            throw new RateLimitedException(globalLimited.getAsLong());
+        }
+        OptionalLong ipLimited = loginIpFailLimiter.checkLimit(ipKey);
+        if (ipLimited.isPresent()) {
+            throw new RateLimitedException(ipLimited.getAsLong());
+        }
         String email = validateEmail(rawEmail);
         OptionalLong limited = loginFailLimiter.checkLimit(email);
         if (limited.isPresent()) {
@@ -114,11 +131,13 @@ public class AuthService {
         if (rows.isEmpty()) {
             hasher.dummyVerify(rawPassword); // S2.2：未知 email 也烧一次 Argon2，抹平枚举时间差
             loginFailLimiter.record(email);
+            loginIpFailLimiter.record(ipKey);   // R5：地址桶只计失败
             throw invalidCredentials();
         }
         UserRow user = rows.get(0);
         if (!hasher.verify(rawPassword, user.passwordHash())) {
             loginFailLimiter.record(email);
+            loginIpFailLimiter.record(ipKey);
             throw invalidCredentials();
         }
         // R9 S9.5：凭据校验通过后才裁决状态，错密码恒 401 INVALID_CREDENTIALS（防账户状态枚举）

@@ -32,6 +32,19 @@ public class RateLimitConfig {
         return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(15), clock);
     }
 
+    // ===== harden-backend-for-public-launch R5（H-4）：登录面另两道预算 =====
+    @Bean
+    SlidingWindowRateLimiter loginIpFailLimiter(
+            @Value("${app.rate-limit.login-ip-fail-per-15min:10}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(15), clock);
+    }
+
+    @Bean
+    SlidingWindowRateLimiter loginAttemptsLimiter(
+            @Value("${app.rate-limit.login-attempts-per-min:300}") int limit, Clock clock) {
+        return new SlidingWindowRateLimiter(limit, Duration.ofMinutes(1), clock);
+    }
+
     @Bean
     SlidingWindowRateLimiter authWriteLimiter(
             @Value("${app.rate-limit.auth-write-per-min}") int limit, Clock clock) {
