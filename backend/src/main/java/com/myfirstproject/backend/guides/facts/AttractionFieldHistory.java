@@ -45,17 +45,29 @@ public class AttractionFieldHistory {
     /** 记一次字段写入。调用方负责"值真变了"（D7）与事务边界，本类只保证一行账落对。 */
     public void record(String attractionId, String field, String prevCanonicalJson, String newCanonicalJson,
             String factId, String runId, String actor, LocalDateTime appliedAt) {
+        // 回滚会把字段还原成"此前未填"，此时新值根本没有 canonical 串。valueHash 的口径是"写入后新值的
+        // sha256"，所以给它 JSON 的 null 字面量——`canonicalJson(NullNode)` 渲染出来也正是这 4 个字符，
+        // 两种写法在 D10 的值级比较里同形，不会出现"未填有两个 hash"。
         jdbc.update("INSERT INTO attraction_field_history"
                         + " (id, attractionId, field, prevValue, valueHash, factId, runId, actor, appliedAt)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                Uuid7.next(), attractionId, field, prevCanonicalJson, valueHash(newCanonicalJson), factId, runId,
+                Uuid7.next(), attractionId, field, prevCanonicalJson,
+                valueHash(newCanonicalJson == null ? "null" : newCanonicalJson), factId, runId,
                 actor, Timestamp.valueOf(appliedAt));
     }
 
-    /** 某轮的全部历史，最新在前——rollback {runId} 按此顺序倒序还原（D5 / tasks §3.6）。 */
+    /**
+     * 某轮的全部历史，最新在前——rollback {runId} 按此顺序倒序还原（D5 / tasks §3.6）。
+     *
+     * <p>序出自 V30 的单调 {@code seq}，<b>不是</b> {@code appliedAt}/{@code id}。理由不是"更精确"，是
+     * "那两列根本不构成序"：{@code appliedAt} 只到毫秒，一次 auto-accept 循环里两条历史几乎必然同值；
+     * 而 {@code Uuid7} 同毫秒内 {@code rand_a} 随机 ⇒ {@code id DESC} 在那个区间里与写入先后无关。
+     * 同一 runId 重跑时同一字段会有两条不同 {@code prevValue}，倒序抛硬币就把字段停在中间值上——
+     * 静默错值，且只在回滚这条路上坏（详见 {@code V30__attraction_field_history_seq.sql} 头部 ②）。
+     */
     public List<Entry> byRun(String runId) {
         return jdbc.query("SELECT id, attractionId, field, prevValue, valueHash, factId, runId, actor, appliedAt"
-                        + " FROM attraction_field_history WHERE runId = ? ORDER BY appliedAt DESC, id DESC",
+                        + " FROM attraction_field_history WHERE runId = ? ORDER BY seq DESC",
                 ENTRY, runId);
     }
 

@@ -21,10 +21,10 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
     void migrationsAppliedFromEmptyDatabase() {
-        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26/27/28/29：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
+        // 号位 1/2/3/5/7/8/9/11/12/13/14/15/16/18/20/21/22/23/25/26/27/28/29/30：V4/V6/V10/V17/V19/V24 是 dev 库种子（db/seed），test profile 钉回仅 migration 故缺席——缺口是设计而非漂移
         assertThat(flyway.info().applied()).extracting(i -> i.getVersion().getVersion())
                 .containsExactly("1", "2", "3", "5", "7", "8", "9", "11", "12", "13", "14", "15", "16", "18", "20",
-                        "21", "22", "23", "25", "26", "27", "28", "29");
+                        "21", "22", "23", "25", "26", "27", "28", "29", "30");
         assertThat(flyway.info().pending()).isEmpty(); // 全部成功落库，无待执行/失败残项
     }
 
@@ -1101,18 +1101,36 @@ class SchemaMigrationTest extends AbstractIntegrationTest {
                         + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_field_history'"
                         + " ORDER BY ORDINAL_POSITION"))
                 .extracting(r -> r.get("COLUMN_NAME") + ":" + r.get("COLUMN_TYPE") + ":" + r.get("IS_NULLABLE"))
+                // seq 由 V30 追加（ALTER ADD COLUMN 落在末位）：单调写入序，rollback 的"倒序"只认它
                 .containsExactly("id:char(36):NO", "attractionId:char(36):NO", "field:varchar(40):NO",
                         "prevValue:json:YES", "valueHash:char(64):NO", "factId:char(36):YES",
-                        "runId:varchar(40):NO", "actor:varchar(60):NO", "appliedAt:datetime(3):NO");
+                        "runId:varchar(40):NO", "actor:varchar(60):NO", "appliedAt:datetime(3):NO",
+                        "seq:bigint:NO");
 
         assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_field_history WHERE Key_name = 'idx_afh_target'"))
-                .as("回滚与 stale 都按「某景点某字段的最近一次」取行；id 收尾做同毫秒 tiebreaker（随 V27 idx_fact_status 判例）")
+                .as("stale 侧按「某景点某字段的最近一次」取行。注意：id 在这个索引里只是让索引变宽，"
+                        + "它不是同毫秒 tiebreaker——Uuid7 同毫秒内 rand_a 随机，id 序与写入序统计独立"
+                        + "（V28 头部原来那句是错的，§3.6 实测更正，真正的序在 V30 的 seq）")
                 .extracting(r -> String.valueOf(r.get("Column_name")))
                 .containsExactly("attractionId", "field", "appliedAt", "id");
         assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_field_history WHERE Key_name = 'idx_afh_run'"))
                 .as("rollback {runId} 要按轮取整批历史")
                 .extracting(r -> String.valueOf(r.get("Column_name")))
                 .containsExactly("runId", "appliedAt");
+        assertThat(jdbc.queryForList("SHOW INDEX FROM attraction_field_history WHERE Key_name = 'idx_afh_seq'"))
+                .as("MySQL 要求 AUTO_INCREMENT 列必须被索引，否则 V30 的 ALTER 直接报错——这条键是语法义务，"
+                        + "rollback 一次取整轮、不按 seq 做范围查")
+                .extracting(r -> String.valueOf(r.get("Column_name")))
+                .containsExactly("seq");
+        assertThat(jdbc.queryForList("SELECT COLUMN_DEFAULT, EXTRA FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attraction_field_history'"
+                        + " AND COLUMN_NAME = 'seq'"))
+                .as("单调性由 AUTO_INCREMENT 保证（不是应用层自增，两处写入口都不会漏号）")
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.get("COLUMN_DEFAULT")).isNull();
+                    assertThat(String.valueOf(r.get("EXTRA"))).contains("auto_increment");
+                });
 
         // D10：valueHash 是"值相同就不该再写一遍"的输入，不是幂等键——唯一约束会让回滚后的复现撞墙
         assertThat(jdbc.queryForList("SELECT INDEX_NAME, NON_UNIQUE FROM information_schema.STATISTICS"

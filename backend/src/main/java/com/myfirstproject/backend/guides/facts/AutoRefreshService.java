@@ -1,10 +1,12 @@
 package com.myfirstproject.backend.guides.facts;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.ApiException.FieldError;
 
@@ -57,6 +60,15 @@ public class AutoRefreshService {
     static final Set<String> AUTO_FIELDS = Set.of("openHours", "ticketPriceNote", "addressEn", "sourceLinks");
     /** 历史与账本上"谁干的"——与人工面 {@code operator:<sub>} 一眼可分（D5）。 */
     static final String ACTOR = "auto:refresh";
+    /**
+     * 回滚写的历史行挂在 {@code rollback:<runId>} 下（§3.6）。为什么不复用原 runId：
+     * {@link AttractionFieldHistory#byRun} 是"整轮还原"的唯一取数口，把还原行混进原轮次里，
+     * 第二次回滚就会去还原"上一次还原"，值在两态之间来回跳而账上看不出来。分开命名之后，
+     * 这次回滚自己也能被 {@code rollback:rollback:<runId>} 再撤掉——每一层都可撤销。
+     */
+    static final String ROLLBACK_PREFIX = "rollback:";
+    /** {@code runId} 上限＝列宽 {@code VARCHAR(40)} 减前缀；越界的输入以前会变成 MySQL 报错（500）。 */
+    static final int RUN_ID_MAX = 40 - ROLLBACK_PREFIX.length();
 
     /** 预算门（D4）属性名。每请求现读 {@code Environment}，判例同 {@code app.admin.user-ids}。 */
     static final String BUDGET_PER_ATTRACTION = "app.auto-refresh.budget.per-attraction-fields";
@@ -134,6 +146,117 @@ public class AutoRefreshService {
         view.put("attractions", (int) plans.stream().filter(p -> !p.apply().isEmpty())
                 .map(Plan::attractionId).distinct().count());
         return view;
+    }
+
+    /**
+     * 整轮回滚（tasks §3.6 / design D5）：把 {@code runId} 那一轮改过的字段按历史倒序还原回 {@code prevValue}。
+     *
+     * <p>它是 proposal 风险表第 1、2 行（源页改版一次污染多个公开景点 / 提错票价与开放时间）唯一的
+     * 缓解措施，所以判据按"能不能收场"来定，不按"实现方便"来定：
+     * <ul>
+     *   <li><b>倒序出自 V30 的 {@code seq}</b>（{@link AttractionFieldHistory#byRun}）。同一字段在一轮里
+     *       有两条不同 {@code prevValue} 时（同 runId 重跑就会出现），按 {@code id DESC} 倒序就是抛硬币，
+     *       抛错就把字段停在中间值上。</li>
+     *   <li><b>还原走 D7 同一条律</b>：现值已等于 {@code prevValue} ⇒ 不写、不入队、不记历史。
+     *       所以二次回滚必然 {@code reverted:0}，钮多点几遍不会白付重嵌成本。</li>
+     *   <li><b>还原后按 §3.5 那唯一一处判据入队</b>（{@link FactsService#enqueueIfPublished}）：
+     *       向量库不同步回旧值，"库里对了、检索里还是错的"是比错值更难查的事故；draft 景点回滚
+     *       则零入队（S7.1 末句在回滚侧同样成立，不得留成旁路）。</li>
+     *   <li><b>每个被碰到的景点只入队一次</b>，与采纳面"按景点不按字段"同口径。</li>
+     * </ul>
+     *
+     * <p>两条刻意不做：不写 {@code attraction_refresh_run}（回滚既不是"采到了"也不是"没采到"，
+     * 写进去就把 D9 的 {@code zeroRunStreak} 算歪）、不回退 {@code lastVerifiedAt}（复核章是
+     * "某时刻确实看过"的账，回滚不该让那次动作没发生）。代价如实登记：若那一轮之后人工又改过同一字段，
+     * 回滚会覆盖那次改动——但覆盖前那份值先落进还原行的 {@code prevValue}，没有任何一次改动不可恢复。
+     */
+    @Transactional
+    public Map<String, Object> rollback(JsonNode body) {
+        String runId = requireRunId(body);
+        List<AttractionFieldHistory.Entry> entries = history.byRun(runId);
+        if (entries.isEmpty()) {
+            // 与 S14.6 同形：拿不到可还原的历史就是"这个 runId 不存在"，不是"什么都不做也算成功"
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found.");
+        }
+        String actor = "operator:" + AuthContext.require().sub();   // 回滚是人按的钮，账上要分得清
+        String undoRunId = ROLLBACK_PREFIX + runId;
+        LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
+
+        int reverted = 0;
+        Set<String> touched = new LinkedHashSet<>();
+        for (AttractionFieldHistory.Entry e : entries) {
+            // prevValue 列是 JSON 列：MySQL 存进去就重新渲染（冒号后补空格、按键长排键序），读回来
+            // 已经不是当初写入的那串 canonical。拿它直接和 currentCanonical 比就是"紧凑串 vs 带空格串"，
+            // 恒不等 ⇒ 每次回滚都把每个字段再写一遍、再入一次队（D7 在这条路上形同不存在）。
+            // 所以先解析、再按同一套 canonical 化，两侧同形才可比。NULL 专指"此前未填"。
+            JsonNode prevNode = e.prevValue() == null ? null : OM.readTree(e.prevValue());
+            String target = prevNode == null ? null : canonicalJson(prevNode);
+            String current = currentCanonical(e.field(), e.attractionId());
+            if (Objects.equals(current, target)) {
+                continue;                                              // D7：已经是这个值了
+            }
+            writeRestored(e.field(), e.attractionId(), prevNode);
+            history.record(e.attractionId(), e.field(), current, target, null, undoRunId, actor, at);
+            reverted++;
+            touched.add(e.attractionId());
+        }
+        for (String attractionId : touched) {
+            facts.enqueueIfPublished(attractionId);
+        }
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("reverted", reverted);
+        return view;
+    }
+
+    /**
+     * 该字段现在的 canonical 值，口径与 {@link #prevNext} <b>必须逐字一致</b>——两边的形不同，
+     * D7 那条 {@code Objects.equals} 就恒为 false，"已经是旧值了就别再写一遍"会退化成每次都写。
+     * 故 {@code sourceLinks} 走同一个 {@link #currentLinks}，空数组在两侧都算 {@code null}。
+     */
+    private String currentCanonical(String field, String attractionId) {
+        if ("sourceLinks".equals(field)) {
+            ArrayNode current = currentLinks(attractionId);
+            return current.isEmpty() ? null : canonicalJson(current);
+        }
+        if ("openHours".equals(field)) {
+            String raw = first("SELECT openHours FROM attractions WHERE id = ?", attractionId);
+            return raw == null || raw.isBlank() ? null : canonicalJson(OM.readTree(raw));
+        }
+        String raw = first("SELECT " + field + " FROM attractions WHERE id = ?", attractionId);
+        return raw == null ? null : canonicalJson(text(raw));
+    }
+
+    /**
+     * 写回旧值。三种列三种形，这是 §3.6 里唯一不得不分叉的地方，逐条说明：
+     * {@code openHours} 是 JSON 列，直接写 canonical JSON 文本（MySQL 自己定存储与渲染，还原前后
+     * 同一渲染器 ⇒ 可比逐字节）；文本列存的是 {@code prevValue} 那层 JSON 字符串节点，要解码回裸文本；
+     * {@code guide.sourceLinks} 是 <b>NOT NULL</b> 列，"此前未填"在这一列上的物化形态只能是空数组。
+     */
+    private void writeRestored(String field, String attractionId, JsonNode prev) {
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC));
+        if ("sourceLinks".equals(field)) {
+            String guideId = first("SELECT id FROM attraction_guides WHERE attractionId = ?"
+                    + " ORDER BY createdAt LIMIT 1", attractionId);
+            if (guideId == null) {
+                // guide 行被删过 ⇒ 这一列无处可落。不静默跳过：那等于回滚报成功而值没回去
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.",
+                        List.of(new FieldError("attractionId",
+                                "This attraction has no guide row, so sourceLinks has nowhere to land.",
+                                "FACT_NOT_MATCHED")));
+            }
+            jdbc.update("UPDATE attraction_guides SET sourceLinks = ?, updatedAt = ? WHERE id = ?",
+                    prev == null ? "[]" : prev.toString(), now, guideId);
+            return;
+        }
+        if ("openHours".equals(field)) {
+            jdbc.update("UPDATE attractions SET openHours = ?, updatedAt = ? WHERE id = ?",
+                    prev == null ? null : prev.toString(), now, attractionId);
+            return;
+        }
+        // 文本列存的是 JSON 的字符串节点（带引号、带转义），必须解码回裸文本，否则票价前面会多一对引号
+        jdbc.update("UPDATE attractions SET " + field + " = ?, updatedAt = ? WHERE id = ?",
+                prev == null ? null : prev.asString(), now, attractionId);
     }
 
     /**
@@ -257,12 +380,7 @@ public class AutoRefreshService {
     private String[] prevNext(String field, String attractionId, JsonNode value, String sourceUrl,
             String sourceTitle) {
         if ("sourceLinks".equals(field)) {
-            String raw = first("SELECT sourceLinks FROM attraction_guides WHERE attractionId = ?"
-                    + " ORDER BY createdAt LIMIT 1", attractionId);
-            ArrayNode current = OM.createArrayNode();
-            if (raw != null && !raw.isBlank()) {
-                OM.readTree(raw).forEach(current::add);
-            }
+            ArrayNode current = currentLinks(attractionId);
             for (JsonNode link : current) {
                 if (sourceUrl.equals(link.path("url").asString())) {
                     return new String[] {canonicalJson(current), canonicalJson(current)};
@@ -282,6 +400,24 @@ public class AutoRefreshService {
         }
         String raw = first("SELECT " + field + " FROM attractions WHERE id = ?", attractionId);
         return new String[] {raw == null ? null : canonicalJson(text(raw)), canonicalJson(text(value.asString()))};
+    }
+
+    /**
+     * guide 行上现有的出处数组（无 guide 行 / 列为空 ⇒ 空数组）。取 guide 行的规则恒是
+     * "最早建的那一行"（{@code ORDER BY createdAt LIMIT 1}），与 {@link #writeRestored} 写回的
+     * 那一行同源——两侧各挑一行的话，一周里改 A 行、回滚写 B 行，值会去了别处。
+     */
+    private ArrayNode currentLinks(String attractionId) {
+        String raw = first("SELECT sourceLinks FROM attraction_guides WHERE attractionId = ?"
+                + " ORDER BY createdAt LIMIT 1", attractionId);
+        ArrayNode current = OM.createArrayNode();
+        if (raw != null && !raw.isBlank()) {
+            JsonNode parsed = OM.readTree(raw);
+            if (parsed.isArray()) {
+                parsed.forEach(current::add);
+            }
+        }
+        return current;
     }
 
     private String first(String sql, Object arg) {
@@ -323,7 +459,13 @@ public class AutoRefreshService {
         if (runId == null || !runId.isString() || runId.asString().isBlank()) {
             throw invalid(List.of(new FieldError("runId", "Must be the job's runId (see docs/collect/runs/).")));
         }
-        return runId.asString();
+        String s = runId.asString();
+        if (s.length() > RUN_ID_MAX) {
+            // 列是 VARCHAR(40)，回滚还要在它前面挂 "rollback:" 前缀。裁在这儿，而不是让 MySQL 替你决定截断
+            throw invalid(List.of(new FieldError("runId",
+                    "runId must be at most " + RUN_ID_MAX + " characters.")));
+        }
+        return s;
     }
 
     private static List<String> requireIds(JsonNode body) {

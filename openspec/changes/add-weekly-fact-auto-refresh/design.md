@@ -58,7 +58,7 @@ V29__attraction_facts_auto_status.sql   ← §3.4 落地时新增（不在最初
 新端点（全部走既有 admin 门；错误码零新增，只复用 UNKNOWN_FIELD / VALIDATION_FAILED，
         新增一枚 409 AUTO_REFRESH_BUDGET_EXCEEDED 并登记进 specs/error-codes.md）
   POST /api/v1/admin/attractions/facts/auto-accept
-       body {ids:[uuid…≤50], runId:"<与作业侧同名>"}
+       body {ids:[uuid…≤50], runId:"<与作业侧同名>", roster:[attractionId…]（U4 已裁；roster 随 §3.7 落）}
        200 {applied:<字段数>, skipped:<未变字段数>, attractions:<景点数>}
        409 AUTO_REFRESH_BUDGET_EXCEEDED {budget, attempted}（整轮零写入）
        404/400 与 R14 S14.6/S14.3 同口径（候选不存在、新景点候选未对齐 → 拒）
@@ -76,6 +76,7 @@ V29__attraction_facts_auto_status.sql   ← §3.4 落地时新增（不在最初
 - **U1 `stale` 口径**：**已裁决（2026-12-29，方案①）**——判据、算例与它带来的新表见 **D9**；`N` 的具体值随 §6.2 实测定。spec 文本随 §5.1 delta 归档时合入，不提前写进 `openspec/specs/`。
 - **U2 预算数值**：单景点每轮最多改几个字段、全局最多几个。tasks §6.2 用 20 个官方源实测一轮后定，**不得拍脑袋**（定太松等于 D4 没做，太紧则换季时整轮被拒）。
 - **U3 20 个 slug 与各自的官方来源 URL**：**已裁决为"手工钉死"**。库内基线（实测 `backend/src/main/resources/db/seed/V4__seed_content.sql:23-59`）：`attractions` 共 **34 处 / 8 城，34 行 status 全为 `published`**（无 draft ⇒ 自动面写入必然走 S7.1 的入队分支，不存在"改了但没入队"的态）。TOP20 只能从这 34 个 slug 里选；库外景点一律 `out-of-scope-new-spot`（R14 S14.3 拒新景点候选，建景点是人的事）。候选清单与逐源可采性实测见下节。
+- **U4 `skipped` 轮次行的 roster 从哪来**（§3.4 实现期发现，非原始计划项）：**已裁决（2026-12-29，方案①：`auto-accept` 带 roster）**。问题：D9 的 `zeroRunStreak` 要数"连续几轮没采到"，而 `auto-accept` 只收到"有候选的 ids"，不知道本轮 19 席里谁空手（实测 §1.2：八达岭/迪士尼/西湖 3 席结构性空手）⇒ `skipped` 轮次行服务端根本写不出来。落法：请求体增 `roster:[attractionId…]`＝本轮全名单，凡在 `roster` 而不在候选里的席位，服务端自己写 `skipped` 行。选它的理由：**一次调用一份真相、与采纳同事务**，不会出现"采纳成功但账没记上"。放弃的两种：另开 `refresh-report` 端点＝两次事务两笔账（漏报就少算一周，得再造幂等）；服务端拿 `attractions` 的 published 全集当 roster＝把作业侧事实搬进服务端（实测库内 34 席 vs 计划 19 席，会凭空误判 15 席空手，换季调名单时也没人签字）。**代价如实登记**：① `auto-accept` 请求形状变化 ⇒ 要重生成契约快照与 `AUTO_ACCEPT_FIELDS` 白名单；② 漏传 `roster`＝streak 永不累加，这条"作业侧诚实"的新义务 SHALL 写进 §5.1 的 delta 与 `docs/collect/README.md`，且实现要能区分"没传 roster"（不写 skipped）与"传了但席位空手"（写）——不得把缺字段读成全席空手。实现随 §3.7（与 `refresh-status` 暴露 `zeroRunStreak` 同批，二者是同一份状态的两侧）。
 
 ## U3 候选清单与可采性实测（tasks §1.1–§1.3 产出）
 

@@ -31,6 +31,8 @@ public class AdminFactsController {
     static final Set<String> REJECT_FIELDS = Set.of("reason");
     /** add-weekly-fact-auto-refresh §3：自动面入参只有候选集与轮次号，其余键一律 UNKNOWN_FIELD。 */
     static final Set<String> AUTO_ACCEPT_FIELDS = Set.of("ids", "runId");
+    /** §3.6 回滚面只认轮次号——"顺手多传一个字段名只回滚它"会把一键撤销变成另一次逐字段改写。 */
+    static final Set<String> ROLLBACK_FIELDS = Set.of("runId");
 
     private final FactsService service;
     private final AutoRefreshService autoRefresh;
@@ -59,11 +61,28 @@ public class AdminFactsController {
      * 自动采纳一轮（add-weekly-fact-auto-refresh R15 / §3）。仍走同一道 admin 门与同一套体分诊，
      * 判定序不变：429 → MALFORMED → UNKNOWN_FIELD → 逐条校验。
      */
+    @ApiResponse(responseCode = "404", description = "候选不存在（NOT_FOUND，与 R14 S14.6 同口径；"
+            + "§3.4 的 AutoRefreshRejectionsTest 已坐实其形状）。")
     @ApiResponse(responseCode = "409", description = "整轮超预算：AUTO_REFRESH_BUDGET_EXCEEDED，"
             + "data 给 {scope, budget, attempted}（design D4）。整轮零写入，拒写本身记进轮次表。"
             + "注解只描述不规定，状态码仍由业务代码抛出。")
     @PostMapping("/auto-accept")
     public Map<String, Object> autoAccept(@RequestBody String raw) {
         return autoRefresh.autoAccept(BodyFields.parse(raw, AUTO_ACCEPT_FIELDS));
+    }
+
+    /**
+     * 整轮回滚（add-weekly-fact-auto-refresh D5 / tasks §3.6）：把 {@code runId} 那一轮改过的字段
+     * 按历史倒序还原回改前值，再按同一道 S7.1 门入队（向量库同步回旧值）。
+     *
+     * <p>它与 {@code /{id}/accept} 是<b>相反方向</b>的两条通路，共用同一道 admin 门与同一套体分诊。
+     * 只认 {@code runId}：给它挑字段的能力，等于把"一键撤销这一轮"降级成"再来一次逐字段改写"，
+     * 而那正是回滚要收拾的东西。
+     */
+    @ApiResponse(responseCode = "404", description = "该 runId 没有任何可还原的历史（NOT_FOUND，"
+            + "与 R14 S14.6 未知 id 同口径）——不回滚任何东西也不是成功。")
+    @PostMapping("/rollback")
+    public Map<String, Object> rollback(@RequestBody String raw) {
+        return autoRefresh.rollback(BodyFields.parse(raw, ROLLBACK_FIELDS));
     }
 }

@@ -208,14 +208,7 @@ public class FactsService {
                         ? new Object[] {java.sql.Date.valueOf(verified), Timestamp.valueOf(nowTs()), guideId}
                         : new Object[] {java.sql.Date.valueOf(verified), mergedLinks,
                                 Timestamp.valueOf(nowTs()), guideId});
-        // S7.1 末句：draft/offline 态 SHALL NOT 产生 outbox 行。admin PATCH 早就是这个判据
-        // （AdminContentService.patchAttraction），采纳面此前无条件入队 ⇒ 一个草稿景点的事实正文会被
-        // 消费者嵌进 doc_embeddings、从此可被检索引用——那是 specs/articles「draft 零泄漏」口径的旁路。
-        // 判据放在这一层，人工面与自动面（§3.5 复用同一条实现）一次收敛，不各写一份。
-        if ("published".equals(jdbc.queryForObject("SELECT status FROM attractions WHERE id = ?",
-                String.class, row.attractionId()))) {
-            outbox.enqueue("attraction", row.attractionId(), "UPSERT");
-        }
+        enqueueIfPublished(row.attractionId());
 
         LocalDateTime now = nowTs();
         jdbc.update("UPDATE attraction_facts SET status = 'accepted', appliedFields = ?, appliedAt = ?,"
@@ -227,6 +220,25 @@ public class FactsService {
         view.put("status", "accepted");
         view.put("applied", apply);
         return view;
+    }
+
+    /**
+     * S7.1 末句的唯一判据所在：draft/offline 态内容 SHALL NOT 产生任何 {@code index_outbox} 行。
+     *
+     * <p>§3.5 之前采纳面是<b>无条件</b>入队的，于是库里存在一处 draft 零泄漏口径的旁路：给草稿景点
+     * 写一次事实 ⇒ 消费者把这份尚未发布的正文嵌进 {@code doc_embeddings}、从此可被检索引用。
+     * 判据写成这一个方法，是因为 §3.6 的<b>回滚</b>也要入队（还原后的旧值同样得同步回向量库）——
+     * D3 禁的是"口径复制成两套"，不是"多一个调用方"；调用方多一个而判据只有一个，才是可审的形态。
+     *
+     * <p>{@code op} 恒为 {@code UPSERT}、{@code version} 单调 +1 的口径在 {@link IndexOutbox} 里：
+     * 全仓对 {@code index_outbox} 的 INSERT 语句只许出现在那一处（{@code AutoRefreshOutboxTest}
+     * 用源码扫描钉死，它按字面匹配，连注释也算——所以这里刻意不把那条 SQL 原样抄一遍）。
+     */
+    public void enqueueIfPublished(String attractionId) {
+        if ("published".equals(jdbc.queryForObject("SELECT status FROM attractions WHERE id = ?",
+                String.class, attractionId))) {
+            outbox.enqueue("attraction", attractionId, "UPSERT");
+        }
     }
 
     /** 白名单裁决（UNKNOWN_FIELD 短路）＋"候选里必须真有这个值"（VALIDATION_FAILED，S14.1）。 */

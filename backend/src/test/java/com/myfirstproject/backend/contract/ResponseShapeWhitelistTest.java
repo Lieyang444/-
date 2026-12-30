@@ -777,13 +777,39 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(rejected.status()).as(rejected.body()).isEqualTo(200);
         assertThat(keys(json(rejected.body()))).containsExactly("id", "status", "reason");
 
-        // 裁决完成后读面仍零新键：此时 openHours/ticketPriceNote 已落业务列，本就该可见
+        // ---- add-weekly-fact-auto-refresh §3.1/§3.6：自动面两侧的响应键集也钉在本类 ----
+        // 自动采纳三键、回滚一键。回滚若"顺手"多放一个 attractionIds 或改前/改后对照，
+        // 等于把 attraction_field_history 整张审计表投影成响应面——键集差集对新键必红，扫敏感词不会。
+        String jitterSha = new SnapshotStore("docs/collect/snapshots")
+                .read(JITTER_SNAPSHOT).orElseThrow().sha256();
+        Resp third = sendBody("POST", FACTS + "/import", "{\"facts\":[{\"attractionId\":\"" + attrId + "\","
+                + "\"sourceKind\":\"official\",\"sourceUrl\":\"https://www.dpm.org.cn/Visit.html\","
+                + "\"sourceTitle\":\"参观服务_故宫博物院\",\"capturedAt\":\"2026-01-12T01:02:03.456Z\","
+                + "\"snapshotPath\":\"" + JITTER_SNAPSHOT + "\",\"snapshotSha\":\"" + jitterSha + "\","
+                + "\"extractor\":\"run.mjs@test\",\"fields\":{\"ticketPriceNote\":{\"value\":\"大门票 淡季 40 元\","
+                + "\"evidence\":\"08:30 开馆\"}}}]}", auth, bearer);
+        assertThat(third.status()).as(third.body()).isEqualTo(200);
+        String autoId = jdbc.queryForObject("SELECT id FROM attraction_facts ORDER BY createdAt DESC,"
+                + " id DESC LIMIT 1", String.class);
+
+        Resp auto = sendBody("POST", FACTS + "/auto-accept",
+                "{\"ids\":[\"" + autoId + "\"],\"runId\":\"shape-run\"}", auth, bearer);
+        assertThat(auto.status()).as(auto.body()).isEqualTo(200);
+        assertThat(keys(json(auto.body()))).containsExactly("applied", "skipped", "attractions");
+
+        Resp rolled = sendBody("POST", FACTS + "/rollback", "{\"runId\":\"shape-run\"}", auth, bearer);
+        assertThat(rolled.status()).as(rolled.body()).isEqualTo(200);
+        assertThat(keys(json(rolled.body()))).containsExactly("reverted");
+
+        // 裁决/自动采纳/回滚都走完了，读面仍零新键：此时 openHours/ticketPriceNote 已落业务列，本就该可见
         assertThat(readSurfaceKeys()).isEqualTo(before);
     }
 
     private static final String FACTS = "/api/v1/admin/attractions/facts";
     private static final String SNAPSHOT = "fixture/official__www.dpm.org.cn__visit.txt";
     private static final String OTA_SNAPSHOT = "fixture/ota__you.ctrip.com__sight__beijing1__1.txt";
+    /** 同一官方页只多一行天气 ⇒ sha 变、正文里的证据句一字未动（§1.2 实测的跨天抖动形状）。 */
+    private static final String JITTER_SNAPSHOT = "fixture/official__www.dpm.org.cn__visit-shajitter.txt";
 
     /** 三个公开读面的全部键名（递归、含嵌套），按面分组——S13.7 的"键集不变"以此比对。 */
     private java.util.Map<String, java.util.Set<String>> readSurfaceKeys() throws Exception {
