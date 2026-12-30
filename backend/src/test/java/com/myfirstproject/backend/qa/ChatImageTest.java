@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
 
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 
@@ -320,5 +322,54 @@ class ChatImageTest extends AbstractIntegrationTest {
                 "authorization", "Bearer " + access.get());
         assertThat(foreign.status()).isEqualTo(404);
         assertThat(json(foreign.body()).path("code").asText()).isEqualTo("IMAGE_NOT_FOUND");
+    }
+
+    // ---- harden-backend-for-public-launch R7（M-6）：头部维度预算，全量解码之前拒解压炸弹 ----
+
+    @Test
+    @DisplayName("S7.1 IHDR 声明 10001×10001 的 33B PNG ⇒ 413 IMAGE_TOO_LARGE 且零落库")
+    void boundaryDimensionBombRejectedBeforeFullDecode() throws Exception {
+        register("dim-edge");
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM chat_images", Integer.class);
+
+        Resp res = upload(pngWithIhdr(10_001, 10_001), "bomb-edge.png");
+
+        assertThat(res.status()).as(res.body()).isEqualTo(413);
+        assertThat(json(res.body()).path("code").asString()).isEqualTo("IMAGE_TOO_LARGE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_images", Integer.class)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("S7.1 单边未越界但总像素 7000×7000=49M > 40M ⇒ 同样 413 IMAGE_TOO_LARGE")
+    void totalPixelBudgetRejectedBeforeFullDecode() throws Exception {
+        register("dim-px");
+
+        Resp res = upload(pngWithIhdr(7_000, 7_000), "bomb-pixels.png");
+
+        assertThat(res.status()).as(res.body()).isEqualTo(413);
+        assertThat(json(res.body()).path("code").asString()).isEqualTo("IMAGE_TOO_LARGE");
+    }
+
+    /** 合法 PNG signature + IHDR（头 33B、无 IDAT/IEND）：只为让 reader 读到声明维度，不触发全量像素解码。 */
+    private static byte[] pngWithIhdr(int width, int height) {
+        ByteArrayOutputStream ihdr = new ByteArrayOutputStream();
+        ihdr.writeBytes("IHDR".getBytes(StandardCharsets.US_ASCII));
+        for (int v : new int[]{width, height}) {
+            ihdr.write((v >>> 24) & 0xFF);
+            ihdr.write((v >>> 16) & 0xFF);
+            ihdr.write((v >>> 8) & 0xFF);
+            ihdr.write(v & 0xFF);
+        }
+        ihdr.writeBytes(new byte[]{8, 2, 0, 0, 0}); // 8-bit RGB, deflate, adaptive, no interlace
+        CRC32 crc = new CRC32();
+        crc.update(ihdr.toByteArray());
+        long c = crc.getValue();
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        out.writeBytes(new byte[]{0, 0, 0, 13});
+        out.writeBytes(ihdr.toByteArray());
+        out.writeBytes(new byte[]{(byte) (c >>> 24), (byte) (c >>> 16), (byte) (c >>> 8), (byte) c});
+        return out.toByteArray();
     }
 }

@@ -121,8 +121,17 @@
   posts?page=10000 仍 200）；首跑末条误断响应键 `items`（实为 `data.list`，读 PostsFeedResponse 后修断言）。
   定向 `PagingTest` 5 例 + `PagingCeilingTest` 3 例 = **8/8 绿**；
   全量 `mvn -B test` ⇒ **Tests run: 680, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
-- [ ] 2.3 图片解码维度预算（M-6）：头部判定边 ≤10,000、总像素 ≤40M ⇒ 413 `IMAGE_TOO_LARGE`。
-  RED：手拼 IHDR=10001×10001 的 PNG ⇒ 413 且零落库；正常小图回归。实录：
+- [x] 2.3 图片解码维度预算（M-6）：头部判定边 ≤10,000、总像素 ≤40M ⇒ 413 `IMAGE_TOO_LARGE`。
+  RED：手拼 IHDR=10001×10001 的 PNG ⇒ 413 且零落库；正常小图回归。
+  实录（2026-12-30）：RED 实测 `ChatImageTest` **12 例 2 红**——两枚 33B 头炸弹（IHDR 10001×10001 与
+  7000×7000=49M）都落到 `400 INVALID_IMAGE`（旧链在 `ImageIO.read` 才拒，真解压炸弹会 OOM），
+  10 条正常图用例先绿（小图回归基线）。GREEN：`ChatImageService.assertDimensionsWithinBudget`
+  在 magic 之后、`ImageIO.read` 之前用 `ImageReader.getWidth(0)/getHeight(0)` 只读头部，
+  任一边 >10,000 或乘积 >40,000,000 ⇒ 413 `IMAGE_TOO_LARGE`；无 reader/`IOException` 沿用既有 400。
+  踩坑登记：`javax.imageio.ImageInputStream` 包名实为 `javax.imageio.stream.*`，maven-compiler 增量编译
+  未及时重编旧 class 导致运行期出现 `Unresolved compilation problem` 500；`mvn clean` 全量编译后定位真因。
+  定向 `ChatImageTest` **12/12 绿**（含两枚炸弹零落库 + 正常 png/jpeg 全绿）；
+  全量 `mvn -B test` ⇒ **Tests run: 682, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
 - [ ] 2.4 coverImage / coverUrl scheme 白名单（M-7）：PostService `coverImage` 与 admin `coverUrl` 钉 `^https://`。
   RED：`javascript:`/`data:` ⇒ 400（field 各就各位）；https/缺省回归；seed/测试现值复扫贴实录。实录：
 - [ ] 2.5 日志脱敏扩展 + 栈纪律（M-8）：LogRedactor 键表 +7 键；7 处整栈点改类名（+redacted 文本）。

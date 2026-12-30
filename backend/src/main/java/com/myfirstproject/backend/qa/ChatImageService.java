@@ -3,13 +3,17 @@ package com.myfirstproject.backend.qa;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.Uuid7;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -28,6 +32,9 @@ public class ChatImageService {
     }
 
     static final long MAX_BYTES = 10L * 1024 * 1024; // S5.1 上限 10MB
+    /** R7（M-6）：只读头部维度预算——任一边 ≤10,000 且总像素 ≤40M（40MP×4B≈160MB 峰值堆可控）。 */
+    private static final int MAX_DIMENSION = 10_000;
+    private static final long MAX_PIXELS = 40_000_000L;
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
 
     private final JdbcTemplate jdbc;
@@ -50,6 +57,7 @@ public class ChatImageService {
                     "IMAGE_TOO_LARGE", "Image exceeds the 10 MB limit.");
         }
         String mime = magicMime(bytes); // 不合规直接 400；mime 只由此出
+        assertDimensionsWithinBudget(bytes); // R7：只读头部，全量解码前掐死解压炸弹
         try {
             if (ImageIO.read(new ByteArrayInputStream(bytes)) == null) {
                 throw invalid(); // magic 对但流不可解码（截断/伪造头）
@@ -93,6 +101,37 @@ public class ChatImageService {
             }
         }
         throw invalid();
+    }
+
+    /**
+     * R7（M-6）：用 ImageReader 的 {@code getWidth(0)/getHeight(0)} 只读图像头部声明维度，
+     * 不做像素解码——60000² 一类解压炸弹的字节体积极小，按字节闸根本拦不住。
+     * 无可用 reader / 头部不可读沿用既有 400 INVALID_IMAGE 分支；越界复用 413 IMAGE_TOO_LARGE（同码分口径）。
+     */
+    private static void assertDimensionsWithinBudget(byte[] bytes) {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            if (in == null) {
+                throw invalid();
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                throw invalid();
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in);
+                long width = reader.getWidth(0);
+                long height = reader.getHeight(0);
+                if (width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS) {
+                    throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "IMAGE_TOO_LARGE",
+                            "Image dimensions exceed the decode budget.");
+                }
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException e) {
+            throw invalid();
+        }
     }
 
     private static ApiException invalid() {
