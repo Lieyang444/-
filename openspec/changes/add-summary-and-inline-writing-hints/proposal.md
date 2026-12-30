@@ -64,4 +64,4 @@
 
 ## 批准
 
-- [ ] 用户已审阅本 proposal 与 tasks.md，同意进入实现
+- [x] 用户已审阅本 proposal 与 tasks.md，同意进入实现（2026-12-30，确认口径：按 tasks.md 顺序执行 §1→§3）

@@ -36,11 +36,18 @@ public class AssistService {
     private static final Logger log = LoggerFactory.getLogger(AssistService.class);
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
-    /** kind 的三值域（S9.2：三种形状各自固定，不存在按 kind 混合的键集）。 */
-    static final List<String> KINDS = List.of("title", "tags", "polish");
+    /** kind 的四值域（S9.2：四种形状各自固定，不存在按 kind 混合的键集）。 */
+    static final List<String> KINDS = List.of("title", "tags", "polish", "summary");
 
     /** 单条标题上限：与 R1 的 title 上限同值（200 码点），S9.1 的产出侧守卫按它裁。 */
     static final int TITLE_MAX_CODEPOINTS = 200;
+
+    /**
+     * 摘要上限：与标题同值。200 不是新拍的数——它是仓里已有两个同值判例的重合点
+     * （本类 {@link #TITLE_MAX_CODEPOINTS} 与 {@code search} S3.4 的 200 码点摘要口径）。
+     * 超限走 502 而不是截断回传：{@link #titlesData} 的注释已写明截断会产出半句话，摘要半句更糟。
+     */
+    static final int SUMMARY_MAX_CODEPOINTS = 200;
 
     /** polish 的产出容差：输出上限 = 输入上限 + 本值（S9.4）。 */
     static final int POLISH_TOLERANCE_CODEPOINTS = 200;
@@ -91,16 +98,19 @@ public class AssistService {
                         List.of(new ApiException.FieldError(name, "This field is not accepted.")));
             }
         }
-        // 3) kind 三值裁决（先于任何业务校验：kind 不合法时连"正文多长"都无意义）
+        // 3) kind 四值裁决（先于任何业务校验：kind 不合法时连"正文多长"都无意义）
+        //    文案由 KINDS 现拼而非再抄一遍字面量：值域扩到第四值时，"只列三个合法值"的
+        //    错误提示本身就是错的（S9.3 要求逐一点名四个取值）。
         String kind = text(body.path("kind"));
         if (!KINDS.contains(kind)) {
+            String values = String.join(", ", KINDS);
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
-                    "Field 'kind' must be one of title, tags, polish.",
-                    List.of(new ApiException.FieldError("kind", "Must be one of: title, tags, polish.")));
+                    "Field 'kind' must be one of " + values + ".",
+                    List.of(new ApiException.FieldError("kind", "Must be one of: " + values + ".")));
         }
         String title = text(body.path("title"));
         String content = text(body.path("content"));
-        // 4) 正文（三 kind 共同的必需输入）：缺失/纯空白/超上限都拒在生成之前。
+        // 4) 正文（四 kind 共同的必需输入）：缺失/纯空白/超上限都拒在生成之前。
         //    超上限尤其不能"截一半送去"——润色被截尾等于把用户的文章悄悄改短（S9.3）
         int maxContent = maxContentCodepoints();
         if (content.isEmpty() || content.codePointCount(0, content.length()) > maxContent) {
@@ -124,6 +134,7 @@ public class AssistService {
         data.putAll(switch (kind) {
             case "title" -> titlesData(generated);
             case "tags" -> tagsData(generated);
+            case "summary" -> summaryData(generated);
             default -> polishData(generated);
         });
 
@@ -155,10 +166,17 @@ public class AssistService {
                         "Content review is unavailable right now. Please try again later.");
     }
 
-    /** 要送审的生成物文本（空产出＝没东西可审，不空跑一次调用）。 */
+    /**
+     * 要送审的生成物文本（空产出＝没东西可审，不空跑一次调用）。
+     *
+     * <p>四个产物键（{@code titles}/{@code tags}/{@code content}/{@code summary}）必须全部出现在这里：
+     * 少一个键不是"少审一段"，而是把 {@code null} 变成字符串 {@code "null"} 送去审核——审核当然放行，
+     * 于是那一 kind 拿到了一张免审通行证（S9.5 末句）。新增 kind 时同步本处。
+     */
     private static String suggestionText(Map<String, Object> data) {
         Object value = data.containsKey("titles") ? data.get("titles")
-                : data.containsKey("tags") ? data.get("tags") : data.get("content");
+                : data.containsKey("tags") ? data.get("tags")
+                : data.containsKey("summary") ? data.get("summary") : data.get("content");
         return value instanceof List<?> list
                 ? String.join("\n", list.stream().map(String::valueOf).toList())
                 : String.valueOf(value);
@@ -189,7 +207,7 @@ public class AssistService {
         }
     }
 
-    /** title/tags 要的是 JSON 数组，polish 要的是正文本身——两套指令，不给"解释一下"留口子。 */
+    /** title/tags 要的是 JSON 数组，polish/summary 要的是纯文本——不给"解释一下"留口子。 */
     private String systemPrompt(String kind) {
         return switch (kind) {
             case "title" -> "You title travel articles about China. Reply with ONLY a JSON array of at most "
@@ -201,6 +219,10 @@ public class AssistService {
                     + maxTags() + " strings, each copied VERBATIM from this allowed list: "
                     + tagDictionary() + ". Choose only tags the article actually supports; "
                     + "if none fit, reply with exactly []. No text outside the array.";
+            case "summary" -> "You summarize travel articles about China. Reply with ONLY the summary text "
+                    + "in the same language as the article, at most " + summaryMaxCodepoints()
+                    + " characters. Use no facts that are not in the article. Reply with a single paragraph: "
+                    + "no headings, no bullet list, no preamble such as \"Here is\".";
             default -> "You polish travel articles about China. Rewrite the article for clarity in the "
                     + "same language. Change no facts and add no facts. Keep the Markdown structure "
                     + "(headings, lists, links) as it is. Reply with ONLY the polished article text.";
@@ -208,8 +230,8 @@ public class AssistService {
     }
 
     private String userPrompt(String kind, String title, String content) {
-        if (kind.equals("tags") && !title.isEmpty()) {
-            return "Title: " + title + "\n\nArticle:\n" + content; // tags 面 title 可选，一并进 prompt
+        if ((kind.equals("tags") || kind.equals("summary")) && !title.isEmpty()) {
+            return "Title: " + title + "\n\nArticle:\n" + content; // title 在这两腿可选，带上比丢掉好
         }
         return kind.equals("title") ? "Article:\n" + content : content;
     }
@@ -261,6 +283,18 @@ public class AssistService {
             throw unavailable("polished output exceeds " + ceiling + " codepoints");
         }
         return Map.of("content", generated);
+    }
+
+    /**
+     * 摘要的产出守卫：整段超上限即整段不可用（S9.4）。
+     * 这里没有"截到 200 码点"这条路——截断产物读起来像一句完整的话，作者把它贴到站外摘要位时
+     * 看不出少了什么，比收到一个明确的 502 更坏（与 {@link #titlesData} 的丢弃理由同源）。
+     */
+    private Map<String, Object> summaryData(String generated) {
+        if (generated.codePointCount(0, generated.length()) > summaryMaxCodepoints()) {
+            throw unavailable("summary output exceeds " + summaryMaxCodepoints() + " codepoints");
+        }
+        return Map.of("summary", generated);
     }
 
     /** 生成物不可用的统一出口：原因只进日志，响应里只有固定文案（S9.4 不回显生成内容）。 */
@@ -343,6 +377,11 @@ public class AssistService {
 
     int titleMaxCodepoints() {
         return TITLE_MAX_CODEPOINTS;
+    }
+
+    /** 摘要上限：与标题同为常量，不开放成配置键（本 change 不新增配置面，proposal 影响面）。 */
+    int summaryMaxCodepoints() {
+        return SUMMARY_MAX_CODEPOINTS;
     }
 
     private static String text(JsonNode node) {

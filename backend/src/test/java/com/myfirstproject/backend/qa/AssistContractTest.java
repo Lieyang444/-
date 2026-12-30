@@ -22,8 +22,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * articles R9 发帖 AI 写作辅助契约（S9.1–S9.8，tasks 3.x）。
- * 三条硬门在测试里逐条可证伪：响应键集按 kind 分三套（S9.2）、长度守卫在产出侧（S9.1/S9.4）、
+ * 三条硬门在测试里逐条可证伪：响应键集按 kind 分四套（S9.2）、长度守卫在产出侧（S9.1/S9.4）、
  * 零落库（S9.7）。生成物内容由 {@link AiStubServer.Mode#ASSIST} 的 assistContent 逐用例自定。
+ *
+ * <p>第四 kind {@code summary}（{@code add-summary-and-inline-writing-hints}）不另开一组用例：
+ * 它与三条既有腿共用同一条流水线，因此每条腿上的门都在这里按四值复跑一遍——摘要若绕过了
+ * 值域、产出守卫、输出审或零落库任一环节，红的是这一类里那条既有的名字，而不是新增的孤立用例。
  */
 class AssistContractTest extends AbstractIntegrationTest {
 
@@ -120,7 +124,7 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(r.body()).doesNotContain("LEAK-"); // 超限条丢弃，不是截断回传
     }
 
-    // ---- S9.2 三种 kind 的响应形状各自固定 ----
+    // ---- S9.2 四种 kind 的响应形状各自固定 ----
 
     // ---- S9.3 校验失败零生成调用 ----
 
@@ -137,16 +141,43 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(stub.chatCalls).hasValue(before); // 白名单判定先于业务校验，更先于生成
     }
 
+    /**
+     * 值域扩到四值后，反例从 {@code summarize} 换成 {@code tone}：钉的是"未登记值必拒"这一层，
+     * 不是那个字符串本身（S9.3）。{@code summarize} 留在循环里是有意的第二例——它与新合法值
+     * {@code summary} 只差两个字符，命中它就等于证明值域是精确匹配而非前缀/近似匹配。
+     */
     @Test
-    void s9_3_kindOutsideThreeValues_isValidationFailedOnKind() throws Exception {
+    void s9_3_kindOutsideFourValues_isValidationFailedOnKind() throws Exception {
         register();
         int before = stub.chatCalls.get();
 
-        Resp r = assist("{\"kind\":\"summarize\",\"content\":\"Draft body.\"}");
+        for (String kind : List.of("tone", "summarize")) {
+            Resp r = assist("{\"kind\":\"" + kind + "\",\"content\":\"Draft body.\"}");
+            assertThat(r.status()).as("kind=%s", kind).isEqualTo(400);
+            assertThat(json(r.body()).path("code").asText()).isEqualTo("VALIDATION_FAILED");
+            assertThat(json(r.body()).path("fieldErrors").path(0).path("field").asText())
+                    .isEqualTo("kind");
+            // 拒收时必须把四个合法值一次说全：只列三个等于把作者往"根本不存在的那个值"上再引一次
+            String message = json(r.body()).path("fieldErrors").path(0).path("message").asText();
+            assertThat(message).as("kind=%s message", kind)
+                    .contains("title", "tags", "polish", "summary");
+        }
+        assertThat(stub.chatCalls).hasValue(before);
+    }
 
-        assertThat(r.status()).isEqualTo(400);
-        assertThat(json(r.body()).path("code").asText()).isEqualTo("VALIDATION_FAILED");
-        assertThat(json(r.body()).path("fieldErrors").path(0).path("field").asText()).isEqualTo("kind");
+    /** {@code kind} 缺失与 {@code kind:null} 与非法值同判（S9.3 末句），不得退化成"没传就不校验"。 */
+    @Test
+    void s9_3_missingKind_isValidationFailedOnKind() throws Exception {
+        register();
+        int before = stub.chatCalls.get();
+
+        for (String body : List.of("{\"content\":\"Draft body.\"}", "{\"kind\":null,\"content\":\"Draft body.\"}")) {
+            Resp r = assist(body);
+            assertThat(r.status()).as(body).isEqualTo(400);
+            assertThat(json(r.body()).path("code").asText()).isEqualTo("VALIDATION_FAILED");
+            assertThat(json(r.body()).path("fieldErrors").path(0).path("field").asText())
+                    .isEqualTo("kind");
+        }
         assertThat(stub.chatCalls).hasValue(before);
     }
 
@@ -207,6 +238,48 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(cps(json(ok.body()).path("data").path("content").asText())).isEqualTo(8200);
     }
 
+    /**
+     * 摘要超限走的是与标题/润色同一个出口：502，而不是"截到 200 码点回传"。
+     * 截断回传交出去的是半句话，作者贴到站外摘要位时看不出它缺了什么（S9.4 明令禁止）。
+     */
+    @Test
+    void s9_4_summaryOverLimit_isUnavailableAndNeverTruncated() throws Exception {
+        register();
+        stub.assistContent.set("LEAK-SUMMARY-" + "x".repeat(195)); // 前缀 13 + 195 = 208 码点 > 200
+        assertThat(cps(stub.assistContent.get())).isEqualTo(208);
+
+        Resp r = assist("{\"kind\":\"summary\",\"content\":\"Draft body.\"}");
+
+        assertThat(r.status()).isEqualTo(502);
+        assertThat(json(r.body()).path("code").asText()).isEqualTo("LLM_UNAVAILABLE");
+        assertThat(r.body()).doesNotContain("LEAK-SUMMARY"); // 不回传，也不截一段回来
+        assertThat(json(r.body()).path("data").isMissingNode()).isTrue();
+
+        // 边界配对：恰好 200 码点是合法侧（与 S9.1 的"240 丢弃"、S9.4 标题的"恰好 200 通过"同判例）
+        stub.assistContent.set("LEAD-" + "z".repeat(195));
+        assertThat(cps(stub.assistContent.get())).isEqualTo(200);
+        Resp ok = assist("{\"kind\":\"summary\",\"content\":\"Draft body.\"}");
+        assertThat(ok.status()).isEqualTo(200);
+        assertThat(cps(json(ok.body()).path("data").path("summary").asText())).isEqualTo(200);
+    }
+
+    /** 摘要腿不得对空正文开后门：第四条腿共用第三条腿的输入门（S9.3 / design 边界表）。 */
+    @Test
+    void s9_3_summaryWithBlankOrOverLongContent_isValidationFailedOnContent() throws Exception {
+        register();
+        int before = stub.chatCalls.get();
+
+        for (String body : List.of("{\"kind\":\"summary\"}", "{\"kind\":\"summary\",\"content\":\"  \"}",
+                "{\"kind\":\"summary\",\"content\":\"" + "😀".repeat(8001) + "\"}")) {
+            Resp r = assist(body);
+            assertThat(r.status()).as(body.length() > 60 ? "over-long content" : body).isEqualTo(400);
+            assertThat(json(r.body()).path("code").asText()).isEqualTo("VALIDATION_FAILED");
+            assertThat(json(r.body()).path("fieldErrors").path(0).path("field").asText())
+                    .isEqualTo("content");
+        }
+        assertThat(stub.chatCalls).hasValue(before);
+    }
+
     // ---- S9.5 审核 fail-closed 四态，均未审文本零回显 ----
 
     @Test
@@ -259,6 +332,33 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(r.status()).isEqualTo(400);
         assertThat(json(r.body()).path("code").asText()).isEqualTo("MODERATION_REJECTED");
         assertThat(r.body()).doesNotContain("SENTINEL-GENERATED", "titles");
+    }
+
+    /**
+     * S9.5 ③ 的四值复跑：四类建议共用输出审，摘要不得因"只是摘要"而拿到免审通行证。
+     * {@code modPassThrough=1} 让输入那关放行、生成物那关被裁，四值各自命中同一个 400。
+     * tags 面要先把哨兵词种进字典——字典外会被丢弃成空数组，空产出根本没东西可审，
+     * 那样绿的是"没调用审核"而不是"审了并被拒"，正是要避免的假绿。
+     */
+    @Test
+    void s9_5_generatedOutputRejected_isRejectedWithoutEcho_forAllFourKinds() throws Exception {
+        register();
+        seedTag("SENTINEL-GENERATED");
+        stub.modPassThrough.set(1);
+        stub.modMode.set(AiStubServer.ModMode.REJECT);
+
+        for (Map.Entry<String, String> leg : Map.of(
+                "title", "[\"SENTINEL-GENERATED\"]",
+                "tags", "[\"SENTINEL-GENERATED\"]",
+                "polish", "SENTINEL-GENERATED",
+                "summary", "SENTINEL-GENERATED").entrySet()) {
+            stub.assistContent.set(leg.getValue());
+            Resp r = assist("{\"kind\":\"" + leg.getKey() + "\",\"content\":\"Draft body.\"}");
+            assertThat(r.status()).as("kind=%s", leg.getKey()).isEqualTo(400);
+            assertThat(json(r.body()).path("code").asText()).isEqualTo("MODERATION_REJECTED");
+            assertThat(r.body()).as("kind=%s echo", leg.getKey())
+                    .doesNotContain("SENTINEL-GENERATED", "\"titles\"", "\"tags\"", "\"summary\"", "content\":");
+        }
     }
 
     @Test
@@ -352,7 +452,7 @@ class AssistContractTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void s9_7_threeSuccessfulCalls_leaveEveryTableUntouched() throws Exception {
+    void s9_7_fourSuccessfulCalls_leaveEveryTableUntouched() throws Exception {
         register();
         seedTag("Views");
         long articles = count("articles");
@@ -367,6 +467,9 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(assist("{\"kind\":\"tags\",\"content\":\"Draft body.\"}").status()).isEqualTo(200);
         stub.assistContent.set("Polished body text.");
         assertThat(assist("{\"kind\":\"polish\",\"content\":\"Draft body.\"}").status()).isEqualTo(200);
+        // 摘要是最容易被"顺手存一下"的一腿：它没有表单落点，存哪儿都是自作主张（S9.10 的前置）
+        stub.assistContent.set("A quiet morning at Jingshan, three minutes from the hutongs.");
+        assertThat(assist("{\"kind\":\"summary\",\"content\":\"Draft body.\"}").status()).isEqualTo(200);
 
         assertThat(count("articles")).isEqualTo(articles);
         assertThat(count("ai_query_log")).isEqualTo(queryLog); // 借这张表=污染问答的观测面与配额计数（D8）
@@ -443,10 +546,19 @@ class AssistContractTest extends AbstractIntegrationTest {
         assertThat(polish.status()).isEqualTo(200);
         assertThat(keys(json(polish.body()).path("data"))).containsExactlyInAnyOrder("kind", "content");
 
-        // 三条都不得带暗示落库的键（S9.2 明文 + S9.7 零落库的形状面）
+        stub.assistContent.set("Four checks fix most card-binding failures.");
+        Resp summary = assist("{\"kind\":\"summary\",\"content\":\"Some draft body.\"}");
+        assertThat(summary.status()).isEqualTo(200);
+        // 恰两键：摘要请求不得顺带回 content（按 kind 混合键集＝前端要猜该读哪一个）
+        assertThat(keys(json(summary.body()).path("data"))).containsExactlyInAnyOrder("kind", "summary");
+        assertThat(json(summary.body()).path("data").path("summary").asText())
+                .isEqualTo("Four checks fix most card-binding failures.");
+
+        // 四条都不得带暗示落库的键（S9.2 明文 + S9.7 零落库的形状面）
         assertThat(title.body()).doesNotContain("createdAt", "\"id\"");
         assertThat(tags.body()).doesNotContain("createdAt", "\"id\"");
         assertThat(polish.body()).doesNotContain("createdAt", "\"id\"");
+        assertThat(summary.body()).doesNotContain("createdAt", "\"id\"");
     }
 
     // ---- 6.4 SecurityConfig 零改动自检 ----
