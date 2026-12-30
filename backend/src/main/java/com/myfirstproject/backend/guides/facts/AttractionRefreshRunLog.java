@@ -77,4 +77,51 @@ public class AttractionRefreshRunLog {
                 Integer.class, attractionId, runId);
         return rows.isEmpty() ? 0 : rows.get(0);
     }
+
+    /**
+     * 最近一次<b>成功轮</b>的 ranAt（UTC），无则 {@code null}（design D8 的 {@code lastSuccessRunAt}）。
+     *
+     * <p>"成功"＝该轮至少有一行 {@code outcome <> 'refused'}。被预算整轮拒时只写过 {@code refused} 行
+     * （{@link #recordRefusal} 的 {@code REQUIRES_NEW} 越过了那次回滚），那种轮不算成功——否则
+     * "上一次成功是什么时候"会把一次 409 报成好消息，正是 D8 要消灭的静默失败。同 {@code runId} 重跑
+     * 成功时 PK 会把 {@code refused} 行翻成 {@code applied}，这行读法自然把它认作成功轮，无需特判。
+     */
+    public LocalDateTime lastSuccessRanAt() {
+        var rows = jdbc.queryForList(
+                "SELECT MAX(ranAt) FROM attraction_refresh_run WHERE outcome <> 'refused'",
+                java.sql.Timestamp.class);
+        if (rows.isEmpty() || rows.get(0) == null) {
+            return null;
+        }
+        return rows.get(0).toLocalDateTime();
+    }
+
+    /** 最近一次成功轮里全部景点真写入的字段数之和（design D8 的 {@code lastApplied}）。 */
+    public int appliedInLatestSuccessRound() {
+        var rows = jdbc.queryForList("SELECT COALESCE(SUM(appliedFields), 0) FROM attraction_refresh_run"
+                        + " WHERE runId = (SELECT runId FROM attraction_refresh_run WHERE outcome <> 'refused'"
+                        + "  ORDER BY ranAt DESC, runId DESC LIMIT 1)",
+                Integer.class);
+        return rows.isEmpty() || rows.get(0) == null ? 0 : rows.get(0);
+    }
+
+    /**
+     * 从最近一轮往回数「连续几轮整轮被拒」（design D8 的 {@code consecutiveRefusals}）。
+     *
+     * <p>数的是"最近是否一直在被拒"而非"历史上拒过几次"：一旦往回碰到某个 {@code runId} 有非拒行，链就断。
+     * 每个 {@code runId} 一行、按其 {@code MAX(ranAt)} 从新到旧排；某轮 {@code anySuccess=1} 即停。
+     * 这让"放宽预算重跑成功"立刻把计数归零（D4 的告警语义：连续拒写才要人看）。
+     */
+    public int consecutiveRefusals() {
+        var rounds = jdbc.queryForList("SELECT MAX(CASE WHEN outcome <> 'refused' THEN 1 ELSE 0 END) AS anySuccess"
+                + " FROM attraction_refresh_run GROUP BY runId ORDER BY MAX(ranAt) DESC, runId DESC", Integer.class);
+        int streak = 0;
+        for (Integer anySuccess : rounds) {
+            if (anySuccess != null && anySuccess == 1) {
+                break;
+            }
+            streak++;
+        }
+        return streak;
+    }
 }

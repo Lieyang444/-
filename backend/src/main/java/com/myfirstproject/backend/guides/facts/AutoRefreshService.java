@@ -112,6 +112,7 @@ public class AutoRefreshService {
     public Map<String, Object> autoAccept(JsonNode body) {
         String runId = requireRunId(body);
         List<String> ids = requireIds(body);
+        List<String> roster = rosterOf(body);   // null＝作业侧没传全名单（U4），与"传了空数组"分岔
 
         List<Plan> plans = new ArrayList<>();
         int applied = 0;
@@ -138,13 +139,35 @@ public class AutoRefreshService {
                 history.record(p.attractionId(), f, p.prev().get(f), p.next().get(f), p.factId(), runId, ACTOR, at);
             }
         }
-        recordRound(runId, plans);
+        recordRound(runId, plans, roster);
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("applied", applied);
         view.put("skipped", skipped);
         view.put("attractions", (int) plans.stream().filter(p -> !p.apply().isEmpty())
                 .map(Plan::attractionId).distinct().count());
+        return view;
+    }
+
+    /**
+     * 只读状态面板（design D8 / tasks §3.7）：无人值守的 7 天节奏里，一句话回答"上一次成功是什么时候"。
+     *
+     * <p>键集死在这五个、零增删（{@code ResponseShapeWhitelistTest} 钉死）——放 diff / 候选明细进来，
+     * 就把自动面反噬成人工 accept 的换皮（D8 明确不做的事）。空态给 {@code null}/0，绝不 500：
+     * "从没跑过"是一个必须能被读出来的合法状态，不是异常。
+     *
+     * <p>{@code lastBudget} 是<strong>当前生效的全局预算</strong>，不是那一轮的历史快照——预算是活的配置、
+     * 系统没为每轮存副本。这条口径随 §5.1 delta 写进正文，别让"上轮预算"四个字被读成审计台账。
+     */
+    public Map<String, Object> refreshStatus() {
+        LocalDateTime last = runs.lastSuccessRanAt();
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("lastSuccessRunAt", last == null ? null : last.toInstant(ZoneOffset.UTC).toString());
+        view.put("daysSinceSuccess", last == null ? null
+                : java.time.temporal.ChronoUnit.DAYS.between(last.toLocalDate(), LocalDate.now(ZoneOffset.UTC)));
+        view.put("lastBudget", env.getProperty(BUDGET_GLOBAL, Integer.class, DEFAULT_BUDGET_GLOBAL));
+        view.put("lastApplied", runs.appliedInLatestSuccessRound());
+        view.put("consecutiveRefusals", runs.consecutiveRefusals());
         return view;
     }
 
@@ -309,13 +332,27 @@ public class AutoRefreshService {
     /**
      * D9 的状态源：每轮 × 每景点留一行，零产出也留。streak 数的是「连续几轮<b>没采到</b>」，
      * 不是「连续几轮没写」——本轮采到了、值一字未变（{@code unchanged}）说明源是活的，SHALL NOT 累加，
-     * 否则一个常年不变的官方源会把好景点判成 {@code stale}。累加只发生在 {@code skipped}（没产出候选，
-     * 由 §4 作业侧补记）；{@code refused} 原样结转，拒写既不是"采到了"也不是"没采到"。
+     * 否则一个常年不变的官方源会把好景点判成 {@code stale}。累加只发生在 {@code skipped}（本轮没产出候选）；
+     * {@code refused} 原样结转，拒写既不是"采到了"也不是"没采到"。
+     *
+     * <p>{@code roster}（U4）＝本轮全名单：凡在 {@code roster} 而不在候选席里的景点，服务端补一行
+     * {@code skipped}、{@code zeroRunStreak = 上一轮 streak + 1}。{@code roster == null}（作业侧没传）
+     * 则<b>一行都不补</b>——把缺字段读成全席空手会凭空给每个未上报席位累加 streak，几轮后满屏假 stale。
      */
-    private void recordRound(String runId, List<Plan> plans) {
+    private void recordRound(String runId, List<Plan> plans, List<String> roster) {
         LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
-        appliedByAttraction(plans).forEach((attractionId, n) -> runs.record(runId, attractionId, at,
+        Map<String, Integer> byAttraction = appliedByAttraction(plans);
+        byAttraction.forEach((attractionId, n) -> runs.record(runId, attractionId, at,
                 n > 0 ? AttractionRefreshRunLog.APPLIED : AttractionRefreshRunLog.UNCHANGED, null, n, 0));
+        if (roster != null) {
+            for (String attractionId : roster) {
+                if (!byAttraction.containsKey(attractionId)) {
+                    // 席位空手：本轮没拿到它的候选。streak 从上一轮结转 +1（previousStreak 已排除本 runId，重试不虚高）
+                    runs.record(runId, attractionId, at, AttractionRefreshRunLog.SKIPPED, "no-candidate", 0,
+                            runs.previousStreak(runId, attractionId) + 1);
+                }
+            }
+        }
     }
 
     /** 读候选、过 D2 白名单门、逐字段与现值比 canonical。计划阶段不落任何写。 */
@@ -483,6 +520,36 @@ public class AutoRefreshService {
         if (out.isEmpty()) {
             // 与人工面 S14.1 同形：空数组是误用，不是"什么都不做"的成功
             throw invalid(List.of(new FieldError("ids", "At least one candidate id is required.")));
+        }
+        return out;
+    }
+
+    /**
+     * {@code roster}＝本轮全名单（design U4 方案①）。关键是<b>三态不能塌成两态</b>：
+     * <ul>
+     *   <li>字段缺失 ⇒ {@code null}：作业侧没上报全名单，服务端 SHALL NOT 补任何 {@code skipped} 行。</li>
+     *   <li>传了数组（含空数组）⇒ 列表：数组里没有候选的席位逐个补 {@code skipped}；空数组＝本轮谁都没来，
+     *       但"没来"与"没报"是两回事，前者不写行、后者也不写行，语义差别留给调用方追责。</li>
+     * </ul>
+     * 元素必须是字符串 attractionId，否则 400；不校验景点存在性——轮次表对 {@code attractions}
+     * 是软引用（V28 ③），写账不该反过来挡住采纳。
+     */
+    private static List<String> rosterOf(JsonNode body) {
+        JsonNode roster = body.get("roster");
+        if (roster == null || roster.isNull()) {
+            return null;
+        }
+        if (!roster.isArray()) {
+            throw invalid(List.of(new FieldError("roster",
+                    "Must be an array of attraction ids, or omitted.")));
+        }
+        List<String> out = new ArrayList<>();
+        for (JsonNode n : roster) {
+            if (!n.isString()) {
+                throw invalid(List.of(new FieldError("roster",
+                        "roster must be an array of attraction ids.")));
+            }
+            out.add(n.asString());
         }
         return out;
     }

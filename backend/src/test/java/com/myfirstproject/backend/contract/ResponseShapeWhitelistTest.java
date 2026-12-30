@@ -801,6 +801,13 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
         assertThat(rolled.status()).as(rolled.body()).isEqualTo(200);
         assertThat(keys(json(rolled.body()))).containsExactly("reverted");
 
+        // §3.7 refresh-status 恰为 D8 的五个标量键。这个端点是自动面唯一读出口，"顺手加个最近候选列表"
+        // 就把 R13 封死的候选面（含 evidence 原文）从运营面板漏出去——键集差集对新键必红。
+        Resp status = send("GET", FACTS + "/refresh-status", auth, bearer);
+        assertThat(status.status()).as(status.body()).isEqualTo(200);
+        assertThat(keys(json(status.body()))).containsExactly(
+                "lastSuccessRunAt", "daysSinceSuccess", "lastBudget", "lastApplied", "consecutiveRefusals");
+
         // 裁决/自动采纳/回滚都走完了，读面仍零新键：此时 openHours/ticketPriceNote 已落业务列，本就该可见
         assertThat(readSurfaceKeys()).isEqualTo(before);
     }
