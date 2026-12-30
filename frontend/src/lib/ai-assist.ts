@@ -1,4 +1,4 @@
-// 发帖 AI 写作辅助（specs/articles R9）：三 kinds（title/tags/polish）的建议请求与解析。
+// 发帖 AI 写作辅助（specs/articles R9）：四 kinds（title/tags/polish/summary）的建议请求与解析。
 // 本模块只做**请求装配 + 响应解析 + 错误码映射**三件事，全部纯函数（组件层零算术、零判定），
 // 因为 vitest 跑在 node 环境没有 jsdom（engagement.ts / posts.ts 同判例）。
 // 硬门在浏览器侧同样成立：建议只作为数据交回调用方（S9.9「采纳由用户决定」），
@@ -8,7 +8,7 @@ import { apiFetch, ApiError } from "./api";
 import { parseResponse } from "./posts";
 import type { CopyKey } from "./copy/en";
 
-export type AssistKind = "title" | "tags" | "polish";
+export type AssistKind = "title" | "tags" | "polish" | "summary";
 
 /** 路由契约唯一出口（apiFetch 负责 /api/bff 前缀）。 */
 export const ASSIST_PATH = "/ai/assist";
@@ -30,7 +30,8 @@ export const CONTENT_TOO_LONG = "CONTENT_TOO_LONG";
 export type AssistSuggestion =
   | { kind: "title"; titles: string[] }
   | { kind: "tags"; tags: string[] }
-  | { kind: "polish"; content: string };
+  | { kind: "polish"; content: string }
+  | { kind: "summary"; summary: string };
 
 /** 码点计数（不是 UTF-16 长度）：emoji 占 2 个 code unit 但只值 1 个码点。 */
 function codePoints(s: string): number {
@@ -54,7 +55,7 @@ export function assistBody(kind: AssistKind, title: string, content: string): Re
 }
 
 /**
- * 三种响应形状（S9.2：`{kind,titles}` / `{kind,tags}` / `{kind,content}`）。
+ * 四种响应形状（S9.2：`{kind,titles}` / `{kind,tags}` / `{kind,content}` / `{kind,summary}`）。
  * 越界项**丢弃**而非报错（S9.1 / S9.8 的口径：多给的那条不是用户的错，也不值得打断一次生成）；
  * 越界判据是码点数，与后端产出侧守卫同值，避免"采纳后被自家表单拒收"。
  * 键集里混进 `id`/`createdAt` 之类的键一律忽略——建议不落库，渲染也不认它们。
@@ -78,6 +79,16 @@ export function parseAssistData(kind: AssistKind, data: unknown): AssistSuggesti
   if (kind === "tags") {
     if (!Array.isArray(obj.tags)) throw new Error("assist: tags not an array");
     return { kind, tags: pickStrings(obj.tags).slice(0, MAX_TAGS) };
+  }
+  if (kind === "summary") {
+    // 摘要**不在前端裁剪**：200 码点的上限是服务端的裁决（超限即 502，S9.4），这里再切一刀
+    // 只会多造一处真值源；而且摘要根本不写进任何表单字段（S9.10），也就没有"被自家 400 拒收"
+    // 的风险需要前端提前挡。非空白判据留着：空摘要不是合法成功，别把它演成一条空气建议。
+    const summary = obj.summary;
+    if (typeof summary !== "string" || summary.trim().length === 0) {
+      throw new Error("assist: empty summary");
+    }
+    return { kind, summary };
   }
   const content = obj.content;
   if (typeof content !== "string" || content.trim().length === 0) {

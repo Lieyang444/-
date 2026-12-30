@@ -93,15 +93,56 @@
     （首版注释写了它，会把该断言自己弄红，已改措辞）。
   - 上限 4 条是结构性保证而非裁剪技巧：`empty` 与其余互斥、`shortBody`/`longBlock` 互斥
     （越短的正文不可能有 >800 码点的块）⇒ 同场最多 4 条，`slice(0, MAX_HINTS)` 只是护栏。
-- [ ] 2.3 先写失败测试扩 `FT/assist-form.test.ts`：S10.3 开关纯函数（默认态、切换、持久化读写用注入的
+- [x] 2.3 先写失败测试扩 `FT/assist-form.test.ts`：S10.3 开关纯函数（默认态、切换、持久化读写用注入的
   storage 假件、关闭态"旧建议一并撤下"）、**提交门双向钉**（同一草稿开/关两态判定逐次相等）、
   S10.4（提示不改 state：提示计算函数无副作用）；`FT/ai-assist.test.ts` 加第四 kind 的请求体与
   `{kind,summary}` 解析、`kind` 不匹配时抛错。
   — 验证：两个文件先红
-- [ ] 2.4 接线 `F/components/ArticleForm.tsx`：开关按钮（含持久化）、提示层渲染（`role="status"`，
+  - 落地为**三个文件**（偏离清单里的"两个文件"，理由：两种红要分开看）。R10 的开关/面板/提示面
+    另起 `FT/assist-toggle.test.ts`——那边的红是"能力还不存在"（逐条红），而 `assist-form.test.ts`
+    的红只是"规格从三 kind 扩到四 kind"的既有钉同步（`IDLE_BUSY` 键集、`withBusy` 三处形状、
+    `_shapes` 三→四）。混在一个文件里就分不清"红得对"和"红得可疑"。
+  - 先红实测：`npx vitest run tests/assist-toggle.test.ts tests/assist-form.test.ts tests/ai-assist.test.ts`
+    → `Test Files 3 failed (3) / Tests 26 failed | 48 passed (74)`。26 条红全部落在新增面上：
+    assist-toggle 19 条（开关持久化 7、面板迁移 4、提交门与签名 3、S10.4 提示 2、组件接线 4——
+    组件接线的 4 条按 design 属 2.4，但 TDD 要求它们先红在这里）、assist-form 4 条（四 kind 同步）、
+    ai-assist 3 条（摘要形状 / 不裁剪 / 请求腿）。同时 `tsc --noEmit` 也红：`"summary"` 还不在
+    `AssistKind` 里、四个新导出还不存在——编译期与运行期两条红互相印证。
+  - 首跑即绿的登记性钉（既有行为的锁，不是新功能）：四种 kind 的请求体白名单同形、
+    `kind` 不匹配双向抛、`summary` 空值抛、"提交门入参面只有 {busy, form}"（`submitDisabled`
+    既有签名本来就接不到开关）。这几条现在绿正是"第四 kind 复用同一条流水线"的证据。
+  - 提交门双向钉写了两版：第一版是 `submitDisabled(x) === submitDisabled(x)` 的自比自（空转），
+    换成与 R1 原式独立复算对表 + `submitDisabled.length === 2` + 函数体源码不含开关标识符。
+    三件套合起来才真挡住"以后有人把 enabled 塞进提交门"。
+  - 存储注入的理由写进实现注释：真 `localStorage` 在 node 里不存在，而"隐私模式禁存储 / 配额满"
+    是一碰就抛的真实失败模式，只有注入才能测到它必须回落默认态、不许抛。
+- [x] 2.4 接线 `F/components/ArticleForm.tsx`：开关按钮（含持久化）、提示层渲染（`role="status"`，
   与提交错误面 `role="alert"` 分开）、摘要建议腿（`ASSIST_KINDS` 四值、busy 只动自己那一格）；
   摘要建议区只展示 + 可复制，SHALL NOT 提供"写入某字段"的动作（S9.10）。
   — 验证：`cd frontend && npx tsc --noEmit && npx vitest run`
+  - lib 面在这一项里补齐（design 概述就把开关定在 `assist-form.ts`）：`StorageLike` /
+    `ASSIST_ENABLED_KEY` / `DEFAULT_ASSIST_ENABLED` / `parse|serialize|read|write` 四只 +
+    `toggleAssistEnabled` + `AssistPanel` / `initialPanel` / `toggleAssistPanel` / `visibleHints`；
+    `ai-assist.ts` 补 `AssistKind` 第四值、`AssistSuggestion` 第四 shape、`parseAssistData` 摘要支。
+  - 三个实现期判断（都写进了代码注释，不靠提交信息承载）：
+    ① 摘要**不在前端裁剪**——200 码点是服务端的裁决（超限即 502），前端再切一刀只是多一处真值源，
+    而且摘要不进任何表单字段，没有"被自家 400 拒收"需要提前挡；
+    ② `applySuggestion` 的摘要支**返回同一个对象引用**而非新对象：S9.10 说"采纳也不改字段"，
+    返回同引用连一次多余重渲染都不产生；
+    ③ 存储适配器 `browserStorage()` 落在 lib 而不是组件里——禁用存储的浏览器连 `localStorage`
+    的 getter 都会抛，取属性本身必须包在 try 里；顺带让"键名与存储真值源只有一处"可被源码断言钉住。
+  - 开关与旧建议：`enabled` / 四格 `busy` / 已到达的 `suggestion` 合成一个 `AssistPanel`，
+    于是 S10.3 的"切换时旧建议一并撤下"是一次状态迁移（`toggleAssistPanel`），不是组件里两个
+    setState 的巧合顺序；`generate` 里再挡一道 `!panel.enabled`，把"关闭态不发请求"拦在离网络最近处。
+  - 踩坑一次（同一类陷阱第二次，已改成不脆弱的断言）：`role="status"` / `role="alert"` 的**出现次数**
+    断言被 JSX 注释与 Javadoc 里的字面写法各误伤一次。断言改为锚在元素标签上
+    （`<div role="status"` 一处、`<p role="alert"` 一处且只渲染 `tt(errorKey)`）——
+    "哪个元素带哪种 live region 语义"才是要钉的，属性词出现几次不是。
+  - 埋点未扩：`docs/tracking-events.md` 只登记了 `article_ai_title_request`，摘要腿不顺手发新事件名
+    （登记在前、发放在后，见 `docs/tracking-events.md`）；采纳事件 `article_ai_suggest_apply` 的
+    `kind` 值域自然含 `summary`（走不到那条路径，除非以后给摘要加落点）。
+  - 绿数值：`npx tsc --noEmit` 无输出 + `npx vitest run` → `Test Files 33 passed (33) /
+    Tests 411 passed (411)`。
 
 ## 3. 门与自检
 

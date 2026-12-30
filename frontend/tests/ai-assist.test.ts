@@ -1,6 +1,6 @@
 // 发帖 AI 写作辅助（add-ai-writing-and-attraction-tools R9）逻辑层测试。
 // 本仓库 vitest 跑在 node 环境（无 jsdom），所以"唯一会算错的东西"——请求体白名单、
-// 三种 kind 的响应形状、越界建议丢弃、8000 码点先行拦截——全部抽进 src/lib/ai-assist.ts
+// 四种 kind 的响应形状、越界建议丢弃、8000 码点先行拦截——全部抽进 src/lib/ai-assist.ts
 // 纯函数在这里钉死；按钮/建议条的 JSX 由 typecheck + 活体取证覆盖（engagement.test.ts 同判例）。
 // A1 纪律照旧：错误面只按 code 映射文案，message 一个字都不参与判定。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -142,6 +142,47 @@ describe("parseAssistData：三种响应形状各自固定", () => {
   });
 });
 
+// ---- 第四 kind summary（add-summary-and-inline-writing-hints R9 / S9.2 / S9.10）----
+
+describe("summary：第四 kind 复用同一条请求面，但形状只认 {kind,summary}", () => {
+  it("四种 kind 的请求体白名单同形：{kind,title,content}，摘要腿不多不少一个键（S9.3）", () => {
+    for (const kind of ["title", "tags", "polish", "summary"] as const) {
+      expect(Object.keys(assistBody(kind, "T", "c")).sort()).toEqual(["content", "kind", "title"]);
+      expect(assistBody(kind, "   ", "c")).toEqual({ kind, content: "c" });
+    }
+  });
+
+  it("摘要响应形状恰 {kind,summary}；同体里混进的 content/titles 一律忽略（S9.2 不得混合键集）", () => {
+    const out = parseAssistData("summary", {
+      kind: "summary",
+      summary: "Four checks fix most card-binding failures.",
+      content: "SHOULD-BE-IGNORED",
+      titles: ["SHOULD-BE-IGNORED"],
+    });
+    expect(out).toEqual({ kind: "summary", summary: "Four checks fix most card-binding failures." });
+    expect(Object.keys(out).sort()).toEqual(["kind", "summary"]);
+  });
+
+  it("摘要文本原样出、前端不裁剪：截断是服务端的语义（半句摘要比没有摘要更糟，S9.4 同律）", () => {
+    const long = "y".repeat(500);
+    expect(parseAssistData("summary", { kind: "summary", summary: long })).toEqual({
+      kind: "summary",
+      summary: long,
+    });
+  });
+
+  it("空白 / 非字符串摘要 ⇒ 抛（不给建议区一个假成功；摘要没有合法空形）", () => {
+    for (const bad of ["", "  \n ", 42, null, undefined, {}, []]) {
+      expect(() => parseAssistData("summary", { kind: "summary", summary: bad })).toThrow();
+    }
+  });
+
+  it("响应 kind 与请求 kind 不符 ⇒ 抛，两个方向都验（摘要腿不认别人的形状，别人也不认它的）", () => {
+    expect(() => parseAssistData("summary", { kind: "polish", content: "x" })).toThrow();
+    expect(() => parseAssistData("polish", { kind: "summary", summary: "x" })).toThrow();
+  });
+});
+
 // ---- 请求收口：走 apiFetch（同源 /api/bff 前缀 + 写门头），超限零网络 ----
 
 describe("requestAssist：经 BFF 打后端，越界输入零网络", () => {
@@ -185,6 +226,21 @@ describe("requestAssist：经 BFF 打后端，越界输入零网络", () => {
     stub(() => json({ code: "OK", message: "success", data: { kind: "polish", content: "ok" } }));
     await requestAssist("polish", "Title", "body");
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ kind: "polish", title: "Title", content: "body" });
+  });
+
+  it("摘要腿：体恰 {kind:summary,title,content}，data 解析成 {kind,summary}（同一路径、同一写门头）", async () => {
+    stub(() => json({ code: "OK", message: "success", data: { kind: "summary", summary: "S" } }));
+    expect(await requestAssist("summary", "T", "body")).toEqual({ kind: "summary", summary: "S" });
+    expect(calls[0].url).toBe(`/api/bff${ASSIST_PATH}`);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ kind: "summary", title: "T", content: "body" });
+  });
+
+  it("摘要腿的 502 原样上抛（全超限不演成空摘要，与前三 kind 共用一条错误面）", async () => {
+    stub(() => json({ code: "LLM_UNAVAILABLE", message: "All summaries exceeded the limit." }, 502));
+    await expect(requestAssist("summary", "", "body")).rejects.toMatchObject({
+      status: 502,
+      code: "LLM_UNAVAILABLE",
+    });
   });
 
   it("正文超 8000 码点 ⇒ 本地拦下（413 CONTENT_TOO_LONG），fetch 一次都不打", async () => {

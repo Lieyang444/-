@@ -51,8 +51,13 @@ describe("applySuggestion：采纳才写 state，且只写它负责的那个键"
     expect(next).toBe(FORM);
   });
 
+  it("采纳摘要不改任何字段：同一对象原样返回（S9.10——articles 没有摘要列，写进哪一栏都是自伤）", () => {
+    const next = applySuggestion(FORM, { kind: "summary", summary: "Four checks fix most failures." });
+    expect(next).toBe(FORM);
+  });
+
   it("本模块的写入口只有 applySuggestion 一个（导出面钉死，杜绝以后偷偷多塞一个 setState 助手）", () => {
-    expect(Object.keys(IDLE_BUSY).sort()).toEqual(["polish", "tags", "title"]);
+    expect(Object.keys(IDLE_BUSY).sort()).toEqual(["polish", "summary", "tags", "title"]);
     expect(typeof applySuggestion).toBe("function");
     expect(typeof submitDisabled).toBe("function");
     expect(typeof withBusy).toBe("function");
@@ -60,21 +65,25 @@ describe("applySuggestion：采纳才写 state，且只写它负责的那个键"
   });
 });
 
-// ---- 三个按钮 busy 独立 ----
+// ---- 四个按钮 busy 独立 ----
 
-describe("withBusy：三个按钮各自 busy，互不串台", () => {
-  it("点亮 title 不影响 tags/polish，且不改动传入对象（React state 要新引用才重渲染）", () => {
+describe("withBusy：四个按钮各自 busy，互不串台", () => {
+  it("点亮 title 不影响 tags/polish/summary，且不改动传入对象（React state 要新引用才重渲染）", () => {
     const busy = withBusy(IDLE_BUSY, "title", true);
-    expect(busy).toEqual({ title: true, tags: false, polish: false });
-    expect(IDLE_BUSY).toEqual({ title: false, tags: false, polish: false });
+    expect(busy).toEqual({ title: true, tags: false, polish: false, summary: false });
+    expect(IDLE_BUSY).toEqual({ title: false, tags: false, polish: false, summary: false });
   });
 
   it("两个 kind 可以同时在跑，落定时的清除只清自己那一格", () => {
     let busy = withBusy(IDLE_BUSY, "title", true);
     busy = withBusy(busy, "polish", true);
-    expect(busy).toEqual({ title: true, tags: false, polish: true });
+    expect(busy).toEqual({ title: true, tags: false, polish: true, summary: false });
     busy = withBusy(busy, "polish", false);
-    expect(busy).toEqual({ title: true, tags: false, polish: false });
+    expect(busy).toEqual({ title: true, tags: false, polish: false, summary: false });
+  });
+
+  it("摘要腿点亮不点亮，前三格一律不动（第四 kind 不许顺手把别的按钮变成忙）", () => {
+    expect(withBusy(IDLE_BUSY, "summary", true)).toEqual({ title: false, tags: false, polish: false, summary: true });
   });
 });
 
@@ -111,10 +120,11 @@ describe("submitDisabled：R1 原式，且建议对它零影响", () => {
 // ---- 空建议（只有 tags 可能是合法空形）----
 
 describe("isEmptySuggestion", () => {
-  it("tags:[] 是空建议；非空 tags 与 polish 都不是", () => {
+  it("tags:[] 是唯一的空建议；非空 tags、polish、摘要都不是（摘要空在解析层就抛，不给空形）", () => {
     expect(isEmptySuggestion({ kind: "tags", tags: [] })).toBe(true);
     expect(isEmptySuggestion({ kind: "tags", tags: ["Beijing"] })).toBe(false);
     expect(isEmptySuggestion({ kind: "polish", content: "x" })).toBe(false);
+    expect(isEmptySuggestion({ kind: "summary", summary: "x" })).toBe(false);
   });
 });
 
@@ -157,10 +167,11 @@ describe("ArticleForm.tsx 接线（禁用条件与建议写入口只有一处真
   });
 });
 
-// 类型面自检：AssistSuggestion 三 shape 都进得来（编译期门，跑不到这里就说明签名漂了）
+// 类型面自检：AssistSuggestion 四 shape 都进得来（编译期门，跑不到这里就说明签名漂了）
 const _shapes: AssistSuggestion[] = [
   { kind: "title", titles: ["a"] },
   { kind: "tags", tags: [] },
   { kind: "polish", content: "c" },
+  { kind: "summary", summary: "s" },
 ];
-expect(_shapes).toHaveLength(3);
+expect(_shapes).toHaveLength(4);
