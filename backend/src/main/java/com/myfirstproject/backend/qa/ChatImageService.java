@@ -2,7 +2,9 @@ package com.myfirstproject.backend.qa;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
@@ -76,11 +78,20 @@ public class ChatImageService {
                     "MODERATION_REJECTED", "Sorry, we can't process this image. Please ask about your trip in China.");
         }
         String imageId = Uuid7.next();
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         jdbc.update("INSERT INTO chat_images (id, userId, mime, sizeBytes, body, visionDescription, expiresAt,"
                         + " createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                imageId, userId, mime, bytes.length, bytes, description, now.plusDays(30), now); // S5.2 TTL 30 天
+                imageId, userId, mime, bytes.length, bytes, description, expiresAt(now), utc(now)); // S5.2 TTL 30 天（UTC）
         return new Upload(imageId, description);
+    }
+
+    /** L-2 纯函数：从同一 Instant 导出 UTC 创建时刻与 +30 天过期时刻，不受 JVM 默认时区影响。 */
+    static LocalDateTime utc(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    static LocalDateTime expiresAt(Instant instant) {
+        return utc(instant).plusDays(30);
     }
 
     /** JPEG/PNG magic 判定（S5.1 一期范围）；不符=INVALID_IMAGE。 */
@@ -151,7 +162,7 @@ public class ChatImageService {
     /** 可注入触发（测试直调）：返回本轮删除行数。 */
     @Transactional
     public int purgeExpired() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         jdbc.update("UPDATE chat_images SET body = X'', visionDescription = '' WHERE expiresAt <= ?"
                         + " AND EXISTS (SELECT 1 FROM chat_messages cm WHERE cm.imageId = chat_images.id)", now);
         // 多表 DELETE 不支持 LIMIT（MySQL 1064）→ 派生表圈 id 再单表删（每轮 500 行限流）

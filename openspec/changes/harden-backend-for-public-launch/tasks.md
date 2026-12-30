@@ -156,11 +156,26 @@
 
 ## §3 低危
 
-- [ ] 3.1 prod `REQUIRE_BFF_CLIENT=true`（L-1；0.1 已证实 BFF 带头方做，否则退登记并在此说明）。实录：
-- [ ] 3.2 图片 TTL UTC 口径（L-2；expiresAt 纯函数 + 固定时钟测试）。实录：
-- [ ] 3.3 PostService 三处长度改码点计数（L-3；emoji 标题边界用例）。实录：
-- [ ] 3.4 ResponseShapeWhitelistTest 补 admin 景点详情精确键集（L-4；测试即交付物，TDD 例外已在 proposal 声明；
-  先跑若红=真实外泄，立即升级为缺陷修复登记）。实录：
+- [x] 3.1 prod `REQUIRE_BFF_CLIENT=true`（L-1；0.1 已证实 BFF 带头方做，否则退登记并在此说明）。
+  - 实录：`application-prod.yml` 末行钉 `app.require-bff-client: true`（基线 `application.yml` 保持 false 供本地直连）；
+    §0.1 grep 已证 BFF `apiFetch`/`chat.ts` 写请求自动挂 `x-bff-client: 1`，`CredentialPolicyFilter` 开启后
+    非 BFF 写请求 ⇒ 403 `BFF_CLIENT_REQUIRED`，与 OpenApiConfig 写门申报一致。
+- [x] 3.2 图片 TTL UTC 口径（L-2；expiresAt 纯函数 + 固定时钟测试）。
+  - RED：`ChatImageTtlTest` 固定时钟 + 切三个 JVM 默认时区 ⇒ 明文偏差/编译红（pure 函数缺席）。
+  - GREEN：`ChatImageService.utc(Instant)`/`expiresAt(Instant)`（+30 天 UTC 纯函数），
+    `upload` 与 `purgeExpired` 全走 UTC；`ChatImageTtlTest` 1/1 + `ChatImageTest` 12/12 绿。
+- [x] 3.3 PostService 三处长度改码点计数（L-3；emoji 标题边界用例）。
+  - RED：`PostCrudTest#titleLengthIsCountedInCodePoints` 200 emoji 标题 ⇒ 400（UTF-16 长度 400 > 200）。
+  - GREEN：`PostService.codePoints`（`codePointCount`）收 `textOrErr`、`optionalText`、`tags` 三处；
+    定向 `PostCrudTest` 12/12 绿（200 emoji 放行、201 ⇒ 400 `VALIDATION_FAILED` field=title）。
+- [x] 3.4 ResponseShapeWhitelistTest 补 admin 景点详情精确键集（L-4；测试即交付物，TDD 例外已在 proposal 声明；
+  先跑若红=真实外泄，立即升级为缺陷修复登记）。
+  - 实录：新增 `adminAttractionDetailExposesExactlyWhitelistedKeys` 钉 16 键精确序，
+    guide 缺席/在场均验；首跑即绿（**无真实外泄**，不升级为缺陷修复），
+    `ResponseShapeWhitelistTest` 22/22 绿。
+
+  3.1–3.4 合并全量 `mvn -B test` ⇒ **Tests run: 689, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过；
+  `sh scripts/check.sh` ⇒ `RESULT: PASS`。
 - [ ] 3.5 回复列表父评论存在性 404（L-5；不存在/软删同码 `COMMENT_NOT_FOUND`）。实录：
 - [ ] 3.6 搜索排除非公开（L-6；融合后有界复核，IN ≤ 融合上限）。实录：
 - [ ] 3.7 BodyFields 钉 StreamReadConstraints（L-7；深嵌套 ⇒ 400 不 500）。实录：

@@ -228,7 +228,7 @@ public class PostService {
             errors.add(new FieldError(field, "This field cannot be empty."));
             return null;
         }
-        if (maxLength > 0 && value.length() > maxLength) {
+        if (maxLength > 0 && codePoints(value) > maxLength) {
             errors.add(new FieldError(field, "Must be at most " + maxLength + " characters."));
             return null;
         }
@@ -248,6 +248,11 @@ public class PostService {
         return cover;
     }
 
+    /** L-3：MySQL utf8mb4 VARCHAR(n) 按码点计（emoji=1 而非 UTF-16 的 2），与全仓其余判据归一。 */
+    private static int codePoints(String s) {
+        return s.codePointCount(0, s.length());
+    }
+
     /** 可空字符串：缺席/显式 null/空串都归 null（PUT 里即「清空该列」的语义）。 */
     private static String optionalText(JsonNode body, String field, int maxLength, List<FieldError> errors) {
         JsonNode node = body.path(field);
@@ -262,7 +267,7 @@ public class PostService {
         if (value.isBlank()) {
             return null;
         }
-        if (maxLength > 0 && value.length() > maxLength) {
+        if (maxLength > 0 && codePoints(value) > maxLength) {
             errors.add(new FieldError(field, "Must be at most " + maxLength + " characters."));
             return null;
         }
@@ -280,7 +285,7 @@ public class PostService {
         }
         List<String> tags = new ArrayList<>();
         for (JsonNode item : node) {
-            if (!item.isString() || item.asString().isBlank() || item.asString().length() > MAX_TAG_LENGTH) {
+            if (!item.isString() || item.asString().isBlank() || codePoints(item.asString()) > MAX_TAG_LENGTH) {
                 errors.add(new FieldError("tags", "Each tag must be a non-empty string of at most "
                         + MAX_TAG_LENGTH + " characters."));
                 return null;

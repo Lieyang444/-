@@ -196,6 +196,38 @@ class ResponseShapeWhitelistTest extends AbstractIntegrationTest {
                 .containsExactly("id", "slug", "nameEn", "cityCode", "status", "updatedAt");
     }
 
+    /** L-4（测试即交付物，proposal 声明的 TDD 例外）：admin 景点详情精确键集此前无门。 */
+    @Test
+    @DisplayName("L-4 admin 景点详情精确键集：GET /api/v1/admin/attractions/{id} 16 键恰好（guide 缺席/在场均同）")
+    void adminAttractionDetailExposesExactlyWhitelistedKeys() throws Exception {
+        Session s = register("shape-admin-detail@x.com");
+        setAdminUserIds(s.userId());
+        String auth = AUTHORIZATION, bearer = "Bearer " + s.accessToken();
+        Resp created = sendBody("POST", "/api/v1/admin/attractions",
+                "{\"slug\":\"shape-detail-" + UUID.randomUUID().toString().substring(0, 8)
+                        + "\",\"nameEn\":\"Shape Detail\",\"cityCode\":\"CN-SH\"}", auth, bearer);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String attrId = json(created.body()).path("id").asString();
+
+        String[] keys = {"id", "slug", "nameEn", "nameZh", "description", "cityCode", "addressEn",
+                "lat", "lng", "openHours", "transport", "ticketPriceNote", "coverUrl", "status", "tags", "guide"};
+
+        Resp detail = send("GET", "/api/v1/admin/attractions/" + attrId, auth, bearer);
+        assertThat(detail.status()).as(detail.body()).isEqualTo(200);
+        assertThat(keys(json(detail.body()))).containsExactly(keys);
+        assertThat(json(detail.body()).path("guide").isNull()).isTrue();
+
+        Resp guide = sendBody("POST", "/api/v1/admin/guides",
+                "{\"attractionId\":\"" + attrId + "\",\"bodyMd\":\"# Visit\\n\",\"sourceLinks\":"
+                        + "[{\"title\":\"official\",\"url\":\"https://official.test\"}],"
+                        + "\"lastVerifiedAt\":\"2026-01-01\"}", auth, bearer);
+        assertThat(guide.status()).as(guide.body()).isEqualTo(201);
+        Resp withGuide = send("GET", "/api/v1/admin/attractions/" + attrId, auth, bearer);
+        assertThat(withGuide.status()).as(withGuide.body()).isEqualTo(200);
+        assertThat(keys(json(withGuide.body()))).containsExactly(keys);
+        assertThat(json(withGuide.body()).path("guide").isObject()).isTrue();
+    }
+
     /** R9 图集 admin 面（add-attraction-images）：运营身份 id/sortOrder 只在这里出现，公开面裁剪归 S2.8 钉。 */
     @Test
     @DisplayName("R9 图集 admin 面键集恰好：{items} × {id,url,alt,sortOrder}")

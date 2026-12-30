@@ -334,4 +334,22 @@ class PostCrudTest extends AbstractIntegrationTest {
                 AUTHORIZATION, "Bearer " + s.accessToken());
         assertThat(ok.status()).as(ok.body()).isEqualTo(201);
     }
+
+    @Test
+    @DisplayName("L-3 标题按码点计数（utf8mb4 VARCHAR(200)）：200 个 emoji 放行，201 个 ⇒ 400 field=title")
+    void titleLengthIsCountedInCodePoints() throws Exception {
+        Session s = register("crud-codepoints@x.com");
+
+        Resp ok = sendBody("POST", COLLECTION,
+                "{\"title\":\"" + "😀".repeat(200) + "\",\"content\":\"body\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(ok.status()).as(ok.body()).isEqualTo(201);
+
+        Resp tooLong = sendBody("POST", COLLECTION,
+                "{\"title\":\"" + "😀".repeat(201) + "\",\"content\":\"body\"}",
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(tooLong.status()).as(tooLong.body()).isEqualTo(400);
+        assertThat(json(tooLong.body()).path("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(json(tooLong.body()).path("fieldErrors").get(0).path("field").asString()).isEqualTo("title");
+    }
 }
