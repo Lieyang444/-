@@ -132,6 +132,9 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(new JwtAuthFilter(jwtService, authWriteLimiter, authReadLimiter, authStatusGate),
                     UsernamePasswordAuthenticationFilter.class)
+            // 64KB JSON 全局闸挂在 JwtAuthFilter 之后：401/429 仍先于 413（todo/spots 已归档判定序不动），
+            // 但仍在控制器、JSON 解析与 Argon2 之前——匿名超限注册/登录体零落库（R4 S4.1）。
+            .addFilterAfter(new MaxBodyFilter(), JwtAuthFilter.class)
             .authorizeHttpRequests(auth -> auth
                 // SSE/StreamingResponseBody 收尾的 ASYNC 再分发放行：JwtAuthFilter(OncePerRequestFilter)
                 // 按 Servlet 规范不参与 ASYNC dispatch，SecurityContext 必为空，若走 anyRequest 会对

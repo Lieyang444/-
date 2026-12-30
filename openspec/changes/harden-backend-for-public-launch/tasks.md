@@ -53,14 +53,33 @@
 - [ ] 1.2 客户端 IP 口径 + 桶表自净（H-2，M-9 根因）
   - RED：`ClientIpTest`（假 XFF 不改键）；`SlidingWindowRateLimiter` 单测（窗过后键消失；60k 异键桶数 ≤50k）；
     既有以 XFF 头分桶的限流测试改用 remoteAddr（测试跟契约走，先改测试见红）。
-  - GREEN：`common/ClientIp`；9 控制器方法体改委托；桶表 LinkedHashMap+removeEldestEntry+空队删键；
+  - GREEN：`common/ClientIp`；10 处控制器/闸方法体改委托；桶表 LinkedHashMap+removeEldestEntry+空队删键；
     articles R8 delta 措辞落地；`grep -i x-forwarded-for src/main` 归零贴实录。
-  - 实录：
-- [ ] 1.3 全局 JSON 请求体闸（H-3）
-  - RED：MockMvc——register 66KB JSON ⇒ 413 `PAYLOAD_TOO_LARGE` 且零落库；chunked（无 CL）同 413；
-    正常小 body 与 multipart 上传不受影响（回归用例同文件）。
+  - 实录（2026-12-30）：**用户指令「1.2 先忽略，进行下一步」**——已完成的部分实现（`common/ClientIp`、
+    10 处委托中的 9 处、`ClientIpTest`、`SlidingWindowRateLimiterTest`，后者引用尚未落地的包私有访问器
+    故当前不可编译）未提交、未丢弃，`git stash push -u` 完整存于 `stash@{0}`
+    （`wip: harden-backend-for-public-launch tasks 1.2 (parked at user request)`），恢复用 `git stash pop`。
+    恢复时还需补：第 10 处 `AttractionEngagementController:145`（单行 if 写法脚本未命中）、旧 XFF 注释改写、
+    基线 yml `forward-headers-strategy: native`、桶表自净（`SlidingWindowRateLimiter`）。
+    另注：集成测试基座走 RANDOM_PORT 真 HTTP（不能设 socket remoteAddr），而 8.1 的 native 阀使回环对端
+    转发头仍被采信，故原 5 个 XFF 分桶用例无需改写（是容器在判，不是业务代码在判）。
+- [x] 1.3 全局 JSON 请求体闸（H-3）
+  - RED：RANDOM_PORT 真实 HTTP（chunked 无法用 MockMvc 造）——register 66KB JSON ⇒ 413 `PAYLOAD_TOO_LARGE`
+    且零落库；chunked（无 CL）同 413；正常小 body 与 multipart 上传不受影响（回归用例同文件）。
   - GREEN：`config/MaxBodyFilter`（65,536B，Content-Length 快速路 + 流式计数；封套与 GlobalExceptionHandler 同形）。
-  - 实录：
+  - 实录（2026-12-30）：RED 实测 **Tests run: 3 / Failures: 2**——两发超限体都进到了控制器，被字段白名单
+    挡成 `400 UNKNOWN_FIELD`（Field 'pad' is not accepted），证明闸前确实零防线；multipart 回归那条先绿。
+    GREEN：`config/MaxBodyFilter`（order -149 紧随 CredentialPolicyFilter -150，在安全链前；作用域
+    `/api/v1/**` + 写方法 + `application/json*`，multipart 放行）+ SecurityConfig 注册 ⇒
+    `mvn -B test -Dtest=MaxBodyFilterTest -Djacoco.skip=true` **Tests run: 3 / Failures: 0 / Errors: 0**。
+    超限异常走 `ApiException(413, PAYLOAD_TOO_LARGE)` 由 GlobalExceptionHandler 出标准封套，过滤器兜底直写同形；
+    溢出在计数流越界那一读即中止，不把整包读进内存。
+    **全量暴露的契约冲突与修正**：首版按 design D3 初稿注册为独立 filter（order -149，先于安全链），
+    全量 `mvn -B test` ⇒ **672 例 1 红**：`TodoPatchTest.rateLimitOutranksEverything` 期望 429 实得 413——
+    `openspec/specs/todo/spec.md:144` 与 `openspec/specs/spots/spec.md:103` 已归档判定序钉死 `429 → 413`。
+    改挂安全链内 `JwtAuthFilter` 之后（design D3 已按实测改写）：401/429 仍先于 413，413 仍先于控制器/
+    JSON 解析/Argon2（S4.1 零落库）；复跑全量 **Tests run: 672, Failures: 0, Errors: 0, Skipped: 6** +
+    `All coverage checks have been met`。
 - [ ] 1.4 登录三面预算（H-4）
   - RED：同 IP×12 错邮箱序列 ⇒ 10×401 + 2×429 `RATE_LIMITED`(+Retry-After)；换 IP 预算独立；
     全局桶属性覆盖=2 时第 3 次尝试 429 且未进 Argon2（断言手段实录说明）。

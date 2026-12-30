@@ -53,7 +53,12 @@
 
 ## D3 全局 JSON 请求体闸（H-3）
 
-`config/MaxBodyFilter`（`OncePerRequestFilter`，order 紧随 `CredentialPolicyFilter`）：
+`config/MaxBodyFilter`（`OncePerRequestFilter`，注册在安全链内 `JwtAuthFilter` 之后）：
+**落地修正（tasks 1.3 实测）**：初稿把本闸设为独立 filter（order -149，紧随 -150 的 CredentialPolicyFilter，
+先于安全链），全量跑 `TodoPatchTest.rateLimitOutranksEverything` 红——`openspec/specs/todo/spec.md:144` 与
+`openspec/specs/spots/spec.md:103` 已归档判定序钉死 `429 → 413`，前置闸会让超限体从 429 变 413。
+改为挂进安全链、紧跟 `JwtAuthFilter`：401/429 仍先于 413（已归档契约零漂移），413 仍先于控制器、
+JSON 解析与 Argon2（S4.1 匿名超限注册零落库）。Cookie 拒收仍由最前的 CredentialPolicyFilter 负责
 - 作用域：`/api/v1/**` 且方法 ∈ {POST,PUT,PATCH,DELETE} 且 Content-Type 以 `application/json` 开头。
   multipart 放行（容器 11/12MB + 业务 10MB 判据已有）；其它 content-type 放行（现无业务面消费）。
 - 预算 65_536 字节 = 64KB（与 `AdminGateInterceptor`/`TodoController` 既有闸同值；文章正文 8000 码点 ≈24KB UTF-8，裕量 ≥2.6×）。
