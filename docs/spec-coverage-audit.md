@@ -15,7 +15,7 @@
 > **本轮两条括注口径**：「无 DOM 单测」——`frontend/vitest.config.ts` 为 node 环境、无 jsdom，
 > 组件渲染层只能以 `src/lib/*.ts` 纯函数 + 测试内源码断言取证；「凭据面待执行」——本机
 > `AI_CHAT_*`/`AI_EMBED_*`/`AI_MODERATION_*` 实测各 **0** 枚（恒未配置），按代码面判定，不把外部供应商效果当作已验收。
-> **取证口径**：清单 §1–§12（本文档第 50–1118 行）内 **1734 处锚点（展开 2146 个行号区间）**全部机械校验
+> **取证口径**：清单 §1–§12（本文档第 99–1167 行；2026-12-30 插入的 §6 对账段占第 50–98 行，故本节行号整体后移 49）内 **1734 处锚点（展开 2146 个行号区间）**全部机械校验
 > （路径存在 + 末行号 ≤ 文件行数）⇒ **0 缺文件、0 越界**；尺子只计「反引号内含 `B/`｜`BT/`｜`F/`｜`FT/`
 > 或仓库相对路径 + `:行号[区间]`」的锚点，另有 8 处 `` `:NN` `` 短形式随其前一同文件锚点计、不单列
 > （上一版报 1772／2192 系把短形式与节内注记一并计入，条数与 ✅／❌ 判定不受影响）。
@@ -46,6 +46,53 @@
 > `openspec/changes/templates/proposal.md:22-24`）、§4 R3 S3.4（`B/post/ArticleCommentService.java:80,94-96`
 > ＋`BT/post/ArticleCommentTest.java:232-266,291-299`）、§9 R5 S5.2（`B/qa/ChatImageService.java:107-122`）、
 > §10 R8 S8.3（`B/spotengagement/AttractionEngagementService.java:44-53` 及回复面门）。
+
+## 架构文档 §6「支撑件」对账记录（2026-12-30，纯登记）
+
+> 来源是外部产品架构文档 §6（P0 横切支撑件：§6.1 账户与档案、§6.2 场景卡），**不是** `openspec/specs/` 下的规格文件。
+> 本节只把 §6 的每条 In Scope 承诺指到本文档既有 ✅ 条目或直接锚点，并登记口径差异与 Out-of-Scope 的**缺席取证**。
+> 结论：§6 未提出任何本仓缺失的能力 ⇒ **不改统计**（新增条目 0、判定变更 0，仍为 801 条 ／✅ 801 ／❌ 0），
+> 也不据它改 spec 正文。锚点全部复用本文档已机械校验过的现行行号；本段自身 **32 处锚点**（24 处 `B/`｜`F/`
+> 前缀锚点 + 8 处全路径文件锚点）已按文末「复核方法」第 3 步复校 ⇒ **0 缺文件、0 越界**；因不属 §1–§12 清单，
+> 不计入头部的 1734／2146。
+
+### §6.1 账户与档案（In Scope 三项全部在册）
+
+| §6.1 承诺 | 本仓落点 |
+|---|---|
+| 邮箱注册／登录（JWT） | §3 `auth` R1 S1.1（`B/auth/AuthService.java:67-96`、`B/auth/EmailNormalizer.java:20-23`）、R2 S2.4 登录失败限流（`B/auth/AuthService.java:104-107,116,121,130`） |
+| Trip 档案四字段（城市／入境日期／证件类型／支付配置状态） | §3 `auth` R6 S6.2（`B/profile/TripProfileController.java:42-65`、`B/profile/TripProfileService.java:94-107`）；表 `backend/src/main/resources/db/migration/V2__trip_profiles.sql:4-14`——恰四列 + PK `userId` 1:1 `users` |
+| AI 会话历史列表 | §9 `qa` R2 S2.4 sessions／messages 游标分页 20／页（`B/qa/ChatHistoryService.java:29,44-103,127-145`、`B/qa/ChatController.java:49-64`） |
+| 依赖关系：AI 助手与会话强依赖账号；首页与攻略游客可匿名 | 匿名可读面＝§7 `guides` R8「公开读匿名放行」＋§8 `home` R1 S1.4 匿名按 IP 限流（`B/home/HomeService.java:56-62`）；需登录面统一 401 `AUTH_REQUIRED`＝§3 `auth` R5 S5.2（`B/config/SecurityConfig.java:145-149`） |
+
+**Out-of-Scope 缺席取证**：`oauth`／`phone`／`subscription` 三词在 `backend/src/main/java` 与
+`backend/src/main/resources/db` 全库大小写不敏感 grep 命中 **0** ⇒ 确无手机号登录、第三方 OAuth、订阅与额度扣费；
+会话侧只有 `refresh_tokens` 一族族级吊销（`backend/src/main/resources/db/migration/V1__auth.sql:13-26`），无按设备维度的会话治理。
+
+**口径差异（登记不改判定）**：① §6 实体写 snake_case（`password_hash`、`city_code`），本仓 DDL 全库统一 camelCase
+——上面两个建表锚点里即 `passwordHash`（`backend/src/main/resources/db/migration/V1__auth.sql:3-11`）与
+`cityCode`／`entryDate`／`docType`／`paymentSetupStatus`；② `users` 是 §6 列集的**超集**——
+`backend/src/main/resources/db/migration/V11__email_verification.sql:19` 加 `emailVerifiedAt`、
+`backend/src/main/resources/db/migration/V25__user_module.sql:5-18` 加 `nickname`／`bio`／`avatarUrl`
+（见 §11 `users` R1 S1.1），且**无 `role` 列**：admin 权限不落用户表字段，由 §7 `guides` R5 S5.1 的 operator 门
+（`B/config/AdminGateInterceptor.java:37-48`）判定。
+
+### §6.2 场景卡（In Scope 五项全部在册）
+
+| §6.2 承诺 | 本仓落点 |
+|---|---|
+| `scene_cards` 建表（八列） | `backend/src/main/resources/db/migration/V3__content.sql:81-96`——§6 八列齐全且为超集（多 `publishedAt`／`createdAt`／`updatedAt`），`lastVerifiedAt`＋`sourceLinks` JSON 即 §6 定义的「核验时点＋来源链接」 |
+| admin CRUD | 端点面 `B/guides/AdminContentController.java:137-165`（list／create／detail／PATCH／publish／offline 六个）；状态机三资源共用含 card（`B/guides/AdminContentService.java:480-511`）、发布闸门三项（`B/guides/AdminContentService.java:359-374`）、published 态热修＋同事务 outbox 重索引（`B/guides/AdminContentService.java:273-314,104-161`）——登记于 §7 `guides` R5 S5.1／S5.4／S5.5／S5.7 |
+| 种子 20–30 张 | `backend/src/main/resources/db/seed/V4__seed_content.sql:100-101`：**22 张全 `published`**，其中 `hospital-registration-foreigners` 故意 stale（`:116`）。诚实边界：「AI 初稿＋人工核验」是生产流程、不落库，仓库只能证张数与状态 |
+| 接入 AI 助手向量语料 | 种子以 PENDING 积压入队：`backend/src/main/resources/db/seed/V4__seed_content.sql:166-167`（`'card'` UPSERT 入 `index_outbox`）；citations 次级回落 card ≤3 见 §9 `qa` R4 S4.1（`B/qa/CitationComposer.java:22-38`、`B/qa/AskService.java:590`）；关键词腿 `B/search/SearchService.java:125`（`case "card"`，见 §12 `search`） |
+| 场景标签页 `/cards/{slug}` | 公开读面 §7 `guides` R3 S3.1 场景卡七键仅 published、未发布与不存在 404 `CARD_NOT_FOUND` 字节一致（`B/guides/GuidesService.java:428-450,463-465`）；页面 `F/app/cards/[slug]/page.tsx:42`；首页 tile 入口 §8 `home` R6 S6.2 |
+
+**Out-of-Scope 缺席取证**：① **卡内多语言版本**——上面那段建表里只有 `title`／`bodyMd` 单份英文正文，
+全表无语言／locale 列；② **卡过期自动下架**——全仓 `@Scheduled` 仅两处（`B/guides/index/IndexConsumer.java:58`、
+`B/qa/ChatImageService.java:107`），`scene_cards` 的 `offline` 写者仅 admin 状态机一处
+（`B/guides/AdminContentService.java:508`）⇒ 无任何定时下架任务；§6 括注的「仅提示条」由服务端 stale 布尔
+（§7 `guides` R2 S2.4：`B/guides/GuidesService.java:455-457`）＋前端提示条（`F/app/cards/[slug]/page.tsx:42`）承担；
+③ **UGC 投稿卡**——`scene_cards` 写者只有 admin 面与种子，无用户投稿端点。
 
 ---
 
