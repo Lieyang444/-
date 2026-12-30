@@ -1,13 +1,15 @@
-# Spec ↔ Code 全量覆盖审计（2026-12-29 全量重审 · 2026-12-30 随 articles R9/R10 合入扩至 12 能力 811 条）
+# Spec ↔ Code 全量覆盖审计（2026-12-29 全量重审 · 2026-12-30 随 articles R9/R10 与 harden-backend-for-public-launch 合入扩至 13 能力 860 条）
 
-> 对照 `openspec/specs/*/spec.md` 逐条核对 `backend/`、`frontend/` 实现；路径缩写见文末，行号均为 2026-12-29 现行号
-> （2026-12-30 因 `add-summary-and-inline-writing-hints` 改动 9 个被引用文件，**48 处**锚点已重取为该日现行号，
-> 范围与复校见文末「与上一版的差异与锚点勘误」最后一条）。
-> **统计：811 条 ／✅ 811 ／❌ 0**——2026-12-29 全量重审时的 4 条 ❌ 已于同日由 `close-audit-gaps-2026-12-29` 全部闭环（见下节）；2026-12-30 由 `add-summary-and-inline-writing-hints` 合入 articles 的 R9 摘要面（S9.2/S9.3/S9.4/S9.5 扩写 + 新增 S9.10）与 R10 四场景 ⇒ 801 → **811**（§4 102 → **112**）。811 与该十二项的 spec 机械计数逐能力相等：显式 `- **WHEN**`/`- **THEN**` 行 **658**
-> （WHEN 326 + THEN 332，`articles` 56+56）＋ 散文式 `- **Sx.y**` 条目 **134**（`guides` 56／`home` 30／`qa` 48）
-> ＋ `guides` 复合条目展开 **19**（R6 校验矩阵 16 个表行、R8 全局防线 2 个 bullet、R5 列表端点 1 个 bullet）。
-> 另有 10 条 `AND` 补充行（全在 `todo` 节）不计入条数，故清单共 821 行。
-> **口径限定（2026-12-30 登记，未修）**：`openspec/specs/` 下现有 **13** 个能力，第 13 个 `quality-gates`（**8** 条，2026-12-29 由 `add-jacoco-coverage-gate` 新建）**不在本清单里**——本清单的"逐能力相等"只覆盖 §1–§12 那十二项，`specs/` 的全量机械计数实为 **819** 条。给一个描述"门什么时候红"的非产品能力定取证方式（断言对象是 `scripts/check.sh` 与 `pom.xml` 而非端点/页面）需要另定口径，另开 change 补 §13。
+> 对照 `openspec/specs/*/spec.md` 逐条核对 `backend/`、`frontend/` 实现；路径缩写见文末，行号均为 **2026-12-30 现行号**
+> （2026-12-30 先因 `add-summary-and-inline-writing-hints` 改动 9 个被引用文件重取 **48 处**锚点，
+> 再因 `harden-backend-for-public-launch` 改动 31 个被引用主源码/测试文件按 difflib 行映射机械平移 **184 处**锚点，
+> 平移前后所指首行内容逐字相同、0 语义漂移；范围与复校见文末「与上一版的差异与锚点勘误」最后几条）。
+> **统计：860 条 ／✅ 860 ／❌ 0（清单 §1–§13）**——2026-12-29 全量重审时的 4 条 ❌ 已于同日由 `close-audit-gaps-2026-12-29` 全部闭环（见下节）；2026-12-30 由 `add-summary-and-inline-writing-hints` 合入 articles R9/R10 后 801→811，再由 `harden-backend-for-public-launch` 合入 6 份既有能力 delta 与新建 `security-hardening` R1/R4–R8 ⇒ 811 → **860**（§2 +2、§4 +6、§5 +2、§7 +1、§12 +4、新增 §13 34 条；§9 仅改口径不增条）。860 与清单十三项的 spec 机械计数逐能力相等：显式 `- **WHEN**`/`- **THEN**` 行 **706**
+> （WHEN 350 + THEN 356，含 §13 的 17+17）＋ 散文式 `- **Sx.y**` 条目 **134**（`guides` 56／`home` 30／`qa` 48）
+> ＋ `guides` 复合条目展开 **20**（R6 校验矩阵 17 个表行、R8 全局防线 2 个 bullet、R5 列表端点 1 个 bullet）。
+> 另有 10 条 `AND` 补充行（全在 `todo` 节）不计入条数，故清单共 870 行。
+> **口径限定（仍留另案）**：`openspec/specs/` 下现有 **14** 个能力；第 14 个 `quality-gates`（**8** 条，2026-12-29 由 `add-jacoco-coverage-gate` 新建）仍**不在本清单里**——本清单"逐能力相等"只覆盖 §1–§13，`specs/` 的全量机械计数实为 **868** 条。给一个描述"门什么时候红"的非产品能力定取证方式（断言对象是 `scripts/check.sh` 与 `pom.xml` 而非端点/页面）需另定口径。
+> **未合入灰带**：`harden-backend-for-public-launch` 的 R2（业务层 XFF 收口）与 R3（限流桶表自净）对应 tasks 1.2，按用户「先忽略，进行下一步」暂缓（半成品在 `stash@{0}`），既未合入 `specs/security-hardening/spec.md` 也不计入本节 ✅；9 处 XFF 读头与无界桶表仍为已知开放风险。
 > 与上一版（`91f9cd3`，2026-12-27：10 能力 666 条，✅666／❌0）的差额 **+135** 全部来自新增规格，不是重算口径变了：
 > 补入当时未入册的 `users`（22 条）与 `search`（42 条）；覆盖此后合入的 `articles` R9（+18）、
 > `qa` R9/R10 与 R3 改写（+14）、`guides` R7/R12/R13/R14（+39）。其余条目全部重开锚点复验：旧版 23 处锚点失效或
@@ -18,13 +20,12 @@
 > **本轮两条括注口径**：「无 DOM 单测」——`frontend/vitest.config.ts` 为 node 环境、无 jsdom，
 > 组件渲染层只能以 `src/lib/*.ts` 纯函数 + 测试内源码断言取证；「凭据面待执行」——本机
 > `AI_CHAT_*`/`AI_EMBED_*`/`AI_MODERATION_*` 实测各 **0** 枚（恒未配置），按代码面判定，不把外部供应商效果当作已验收。
-> **取证口径**：清单 §1–§12（本文档第 103–1183 行）内 **1779 处锚点（展开 2191 个行号区间）**全部机械校验
+> **取证口径**：清单 §1–§13 内 **2356 处锚点（展开 4072 个行号区间）**全部机械校验
 > （路径存在 + 末行号 ≤ 文件行数）⇒ **0 缺文件、0 越界**；尺子只计「反引号内含 `B/`｜`BT/`｜`F/`｜`FT/`
-> 或仓库相对路径 + `:行号[区间]`」的锚点；另有 **8** 处 `` `:NN` `` 短形式随其前一同文件锚点计、不单列。
-> 该数值为 2026-12-30 重测（宽窄口径之争就此了结：本尺**含**仓库相对路径、**不含** `` `:NN` `` 与节内注记）；
-> 此前文中并存的 1734／2146 与 1772／2192 两组数只是同一批内容在不同统计范围下的读数，条数与 ✅／❌ 判定不受影响。
-> 统一门 `sh scripts/check.sh` → **`RESULT: PASS`**（2026-12-30 本 change 归档后复跑，2m3s；后端 surefire 105 类 / 653 tests /
-> 0 failures / 0 errors / 6 skipped，前端 `tsc --noEmit` 无输出 + vitest 33 files / 411 tests）。
+> 或仓库相对路径（含 `/`）+ `:行号[区间]`，逗号续行的 `:NN,MM` 逐段计」的锚点；不含 `` `:NN` `` 短形式与节内注记示例。
+> 该数值为 2026-12-30 合入后以 Python 复测；此前文中的 1779／2191 等读数属旧统计范围，条数与 ✅／❌ 判定不受影响。
+> 统一门 `sh scripts/check.sh` → **`RESULT: PASS`**（2026-12-30 归档前复跑；后端 surefire 693 tests /
+> 0 failures / 0 errors / 6 skipped + jacoco 覆盖率门过，前端 `tsc --noEmit` 与 vitest 均过）。
 
 ## 本轮 4 条 ❌ 的闭环记录（`close-audit-gaps-2026-12-29`，2026-12-29）
 
@@ -109,23 +110,23 @@
 - ✅ R1 S1.2 THEN paths 自动出现该端点，不存在第二份清单 | `B/config/OpenApiConfig.java:109-120`；`BT/contract/OpenApiContractSnapshotTest.java:49-54,135-151`
 
 ### R2 如实描述凭据、写门与流式形状
-- ✅ R2 S2.1 WHEN 按文档声明头构造 POST `/api/v1/auth/login` | `B/config/OpenApiConfig.java:234-246`；`B/config/CredentialPolicyFilter.java:50-54`
-- ✅ R2 S2.1 THEN 过写门进业务；去头重放则 403 BFF_CLIENT_REQUIRED（dev 默认关该门已如实写进声明）| `BT/contract/OpenApiContractTest.java:105-123`；`B/config/OpenApiConfig.java:243-244`；`BT/contract/OpenApiDisabledTest.java:43-52`
+- ✅ R2 S2.1 WHEN 按文档声明头构造 POST `/api/v1/auth/login` | `B/config/OpenApiConfig.java:247-259`；`B/config/CredentialPolicyFilter.java:50-54`
+- ✅ R2 S2.1 THEN 过写门进业务；去头重放则 403 BFF_CLIENT_REQUIRED（dev 默认关该门已如实写进声明）| `BT/contract/OpenApiContractTest.java:105-123`；`B/config/OpenApiConfig.java:256-257`；`BT/contract/OpenApiDisabledTest.java:43-52`
 - ✅ R2 S2.2 WHEN 检查 `components.securitySchemes` | `B/config/OpenApiConfig.java:60,92-97`
 - ✅ R2 S2.2 THEN 仅 bearer，无 cookie/apiKey；Cookie 无 Authorization 仍 401 | `BT/contract/OpenApiContractTest.java:82-91`；`B/config/CredentialPolicyFilter.java:45-48`；`BT/contract/OpenApiContractTest.java:74-78`
-- ✅ R2 S2.3 WHEN 查看 `paths["/api/v1/ask"].post.responses` | `B/qa/AskController.java:29-36`；`B/config/OpenApiConfig.java:254-265`
+- ✅ R2 S2.3 WHEN 查看 `paths["/api/v1/ask"].post.responses` | `B/qa/AskController.java:29-36`；`B/config/OpenApiConfig.java:267-278`
 - ✅ R2 S2.3 THEN 200 content 仅 `text/event-stream` 且指向 specs/qa；错误分支挂统一封套 | `BT/contract/OpenApiContractTest.java:127-145,149-161`
 
 ### R3 快照测试守住整体漂移
 - ✅ R3 S3.1 WHEN 增删端点/状态码或改凭据、写门、封套引用未更新快照 | `BT/contract/OpenApiContractSnapshotTest.java:49-75,135-151`
 - ✅ R3 S3.1 THEN 报新增/消失/变化差集并失败，check.sh 后端段连带 FAIL | `BT/contract/OpenApiContractSnapshotTest.java:68-74`；`scripts/check.sh:66-72`
-- ✅ R3 S3.2 WHEN 不同端口 / 不同 `info.version` 下跑契约测试 | `BT/contract/OpenApiContractSnapshotTest.java:79-86`；`backend/src/main/resources/application.yml:107-114`
+- ✅ R3 S3.2 WHEN 不同端口 / 不同 `info.version` 下跑契约测试 | `BT/contract/OpenApiContractSnapshotTest.java:79-86`；`backend/src/main/resources/application.yml:110-117`
 - ✅ R3 S3.2 THEN 规范化丢弃 `servers` 与 `info.version`，仍绿 | `BT/contract/OpenApiContractSnapshotTest.java:91-104`
 - ✅ R3 S3.3 WHEN 响应多放一个字段而未更新键集断言 | `BT/contract/ResponseShapeWhitelistTest.java:124-126,128-145`
 - ✅ R3 S3.3 THEN `containsExactly` 精确键集测试失败；快照对此不报红（Map 导出自由对象）| `BT/contract/ResponseShapeWhitelistTest.java:136-143`；`B/config/OpenApiConfig.java:297-300,325-327`
 
 ### R4 一键关闭且不透露存在
-- ✅ R4 S4.1 WHEN `SPRINGDOC_ENABLED=false` 请求三条文档路径 | `backend/src/main/resources/application.yml:53-61`；`BT/contract/OpenApiDisabledTest.java:22,29-33`；登记 `.env.example:14-16`、`harness/env.md:26`
+- ✅ R4 S4.1 WHEN `SPRINGDOC_ENABLED=false` 请求三条文档路径 | `backend/src/main/resources/application.yml:54-62`；`BT/contract/OpenApiDisabledTest.java:22,29-33`；登记 `.env.example:14-16`、`harness/env.md:26`
 - ✅ R4 S4.1 THEN 三者 404（非 401/403），health 200、受保护端点仍 401 | `BT/contract/OpenApiDisabledTest.java:30-38`
 - ✅ R4 S4.2 WHEN 关文档后按 R2 形状调用登录面写端点 | `BT/contract/OpenApiDisabledTest.java:22,41-52`（该用例以 register 落点，与 login 同走 `CredentialPolicyFilter` 写门）
 - ✅ R4 S4.2 THEN 带 `x-bff-client: 1` 正常进业务，不带仍 403 BFF_CLIENT_REQUIRED | `B/config/CredentialPolicyFilter.java:50-54`；`BT/contract/OpenApiDisabledTest.java:44-51`
@@ -134,11 +135,11 @@
 - ✅ R5 S5.1 WHEN 校验带 `@ResponseStatus`/显式 `@ApiResponse` 的 operation | `B/auth/AuthController.java:79-81,131-132`；`B/post/PostController.java:69-74,86-89`
 - ✅ R5 S5.1 THEN 申报 2xx 覆盖运行时全部 2xx；204 不含 content；快照 201×16、204×19（非 0）| `BT/contract/OpenApiContractTest.java:168-181,184-197`
 - ✅ R5 S5.2 WHEN 查看条件 201 端点（收藏 toggle 与 waitlist）| `B/community/FavoriteController.java:42-53`；`B/post/ArticleFavoriteController.java:40-49`；`B/community/WaitlistController.java:46-54`
-- ✅ R5 S5.2 THEN 三处 responses 同时含 `200` 与 `201` 两键（由首发+重放真实调用取得）| `BT/contract/OpenApiContractTest.java:204-240`
-- ✅ R5 S5.3 WHEN 查看 `POST /api/v1/auth/register` 的 responses | `B/auth/AuthController.java:79-81`；`B/config/OpenApiConfig.java:330-348`
-- ✅ R5 S5.3 THEN 含 `409` 且 `$ref` 指向 `ApiError`，申报不改变运行时行为 | `BT/contract/OpenApiContractTest.java:247-260`
+- ✅ R5 S5.2 THEN 三处 responses 同时含 `200` 与 `201` 两键（由首发+重放真实调用取得）| `BT/contract/OpenApiContractTest.java:218-254`
+- ✅ R5 S5.3 WHEN 查看 `POST /api/v1/auth/register` 的 responses | `B/auth/AuthController.java:79-81`；`B/config/OpenApiConfig.java:343-361`
+- ✅ R5 S5.3 THEN 含 `409` 且 `$ref` 指向 `ApiError`，申报不改变运行时行为 | `BT/contract/OpenApiContractTest.java:261-274`
 - ✅ R5 S5.4 WHEN 给 handler 加 `@ResponseStatus(NO_CONTENT/CREATED)` | `B/auth/AuthController.java:81,90,132,150`；`B/post/PostController.java:70,74,86,89`
-- ✅ R5 S5.4 THEN 实际状态码与响应体不变，既有断言无需改动（无逐字节前后对比单测）| `BT/contract/OpenApiContractTest.java:168-197`
+- ✅ R5 S5.4 THEN 实际状态码与响应体不变，既有断言无需改动（无逐字节前后对比单测）| `BT/contract/OpenApiContractTest.java:182-211`
 
 ### R6 成功体按能力各自成文
 - ✅ R6 S6.1 WHEN 以 login 成功体为例核对契约 | `B/auth/AuthController.java:93-98,278-292`
@@ -150,7 +151,7 @@
 
 ---
 
-## 2 `bff-credentials`（38 条：✅ 38 / ❌ 0，显式 WHEN/THEN 逐行）
+## 2 `bff-credentials`（40 条：✅ 40 / ❌ 0，显式 WHEN/THEN 逐行）
 
 > spec 无 R#/S# 编号，下文序号按 Requirement/Scenario 出现顺序（与旧审计编号一致）；Scenario 内的 `**AND**` 行并入其 THEN 一并取证，不单独计数（故 19 WHEN + 19 THEN = 38）。
 
@@ -196,74 +197,76 @@
 
 ### R7 logout 无条件终结会话
 - ✅ R7 S1 WHEN 携死 at + 活 rt 调用 logout | `F/server/bff.ts:252-255`
-- ✅ R7 S1 THEN 上游收到 `Bearer rt` 调用，客户端得 204 与双清 Cookie | `B/auth/AuthController.java:131-151`；`F/server/bff.ts:266-273`；`FT/bff.test.ts:222-231`（仅覆盖正常登出，无死 at+活 rt 专门单测）
+- ✅ R7 S1 THEN 上游收到 `Bearer rt` 调用，客户端得 204 与双清 Cookie | `B/auth/AuthController.java:132-152`；`F/server/bff.ts:266-273`；`FT/bff.test.ts:222-231`（仅覆盖正常登出，无死 at+活 rt 专门单测）
 
 ### R8 后端拒收 Cookie 形态凭据
-- ✅ R8 S1 WHEN `GET /api/v1/health` 携带任意 Cookie 头 | `B/config/CredentialPolicyFilter.java:37-48`；`B/config/SecurityConfig.java:157-164`
+- ✅ R8 S1 WHEN `GET /api/v1/health` 携带任意 Cookie 头 | `B/config/CredentialPolicyFilter.java:37-48`；`B/config/SecurityConfig.java:160-167`
 - ✅ R8 S1 THEN 401 且 body 为 `AUTH_REQUIRED` 封套（permitAll 端点亦不豁免）| `BT/config/CredentialPolicyFilterTest.java:20-25,34-39`
 
 ### R9 后端 x-bff-client 校验开关
-- ✅ R9 S1 WHEN `REQUIRE_BFF_CLIENT=true` 且 POST 无 `x-bff-client` 头 | `B/config/CredentialPolicyFilter.java:50-54`；`backend/src/main/resources/application.yml:67`
+- ✅ R9 S1 WHEN `REQUIRE_BFF_CLIENT=true` 且 POST 无 `x-bff-client` 头 | `B/config/CredentialPolicyFilter.java:50-54`；`backend/src/main/resources/application.yml:68`
 - ✅ R9 S1 THEN 403 `BFF_CLIENT_REQUIRED`（安全方法不受影响，Cookie 规则优先）| `BT/config/CredentialPolicyWriteGateTest.java:14-18,29-38`
 - ✅ R9 S2 WHEN 开关开启且写请求经 BFF 转发 | `F/server/bff.ts:223`
 - ✅ R9 S2 THEN 携带该头过门，落入正常认证判定 | `BT/config/CredentialPolicyWriteGateTest.java:21-26`
+- ✅ R9 S3 WHEN 以 `prod` profile 启动且未显式设置 `REQUIRE_BFF_CLIENT` | `backend/src/main/resources/application-prod.yml:32`；`BT/config/ProdConfigGuardTest.java:187-194`
+- ✅ R9 S3 THEN 写门默认生效（裸写 403 BFF_CLIENT_REQUIRED），不依赖"别忘了设环境变量" | `B/config/CredentialPolicyFilter.java:49-54`；`backend/src/main/resources/application-prod.yml:32`
 
 ### R10 CORS 默认关闭
-- ✅ R10 S1 WHEN 未设 `CORS_ALLOWED_ORIGIN` 时发起跨源预检 | `B/config/SecurityConfig.java:118-131`；`backend/src/main/resources/application.yml:65`
+- ✅ R10 S1 WHEN 未设 `CORS_ALLOWED_ORIGIN` 时发起跨源预检 | `B/config/SecurityConfig.java:118-131`；`backend/src/main/resources/application.yml:66`
 - ✅ R10 S1 THEN 响应不含 `Access-Control-Allow-*`（且开启时也不开 credentials）| `B/config/SecurityConfig.java:125-130,166-175`（无跨源预检头单测）
 
-> 复核 COUNT：条=38 ✅=38 ❌=0
+> 复核 COUNT：条=40 ✅=40 ❌=0
 
 ---
 
 ## 3 `auth`（126 条：✅ 126 / ❌ 0，显式 WHEN/THEN 逐行）
 
 ### R1 注册 `POST /api/v1/auth/register`
-- ✅ R1 S1.1 WHEN 提交未注册 email + 合规 password | `B/auth/AuthService.java:67-96`；`B/auth/EmailNormalizer.java:20-23`；`BT/auth/AuthRegisterTest.java:20`
+- ✅ R1 S1.1 WHEN 提交未注册 email + 合规 password | `B/auth/AuthService.java:73-102`；`B/auth/EmailNormalizer.java:20-23`；`BT/auth/AuthRegisterTest.java:20`
 - ✅ R1 S1.1 THEN 201 `{user,accessToken,refreshToken}`，响应体无 passwordHash | `B/auth/AuthController.java:88-90,278-292`
 - ✅ R1 S1.2 WHEN 规范化后 email 已存在（含大小写/首尾空白差异）| `B/auth/EmailNormalizer.java:20-23`；`BT/auth/AuthRegisterTest.java:42`
-- ✅ R1 S1.2 THEN 409 `EMAIL_TAKEN` + `fieldErrors[{field:"email"}]` | `B/auth/AuthService.java:281-284`
+- ✅ R1 S1.2 THEN 409 `EMAIL_TAKEN` + `fieldErrors[{field:"email"}]` | `B/auth/AuthService.java:300-303`
 - ✅ R1 S1.3 WHEN 格式不匹配 `^[^\s@]+@[^\s@]+\.[^\s@]+$` 或长度 >254 | `B/auth/EmailNormalizer.java:14,26-28`；`BT/auth/AuthRegisterTest.java:53`
 - ✅ R1 S1.3 THEN 400 `VALIDATION_FAILED`（field=email）| `B/auth/AuthService.java:254-263,276-279`
-- ✅ R1 S1.4 WHEN 长度 <8 或 >72 个 Unicode 码点 | `B/auth/AuthService.java:266-274`；`BT/auth/AuthRegisterTest.java:67`
-- ✅ R1 S1.4 THEN 400（field=password）；不强制复杂度、明文永不入日志 | `B/auth/AuthService.java:268,276-279`；`B/common/LogRedactor.java:17-22`
+- ✅ R1 S1.4 WHEN 长度 <8 或 >72 个 Unicode 码点 | `B/auth/AuthService.java:285-293`；`BT/auth/AuthRegisterTest.java:67`
+- ✅ R1 S1.4 THEN 400（field=password）；不强制复杂度、明文永不入日志 | `B/auth/AuthService.java:268,276-279`；`B/common/LogRedactor.java:27-33`
 - ✅ R1 S1.5 WHEN body 含 `userId`/`role` 等未登记字段 | `B/auth/AuthController.java:42,251-255`；`BT/auth/AuthRegisterTest.java:81`
-- ✅ R1 S1.5 THEN 400 `UNKNOWN_FIELD`（全局契约，越权注入由设计拒绝）| `B/auth/AuthController.java:253`
+- ✅ R1 S1.5 THEN 400 `UNKNOWN_FIELD`（全局契约，越权注入由设计拒绝）| `B/auth/AuthController.java:254`
 - ✅ R1 S1.6 WHEN 同 IP 注册 >10 次/小时 | `B/auth/AuthController.java:83-86,299-305`；`BT/auth/AuthRegisterTest.java:97`
 - ✅ R1 S1.6 THEN 429 `RATE_LIMITED` + `Retry-After`；垃圾体同 429（判定序前置）| `B/auth/AuthController.java:83-87`；`B/common/GlobalExceptionHandler.java:54-59`
 
 ### R2 登录 `POST /api/v1/auth/login`
-- ✅ R2 S2.1 THEN 200 `{user,accessToken,refreshToken}` | `B/auth/AuthController.java:93-99,278-292`；`BT/auth/AuthLoginTest.java:26`
-- ✅ R2 S2.2 WHEN email 不存在 或 password 错误 | `B/auth/AuthService.java:114-123`；`BT/auth/AuthLoginTest.java:44`
+- ✅ R2 S2.1 THEN 200 `{user,accessToken,refreshToken}` | `B/auth/AuthController.java:93-99,278-292`；`BT/auth/AuthLoginTest.java:31`
+- ✅ R2 S2.2 WHEN email 不存在 或 password 错误 | `B/auth/AuthService.java:131-142`；`BT/auth/AuthLoginTest.java:49`
 - ✅ R2 S2.2 THEN 两个 401 `INVALID_CREDENTIALS` 字节一致；dummy Argon2 抹平时间 | `B/auth/AuthService.java:115,117,122,286-289`；`B/auth/PasswordHasher.java:30-41`
-- ✅ R2 S2.3 WHEN `Alice@X.com` 以注册时 `alice@x.com` 的密码登录 | `B/auth/EmailNormalizer.java:20-23`；`BT/auth/AuthLoginTest.java:57`
+- ✅ R2 S2.3 WHEN `Alice@X.com` 以注册时 `alice@x.com` 的密码登录 | `B/auth/EmailNormalizer.java:20-23`；`BT/auth/AuthLoginTest.java:62`
 - ✅ R2 S2.3 THEN 登录成功（规范化匹配）| `B/auth/AuthService.java:103,109`
-- ✅ R2 S2.4 WHEN 同一 email 累计 5 次失败/15min | `B/auth/AuthService.java:104-107,116,121,130`；`BT/auth/AuthLoginTest.java:66`
+- ✅ R2 S2.4 WHEN 同一 email 累计 5 次失败/15min | `B/auth/AuthService.java:104-107,116,121,130`；`BT/auth/AuthLoginTest.java:71`
 - ✅ R2 S2.4 THEN 其后该 email 一律 429 + `Retry-After`；一次成功登录清零计数 | `B/auth/AuthService.java:104-107,130`
-- ✅ R2 S2.5 THEN 限流判定先于凭据校验（429 不泄露"密码其实对了"）| `B/auth/AuthService.java:104-107 先于 114-123`；`BT/auth/AuthLoginTest.java:89`
-- ✅ R2 S2.6 WHEN 已持有效会话再次登录成功 | `BT/auth/AuthLoginTest.java:101`
-- ✅ R2 S2.6 THEN 产生新 refresh 族，旧族不受影响（多设备并行）| `B/auth/AuthService.java:242-252`
+- ✅ R2 S2.5 THEN 限流判定先于凭据校验（429 不泄露"密码其实对了"）| `B/auth/AuthService.java:104-107 先于 114-123`；`BT/auth/AuthLoginTest.java:94`
+- ✅ R2 S2.6 WHEN 已持有效会话再次登录成功 | `BT/auth/AuthLoginTest.java:106`
+- ✅ R2 S2.6 THEN 产生新 refresh 族，旧族不受影响（多设备并行）| `B/auth/AuthService.java:261-271`
 
 ### R3 刷新 `POST /api/v1/auth/refresh`
-- ✅ R3 S3.1 THEN 200 新双 token；旧 jti 立即 revoked，新 refresh 同 familyId 续族 | `B/auth/AuthController.java:106-125`；`B/auth/AuthService.java:144-159`；`BT/auth/AuthRefreshTest.java:35`
-- ✅ R3 S3.2 WHEN 携带已使用/已吊销的 jti | `B/auth/AuthService.java:145-152`；`BT/auth/AuthRefreshTest.java:53`
-- ✅ R3 S3.2 THEN 401 `REFRESH_REUSED`，该 family 全部未过期 refresh 吊销 | `B/auth/AuthService.java:147-152`
-- ✅ R3 S3.3 WHEN accessToken 打 refresh 端点 | `B/auth/AuthController.java:114`；`BT/auth/AuthRefreshTest.java:68`
-- ✅ R3 S3.3 THEN 401 `TOKEN_INVALID`（typ 校验）| `B/auth/JwtService.java:109-111`；`B/auth/AuthController.java:115-117`
+- ✅ R3 S3.1 THEN 200 新双 token；旧 jti 立即 revoked，新 refresh 同 familyId 续族 | `B/auth/AuthController.java:107-126`；`B/auth/AuthService.java:163-178`；`BT/auth/AuthRefreshTest.java:35`
+- ✅ R3 S3.2 WHEN 携带已使用/已吊销的 jti | `B/auth/AuthService.java:164-171`；`BT/auth/AuthRefreshTest.java:53`
+- ✅ R3 S3.2 THEN 401 `REFRESH_REUSED`，该 family 全部未过期 refresh 吊销 | `B/auth/AuthService.java:166-171`
+- ✅ R3 S3.3 WHEN accessToken 打 refresh 端点 | `B/auth/AuthController.java:115`；`BT/auth/AuthRefreshTest.java:68`
+- ✅ R3 S3.3 THEN 401 `TOKEN_INVALID`（typ 校验）| `B/auth/JwtService.java:109-111`；`B/auth/AuthController.java:116-118`
 - ✅ R3 S3.4 WHEN refresh token 30d 自然到期 | `B/auth/JwtService.java:32,113-115`；`BT/auth/AuthRefreshTest.java:85`
-- ✅ R3 S3.4 THEN 401 `TOKEN_INVALID`；客户端清态跳登录 | `B/auth/AuthController.java:115-117`；`F/server/bff.ts:111-113`
+- ✅ R3 S3.4 THEN 401 `TOKEN_INVALID`；客户端清态跳登录 | `B/auth/AuthController.java:116-118`；`F/server/bff.ts:111-113`
 - ✅ R3 S3.5 WHEN 同一 rt 并发双发 | `BT/auth/AuthRefreshTest.java:101`
-- ✅ R3 S3.5 THEN 恰一个 200、另一个走 S3.2（UPDATE…revokedAt IS NULL affected-rows 裁决）| `B/auth/AuthService.java:144-159`
+- ✅ R3 S3.5 THEN 恰一个 200、另一个走 S3.2（UPDATE…revokedAt IS NULL affected-rows 裁决）| `B/auth/AuthService.java:163-178`
 
 ### R4 登出 `POST /api/v1/auth/logout`
-- ✅ R4 S4.1 THEN 204，且该用户全部 refresh 族吊销 | `B/auth/AuthController.java:131-151`；`B/auth/AuthService.java:162-164`；`BT/auth/AuthLogoutMeTest.java:38`
+- ✅ R4 S4.1 THEN 204，且该用户全部 refresh 族吊销 | `B/auth/AuthController.java:132-152`；`B/auth/AuthService.java:181-183`；`BT/auth/AuthLogoutMeTest.java:38`
 - ✅ R4 S4.2 WHEN 无凭据/凭据已失效 | `BT/auth/AuthLogoutMeTest.java:55`
-- ✅ R4 S4.2 THEN 仍 204（no-op）；登出永不因"未登录"报错 | `B/auth/AuthController.java:150`
+- ✅ R4 S4.2 THEN 仍 204（no-op）；登出永不因"未登录"报错 | `B/auth/AuthController.java:151`
 
 ### R5 当前用户 `GET /api/v1/auth/me`
-- ✅ R5 S5.1 THEN 200 `{id,email,createdAt}`（归属取自 JWT sub）| `B/auth/AuthController.java:154-162`；`BT/auth/AuthLogoutMeTest.java:65`
+- ✅ R5 S5.1 THEN 200 `{id,email,createdAt}`（归属取自 JWT sub）| `B/auth/AuthController.java:155-163`；`BT/auth/AuthLogoutMeTest.java:65`
 - ✅ R5 S5.2 WHEN 凭据缺失/过期/typ=refresh | `B/auth/JwtAuthFilter.java:48,91-93`；`BT/auth/AuthLogoutMeTest.java:80`
-- ✅ R5 S5.2 THEN 401 `AUTH_REQUIRED`（不细分原因；统一触发 BFF 静默刷新）| `B/config/SecurityConfig.java:145-149`；`F/server/bff.ts:196-203`
+- ✅ R5 S5.2 THEN 401 `AUTH_REQUIRED`（不细分原因；统一触发 BFF 静默刷新）| `B/config/SecurityConfig.java:148-152`；`F/server/bff.ts:196-203`
 
 ### R6 Trip 档案 `GET|PATCH /api/v1/users/me/trip-profile`
 - ✅ R6 S6.1 THEN 200 `{exists:false,…全 null}`，不用 404 | `B/profile/TripProfileService.java:48-61`；`BT/profile/TripProfileTest.java:34`
@@ -288,18 +291,18 @@
 
 ### R8 响应安全边界
 - ✅ R8 S8.1 WHEN register 201 / login 200 / refresh 200 成功响应 | `B/auth/AuthController.java:88-90,121-124,278-292`；`BT/auth/AuthResponseBoundaryTest.java:68`
-- ✅ R8 S8.1 THEN 仅含已登记键，递归扫描零命中禁用集合 | `B/auth/AuthController.java:278-292`；`BT/auth/AuthResponseBoundaryTest.java:36-65`
+- ✅ R8 S8.1 THEN 仅含已登记键，递归扫描零命中禁用集合 | `B/auth/AuthController.java:279-293`；`BT/auth/AuthResponseBoundaryTest.java:36-65`
 - ✅ R8 S8.2 WHEN auth 端点 400/401/403/409/423/429 或未捕获异常 5xx | `B/common/GlobalExceptionHandler.java:30-52,90-100`；`BT/auth/AuthResponseBoundaryTest.java:83-101`
 - ✅ R8 S8.2 THEN 错误封套递归零命中；5xx 仅 `{code:"INTERNAL",固定文案,traceId}` | `B/common/GlobalExceptionHandler.java:90-100`
-- ✅ R8 S8.3 WHEN 内部持久化对象经任意序列化路径进入响应 | `B/auth/AuthController.java:278-292`；`B/profile/TripProfileService.java:48-72`
+- ✅ R8 S8.3 WHEN 内部持久化对象经任意序列化路径进入响应 | `B/auth/AuthController.java:279-293`；`B/profile/TripProfileService.java:48-72`
 - ✅ R8 S8.3 THEN 白名单显式构造先于反射；禁用名变体与 `$argon2id$` 串不出现 | `BT/auth/AuthResponseBoundaryTest.java:36-65`
-- ✅ R8 S8.4 WHEN 认证失败/DB 异常/限流触发日志输出 | `B/common/LogRedactor.java:17-22`
+- ✅ R8 S8.4 WHEN 认证失败/DB 异常/限流触发日志输出 | `B/common/LogRedactor.java:27-33`
 - ✅ R8 S8.4 THEN 日志/栈无禁用字段、明文密码、编码哈希、盐值、验证码 | `B/common/GlobalExceptionHandler.java:95-96`；`BT/auth/AuthResponseBoundaryTest.java:117`
 
 ### R9 用户状态机与 HTTP 响应码映射
 - ✅ R9 S9.1 WHEN active 正确凭据登录 / 有效 access 调 me | `B/auth/AuthStatusGate.java:60-68`；`BT/auth/AuthStatusStateMachineTest.java:38`
 - ✅ R9 S9.1 THEN 按既有契约 200，不引入额外字段或延迟语义 | `B/auth/AuthController.java:154-162,278-292`
-- ✅ R9 S9.2 WHEN locked 凭据通过后登录，或持有效 token 访问 | `B/auth/AuthService.java:125-129`；`BT/auth/AuthStatusStateMachineTest.java:50`
+- ✅ R9 S9.2 WHEN locked 凭据通过后登录，或持有效 token 访问 | `B/auth/AuthService.java:144-148`；`BT/auth/AuthStatusStateMachineTest.java:50`
 - ✅ R9 S9.2 THEN 423 `ACCOUNT_LOCKED`，不签发任何新 token | `B/auth/AuthStatusGate.java:63-64`
 - ✅ R9 S9.3 WHEN deleted 用户密码正确登录，或其 token 到达 refresh/me/受保护端点 | `B/auth/AuthStatusGate.java:67`；`BT/auth/AuthStatusStateMachineTest.java:74`
 - ✅ R9 S9.3 THEN 一律 401；login 与 S2.2 字节一致，不泄露注销事实 | `B/auth/AuthService.java:125-129,286-289`
@@ -310,7 +313,7 @@
 - ✅ R9 S9.6 WHEN 签发 token 后账户状态迁移为 locked/deleted/email_unverified | `B/auth/AuthStatusGate.java:49-58`；`BT/auth/AuthStatusStateMachineTest.java:143`
 - ✅ R9 S9.6 THEN 到期前按 DB 最新状态返回 423/401/403，不按签发快照 | `B/auth/AuthStatusGate.java:51,60-68`；`B/auth/JwtAuthFilter.java:62-77`
 - ✅ R9 S9.7 WHEN 写入或迁移 `users.status` | `backend/src/main/resources/db/migration/V8__auth_status.sql:4-7`；`BT/auth/AuthStatusStateMachineTest.java:161`
-- ✅ R9 S9.7 THEN 仅四态枚举，非法/空值 DB+应用层双拒；注册默认 active | `B/auth/UserStatus.java:21-28`；`B/auth/AuthService.java:77`
+- ✅ R9 S9.7 THEN 仅四态枚举，非法/空值 DB+应用层双拒；注册默认 active | `B/auth/UserStatus.java:21-28`；`B/auth/AuthService.java:83`
 
 ### R10 Auth 页面路由与会话重定向
 - ✅ R10 S10.1 WHEN 匿名浏览器 GET `/login?next=/profile` | `F/app/login/page.tsx:12-20`；`FT/e2e/auth.spec.ts:123-134`（无 DOM 单测）
@@ -329,31 +332,31 @@
 - ✅ R10 S10.7 THEN 各步断言成立；上游不可达时 skip 而非假断言 | `FT/e2e/auth.spec.ts:37-39,124-222`
 
 ### R11 修改密码 `POST /api/v1/auth/password/change`
-- ✅ R11 S11.1 WHEN active 有效 access 提交正确旧密码与合规新密码 | `B/auth/AuthController.java:170-178`；`BT/auth/PasswordChangeTest.java:66`
-- ✅ R11 S11.1 THEN 204、全族吊销、写 `passwordChangedAt`；旧 access 401、新密码可登录 | `B/auth/AuthService.java:210-239`；`B/auth/JwtAuthFilter.java:85-89`
-- ✅ R11 S11.2 WHEN 提交的 `currentPassword` 与库中不符 | `B/auth/AuthService.java:218-226`；`BT/auth/PasswordChangeTest.java:98`
+- ✅ R11 S11.1 WHEN active 有效 access 提交正确旧密码与合规新密码 | `B/auth/AuthController.java:171-179`；`BT/auth/PasswordChangeTest.java:66`
+- ✅ R11 S11.1 THEN 204、全族吊销、写 `passwordChangedAt`；旧 access 401、新密码可登录 | `B/auth/AuthService.java:229-258`；`B/auth/JwtAuthFilter.java:85-89`
+- ✅ R11 S11.2 WHEN 提交的 `currentPassword` 与库中不符 | `B/auth/AuthService.java:237-245`；`BT/auth/PasswordChangeTest.java:98`
 - ✅ R11 S11.2 THEN 401 与登录 401 同形；不泄露状态；哈希与代次均不变 | `B/auth/AuthService.java:223-226,286-289`
 - ✅ R11 S11.3 WHEN 新密码长 7/73、缺失，或与旧密码相同 | `B/auth/AuthService.java:228-230,266-274`；`BT/auth/PasswordChangeTest.java:121`
-- ✅ R11 S11.3 THEN 400 `VALIDATION_FAILED` field=password；哈希/代次/会话零变更 | `B/auth/AuthService.java:276-279`
+- ✅ R11 S11.3 THEN 400 `VALIDATION_FAILED` field=password；哈希/代次/会话零变更 | `B/auth/AuthService.java:295-298`
 - ✅ R11 S11.4 WHEN body 含第三字段，或 JSON 不可解析 | `B/auth/AuthController.java:45,170-178,241-258`；`BT/auth/PasswordChangeTest.java:142`
-- ✅ R11 S11.4 THEN 400 `UNKNOWN_FIELD`/`MALFORMED_REQUEST`，均先于旧密码校验 | `B/auth/AuthController.java:251-255`；`B/common/GlobalExceptionHandler.java:62-66`
-- ✅ R11 S11.5 WHEN 同源连续改密提交直到触发 login 桶阈值 | `B/auth/AuthService.java:192-201`；`BT/auth/PasswordChangeTest.java:165`
-- ✅ R11 S11.5 THEN 429 `RATE_LIMITED`；判定先于凭据与状态校验 | `B/auth/AuthService.java:197-200`
+- ✅ R11 S11.4 THEN 400 `UNKNOWN_FIELD`/`MALFORMED_REQUEST`，均先于旧密码校验 | `B/auth/AuthController.java:252-256`；`B/common/GlobalExceptionHandler.java:62-66`
+- ✅ R11 S11.5 WHEN 同源连续改密提交直到触发 login 桶阈值 | `B/auth/AuthService.java:211-220`；`BT/auth/PasswordChangeTest.java:165`
+- ✅ R11 S11.5 THEN 429 `RATE_LIMITED`；判定先于凭据与状态校验 | `B/auth/AuthService.java:216-219`
 - ✅ R11 S11.6 WHEN 缺失 access、token 过期，或账户状态非 active | `B/auth/JwtAuthFilter.java:48,62-77,91-93`；`BT/auth/PasswordChangeTest.java:185`
-- ✅ R11 S11.6 THEN 沿用 401 两码与 R9 状态映射；不执行任何密码写入 | `B/config/SecurityConfig.java:145-149`；`B/auth/AuthStatusGate.java:60-68`
+- ✅ R11 S11.6 THEN 沿用 401 两码与 R9 状态映射；不执行任何密码写入 | `B/config/SecurityConfig.java:148-152`；`B/auth/AuthStatusGate.java:60-68`
 
 ### R12 邮箱验证
 - ✅ R12 S12.1 WHEN active 且 `emailVerifiedAt` 非空的用户调 send | `B/auth/EmailVerificationService.java:73-83`；`BT/auth/EmailVerificationTest.java:77`
 - ✅ R12 S12.1 THEN 204，不新增凭据行、不触发发送通道 | `B/auth/EmailVerificationService.java:81-83`
 - ✅ R12 S12.2 WHEN 存在未过期未消费 token 时再次调 send | `B/auth/EmailVerificationService.java:84-89`；`BT/auth/EmailVerificationTest.java:90`
 - ✅ R12 S12.2 THEN 204；行数不增、不重发、`expiresAt` 不被延长 | `B/auth/EmailVerificationService.java:87-89`
-- ✅ R12 S12.3 WHEN 以有效未过期未消费 token 调 verify | `B/auth/AuthController.java:204-219`；`BT/auth/EmailVerificationTest.java:117`
+- ✅ R12 S12.3 WHEN 以有效未过期未消费 token 调 verify | `B/auth/AuthController.java:205-220`；`BT/auth/EmailVerificationTest.java:117`
 - ✅ R12 S12.3 THEN 迁 `active`、写 `emailVerifiedAt`、token 消费；随后 login 200 | `B/auth/EmailVerificationService.java:123-137`
 - ✅ R12 S12.4 WHEN token 已过期、已被消费、或 DB 中不存在 | `B/auth/EmailVerificationService.java:124-132`；`BT/auth/EmailVerificationTest.java:147`
 - ✅ R12 S12.4 THEN 三者同形 400 `VERIFICATION_INVALID`；账户状态不变 | `B/auth/EmailVerificationService.java:125,131,151-153`
 - ✅ R12 S12.5 WHEN email_unverified 态调 login/refresh/me/受保护端点 | `B/auth/AuthStatusGate.java:65-66`；`BT/auth/EmailVerificationTest.java:171`
 - ✅ R12 S12.5 THEN 一律 403 不签发 token；唯一例外 send 放行 204 | `B/auth/JwtAuthFilter.java:62-77`；`BT/auth/EmailVerificationTest.java:203-205,227-229`
-- ✅ R12 S12.6 WHEN `EMAIL_VERIFICATION_REQUIRED=false`（默认）注册 | `backend/src/main/resources/application.yml:99-100`；`BT/auth/AuthRegisterTest.java:20`
+- ✅ R12 S12.6 WHEN `EMAIL_VERIFICATION_REQUIRED=false`（默认）注册 | `backend/src/main/resources/application.yml:102-103`；`BT/auth/AuthRegisterTest.java:20`
 - ✅ R12 S12.6 THEN 与 S1.1 逐字节一致；既有注册测试零修改全绿 | `B/auth/AuthService.java:77,84-95`
 - ✅ R12 S12.7 WHEN 开关置 true 注册后，同一邮箱再次注册 | `BT/auth/EmailVerificationRequiredRegisterTest.java:62-63,88-89`
 - ✅ R12 S12.7 THEN 首次 201 无 token、置 email_unverified 并发送一次；二次 409 | `B/auth/AuthService.java:77,84-95`；`F/server/bff.ts:315-319`
@@ -368,13 +371,13 @@
 - ✅ R13 S13.4 WHEN 携带 access 的受保护请求通过闸门 | `BT/auth/AuthStatusGateQueryReuseTest.java:54`
 - ✅ R13 S13.4 THEN status 与代次同一条 SQL 取回，DB 往返恰一次不新增 | `B/auth/AuthStatusGate.java:49-58`
 - ✅ R13 S13.5 WHEN 改密后用已被判废的旧 access 调 logout | `B/auth/JwtAuthFilter.java:62`；`BT/auth/PasswordChangeTest.java:262-263`
-- ✅ R13 S13.5 THEN 仍 204（豁免面与状态闸门相同、不得扩大）| `B/auth/AuthController.java:150`
+- ✅ R13 S13.5 THEN 仍 204（豁免面与状态闸门相同、不得扩大）| `B/auth/AuthController.java:151`
 
 > 复核 COUNT：条=126 ✅=126 ❌=0
 
 ---
 
-## 4 `articles`（112 条：✅ 112 / ❌ 0，显式 WHEN/THEN 逐行）
+## 4 `articles`（118 条：✅ 118 / ❌ 0，显式 WHEN/THEN 逐行）
 
 ### R1 文章的读写 CRUD（既有事实回写）
 - ✅ R1 S1.1 WHEN 库内 1 published + 1 draft，游客 GET 列表 | `B/post/PostService.java:55-66`；`BT/post/PostCrudTest.java:56-74`
@@ -403,7 +406,7 @@
 - ✅ R2 S2.4 THEN 400 `field=content` 且五种都不入库 | `BT/post/ArticleCommentTest.java:119-151`
 - ✅ R2 S2.5 WHEN `{id}` 为 draft / 不存在 / 非法形状 | `B/post/ArticleCommentService.java:56`；`B/post/ArticleAccessGate.java:39-53`
 - ✅ R2 S2.5 THEN 三态字节一致 404 `ARTICLE_NOT_FOUND`，绝不 `POST_NOT_FOUND` | `BT/post/ArticleCommentTest.java:154-178`
-- ✅ R2 S2.6 WHEN 无 Bearer；白名单外字段；body 非 JSON 对象 | `B/post/ArticleCommentController.java:35`；`B/common/BodyFields.java:24-33`；`B/common/BodyFields.java:40-51`
+- ✅ R2 S2.6 WHEN 无 Bearer；白名单外字段；body 非 JSON 对象 | `B/post/ArticleCommentController.java:35`；`B/common/BodyFields.java:33-42`；`B/common/BodyFields.java:49-60`
 - ✅ R2 S2.6 THEN 分别 401 `AUTH_REQUIRED` / 400 `UNKNOWN_FIELD` / 400 `MALFORMED_REQUEST` | `BT/post/ArticleCommentTest.java:119-151`
 
 ### R3 评论查询：按文章查顶层分页、按父查回复分页
@@ -411,11 +414,11 @@
 - ✅ R3 S3.1 THEN 200，list/total 只计未删顶层，项 `parentCommentId` 均为 null | `BT/post/ArticleCommentTest.java:205-229`
 - ✅ R3 S3.2 WHEN 父 X 已软删、其下 2 条未删回复，GET 回复面 | `B/post/ArticleCommentService.java:92-101`；`B/post/ArticleCommentRepository.java:26-27`
 - ✅ R3 S3.2 THEN 200、list 长 2、total=2（回复不因父体软删蒸发） | `BT/post/ArticleCommentTest.java:269-288`
-- ✅ R3 S3.3 WHEN 游客（无凭据、无 `x-bff-client`）GET 两条读面 | `B/config/SecurityConfig.java:84`；`B/config/SecurityConfig.java:143-144`；`B/post/ArticleCommentController.java:55`
+- ✅ R3 S3.3 WHEN 游客（无凭据、无 `x-bff-client`）GET 两条读面 | `B/config/SecurityConfig.java:84`；`B/config/SecurityConfig.java:146-147`；`B/post/ArticleCommentController.java:55`
 - ✅ R3 S3.3 THEN 两条均 200 而非 401 | `BT/post/ArticleCommentTest.java:215-216`；`BT/post/ArticleRateLimitTest.java:188-189`
 - ✅ R3 S3.4 WHEN 顶层面 `{id}` 三态；或回复面 `{id}` 为不存在的评论 | `B/post/ArticleCommentService.java:80`；`B/post/ArticleCommentService.java:94-96`
 - ✅ R3 S3.4 THEN 前者三态字节一致 404 `ARTICLE_NOT_FOUND`；后者 404 `COMMENT_NOT_FOUND` | `BT/post/ArticleCommentTest.java:232-266`；`BT/post/ArticleCommentTest.java:291-299`
-- ✅ R3 S3.5 WHEN `size=0` / `size=999` / `page=abc` | `B/common/Paging.java:38-54`；`B/common/Paging.java:56-71`
+- ✅ R3 S3.5 WHEN `size=0` / `size=999` / `page=abc` | `B/common/Paging.java:40-59`；`B/common/Paging.java:61-76`
 - ✅ R3 S3.5 THEN 非法走 400（field=参数名）、999 钳为 50、容器仍四键 | `B/common/Paging.java:25`；`BT/post/ArticleCommentTest.java:232-266`
 
 ### R4 文章评论软删除（仅作者本人）
@@ -425,7 +428,7 @@
 - ✅ R4 S4.2 THEN 403 `FORBIDDEN` 且 `deletedAt` 仍为 NULL | `BT/post/ArticleCommentTest.java:329-361`
 - ✅ R4 S4.3 WHEN DELETE 不存在 id / 非法形状 / 已软删评论 | `B/post/ArticleCommentService.java:106-110`
 - ✅ R4 S4.3 THEN 三者字节一致 404 `COMMENT_NOT_FOUND`（无 410/500） | `BT/post/ArticleCommentTest.java:329-361`
-- ✅ R4 S4.4 WHEN 无 Bearer DELETE | `B/config/SecurityConfig.java:84`（只登记两条读面）；`B/config/SecurityConfig.java:144`
+- ✅ R4 S4.4 WHEN 无 Bearer DELETE | `B/config/SecurityConfig.java:84`（只登记两条读面）；`B/config/SecurityConfig.java:147`
 - ✅ R4 S4.4 THEN 401 `AUTH_REQUIRED` 且数据零变化 | `BT/post/ArticleCommentTest.java:329-361`
 
 ### R5 文章投票：一人一票、赞踩互斥、可撤回
@@ -463,32 +466,32 @@
 - ✅ R7 S7.5 THEN 回显恰九键（无计数键），随后详情 `commentCount`=5 | `BT/post/ArticleEngagementCountsTest.java:198-220`
 
 ### R8 公开读匿名放行与三把独立限流桶
-- ✅ R8 S8.1 WHEN 游客 GET 评论列表与回复列表 | `B/config/SecurityConfig.java:84`；`B/config/SecurityConfig.java:143-144`
+- ✅ R8 S8.1 WHEN 游客 GET 评论列表与回复列表 | `B/config/SecurityConfig.java:84`；`B/config/SecurityConfig.java:146-147`
 - ✅ R8 S8.1 THEN 均 200，不因未登记而 401 | `BT/post/ArticleCommentTest.java:215-216`；`BT/post/ArticleRateLimitTest.java:188-189`
-- ✅ R8 S8.2 WHEN 同一用户 1 分钟内发第 11 条评论 | `B/post/ArticleCommentController.java:65`；`B/post/ArticleCommentController.java:83`；`B/config/RateLimitConfig.java:150-154`
+- ✅ R8 S8.2 WHEN 同一用户 1 分钟内发第 11 条评论 | `B/post/ArticleCommentController.java:65`；`B/post/ArticleCommentController.java:83`；`B/config/RateLimitConfig.java:163-167`
 - ✅ R8 S8.2 THEN 429 `RATE_LIMITED`+`Retry-After`、配额内仍 201、不牵连参与桶 | `B/common/GlobalExceptionHandler.java:54-58`；`BT/post/ArticleRateLimitTest.java:126-149`
-- ✅ R8 S8.3 WHEN 1 分钟内第 61 次落在投票/收藏/engagement 任一面 | `B/post/ArticleVoteController.java:45`；`B/post/ArticleFavoriteController.java:49`；`B/post/ArticleEngagementController.java:33`；`B/config/RateLimitConfig.java:156-160`
+- ✅ R8 S8.3 WHEN 1 分钟内第 61 次落在投票/收藏/engagement 任一面 | `B/post/ArticleVoteController.java:45`；`B/post/ArticleFavoriteController.java:49`；`B/post/ArticleEngagementController.java:33`；`B/config/RateLimitConfig.java:169-173`
 - ✅ R8 S8.3 THEN 429 且同时发评论仍 201（两桶独立） | `BT/post/ArticleRateLimitTest.java:153-171`
-- ✅ R8 S8.4 WHEN 同键 1 分钟内第 121 次落在四条公开读任一面 | `B/post/PostController.java:59`；`B/post/PostController.java:65`；`B/post/ArticleCommentController.java:55`；`B/post/ArticleCommentController.java:75`；`B/config/RateLimitConfig.java:144-148`
+- ✅ R8 S8.4 WHEN 同键 1 分钟内第 121 次落在四条公开读任一面 | `B/post/PostController.java:59`；`B/post/PostController.java:65`；`B/post/ArticleCommentController.java:55`；`B/post/ArticleCommentController.java:75`；`B/config/RateLimitConfig.java:157-161`
 - ✅ R8 S8.4 THEN 429，其余三条公开读同键同窗同样 429（同桶证据） | `BT/post/ArticleRateLimitTest.java:175-202`
-- ✅ R8 S8.5 WHEN 先把 posts 评论桶打满，再发文章评论 | `B/config/RateLimitConfig.java:140-154`；`B/post/ArticleRateLimitGate.java:28-30`
+- ✅ R8 S8.5 WHEN 先把 posts 评论桶打满，再发文章评论 | `B/config/RateLimitConfig.java:153-167`；`B/post/ArticleRateLimitGate.java:28-30`
 - ✅ R8 S8.5 THEN 文章评论仍 201（两资源不共用桶，双向皆钉） | `BT/post/ArticleRateLimitTest.java:223-252`
-- ✅ R8 S8.6 WHEN 游客 A/B 不同 XFF 各打读桶；登录用户 U 打满 `u:U` | `B/post/ArticleRateLimitGate.java:32-35`；`B/post/ArticleRateLimitGate.java:43-49`
+- ✅ R8 S8.6 WHEN 游客 A/B 不同连接源地址各打读桶；登录用户 U 打满 `u:U` | `B/post/ArticleRateLimitGate.java:32-35`；`B/post/ArticleRateLimitGate.java:43-49`
 - ✅ R8 S8.6 THEN A 满不影响 B，游客满不影响 U（`ip:` 与 `u:` 互不影响） | `BT/post/ArticleRateLimitTest.java:198-219`
 
 ### R9 发帖 AI 写作辅助（建议不落库、人必须在环）
 - ✅ R9 S9.1 WHEN 登录用户 POST `{kind:"title",content}`，回 4 条候选（1 条 240 码点） | `B/qa/AssistController.java:37-41`；`B/qa/AssistService.java:131-139`
 - ✅ R9 S9.1 THEN 200 键集恰 `{kind,titles}`、≤3 条、每条 ≤200 码点、超限条丢弃不回传 | `B/qa/AssistService.java:241-258`；`B/qa/AssistService.java:43`；`BT/qa/AssistContractTest.java:106-125`
 - ✅ R9 S9.2 WHEN 依次请求 title / tags / polish / **summary**（均合法） | `B/qa/AssistService.java:40`（`KINDS` 四值）；`B/qa/AssistService.java:132-139`；`B/qa/AssistResponse.java:16-28`
-- ✅ R9 S9.2 THEN 四套键集各自恰好、不按 kind 混合（`summary` 请求不得同时回 `content`）、不带 `id`/`createdAt` | `B/qa/AssistService.java:258`；`B/qa/AssistService.java:275`；`B/qa/AssistService.java:285`；`B/qa/AssistService.java:293-297`（`summaryData` 只回 `{kind,summary}`）；`BT/qa/AssistContractTest.java:533-562`（摘要腿 `550-561`）；`BT/contract/ResponseShapeWhitelistTest.java:866-917`（摘要键集钉 `906-913`）
+- ✅ R9 S9.2 THEN 四套键集各自恰好、不按 kind 混合（`summary` 请求不得同时回 `content`）、不带 `id`/`createdAt` | `B/qa/AssistService.java:258`；`B/qa/AssistService.java:275`；`B/qa/AssistService.java:285`；`B/qa/AssistService.java:293-297`（`summaryData` 只回 `{kind,summary}`）；`BT/qa/AssistContractTest.java:533-562`（摘要腿 `550-561`）；`BT/contract/ResponseShapeWhitelistTest.java:898-949`（摘要键集钉 `906-913`）
 - ✅ R9 S9.3 WHEN 带 `model` 键 / `kind=tone`（与 `summary` 只差两字符 ⇒ 钉的是精确匹配而非前缀匹配；原反例 `summarize` 随 `summary` 转正而失效）/ `kind` 缺失或 `null` / content 纯空白 / content 8001 码点 | `B/qa/AssistService.java:94-100`；`B/qa/AssistService.java:104-110`；`B/qa/AssistService.java:115-121`；`B/qa/AssistService.java:56`
 - ✅ R9 S9.3 THEN 依次 `UNKNOWN_FIELD` / `VALIDATION_FAILED`(kind，其 `message` 逐一点名四个取值含 `summary`) / (content) / (content)，生成调用增量 0；`kind` 缺失或 `null` 与 `tone` 同判 | `BT/qa/AssistContractTest.java:131-203`（`kind` 缺失/`null` 一例在 `170-182`）；`BT/qa/AssistContractTest.java:150-166`（文案含四个取值）；`BT/qa/AssistContractTest.java:268-281`（摘要腿空白与 8001 码点同判）
 - ✅ R9 S9.4 WHEN title 候选全 >200 码点；或 polish 产出 >（上限+200）；或 **summary 产出 >200 码点** | `B/qa/AssistService.java:253-257`；`B/qa/AssistService.java:278-284`；`B/qa/AssistService.java:53`；`B/qa/AssistService.java:50`＋`293-296`（`SUMMARY_MAX_CODEPOINTS` 与产出守卫）
 - ✅ R9 S9.4 THEN 502 `LLM_UNAVAILABLE`，响应不出现任何生成片段，不返回 200 带超限建议，也不以任何截断代替 502 | `B/qa/AssistService.java:301-305`；`BT/qa/AssistContractTest.java:207-239`；`BT/qa/AssistContractTest.java:246-264`（摘要 >200 码点 ⇒ 502 不截断，同用例另钉恰 200 码点放行）
 - ✅ R9 S9.5 WHEN ①输入被拒 ②输入审不可用 ③生成物被拒 ④生成物审不可用 | `B/qa/AssistService.java:125-129`；`B/qa/AssistService.java:142-147`；`B/qa/ModerationService.java:51-81`（凭据面待执行：本机 `AI_MODERATION_*` 恒未配置，判据走真 HTTP 桩）
 - ✅ R9 S9.5 THEN ①400 且零生成 ②503 ③400 不回显被裁文本 ④503 且无任何建议键（四种 kind 各自验一遍，`summary` 无豁免） | `B/qa/AssistService.java:160-167`；`B/qa/AssistService.java:176-179`（`suggestionText` 取值链含 `summary` 键——少这一支 `null` 会被拼成字符串送审，等于免审通行证）；`BT/qa/AssistContractTest.java:285-376`，其中 `344-362` 逐 kind 遍历四值
-- ✅ R9 S9.6 WHEN 第 21 次调 assist；随后发一篇合法文章；另一场景先打满全局写预算 | `B/qa/AssistService.java:74-80`；`B/config/RateLimitConfig.java:81-85`；`B/auth/JwtAuthFilter.java:53-57`
-- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:78` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:313`）和 `B/config/RateLimitConfig.java:74` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:429-446`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:392-427` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:189`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
+- ✅ R9 S9.6 WHEN 第 21 次调 assist；随后发一篇合法文章；另一场景先打满全局写预算 | `B/qa/AssistService.java:74-80`；`B/config/RateLimitConfig.java:94-98`；`B/auth/JwtAuthFilter.java:53-57`
+- ✅ R9 S9.6 THEN 第 21 次 429+`Retry-After`、发文章仍 201、全局写预算满时 assist 亦 429 | 键形已于 2026-12-29（`close-audit-gaps-2026-12-29`）向规格对齐：`B/qa/AssistService.java:78` 传 `"u:" + userId`，与 spec（`openspec/specs/articles/spec.md:313`）和 `B/config/RateLimitConfig.java:87` 注释同时为真；反证用例 `BT/qa/AssistContractTest.java:429-446`（按 `u:<sub>` 打满 20 次 ⇒ assist 429，红→绿），既有两条桶用例 `BT/qa/AssistContractTest.java:392-427` 仍绿。可观测行为不变（桶独立、`sub` 唯一 ⇒ 20/分/用户）；裸键的其余三处（`B/qa/AskService.java:146`、`B/auth/AuthController.java:190`、`B/auth/JwtAuthFilter.java:55`）其 spec 未规定键形 ⇒ 不构成矛盾，登记于该 change 的「已知漂移」。
 - ✅ R9 S9.7 WHEN 四种 kind 各成功一次后逐表统计行数（摘要腿也走一遍——它没有表单落点，最容易被顺手存一下） | `B/qa/AssistService.java:353-359`（`AssistService` 内 jdbc 只有这一条 SELECT，零写）
 - ✅ R9 S9.7 THEN `articles`/`ai_query_log`/`index_outbox` 行数逐表不变，列表不因调用变化 | `B/qa/AssistService.java:150-151`（审计只走 slf4j）；`BT/qa/AssistContractTest.java:458-478`
 - ✅ R9 S9.8 WHEN 3 候选中 1 个不在字典 / 全部不在 / 向 `tags` 新增一行后再问 | `B/qa/AssistService.java:261-276`；`B/qa/AssistService.java:353-363`
@@ -508,11 +511,19 @@
 - ✅ R10 S10.4 WHEN 提示层给出 4 条提示（含 `shortBody`、`placeholder`） | `F/lib/writing-hints.ts:26-29`（`Hint` 恰 `{code, level}` 两键 ⇒ 结构上带不走作者正文片段）；`F/components/ArticleForm.tsx:212-223`（提示层走 `role="status"`，与提交错误面 `role="alert"` 分开，提示不抢错误的播报位）
 - ✅ R10 S10.4 THEN 所有字段 state 与提示出现前逐字段相等；不因提示自动调用任何 kind 的生成、自动裁剪正文、自动删标签或自动提交；每条提示是 copy 字典键、不内嵌正文片段 | `FT/writing-hints.test.ts:170-201`（两键且不含正文哨兵、入参冻结成语句后运行不被改动、每条提示查得到中英两套文案）；`FT/assist-toggle.test.ts:212-235`（算完提示后表单逐字段相等、提交门仍等于 R1 原式、不产生任何建议与请求）；`F/lib/writing-hints.ts:113-115`（`hintCopyKey(code): CopyKey` 返回模板字面量类型 ⇒ 字典少一键直接编译不过）
 
-> 复核 COUNT：条=112 ✅=112 ❌=0（2026-12-30 随 `add-summary-and-inline-writing-hints` 合入由 102 条扩至 112 条；顺带纠正本节此前遗留的 `✅=101 ❌=1` —— 该节表头与正文在 `close-audit-gaps-2026-12-29` 翻绿后已无 ❌，此行当时漏改）
+### R11 coverImage scheme 白名单与写身码点长度口径
+- ✅ R11 S11.1 WHEN 发帖/改帖 body 含 `"coverImage":"javascript:alert(1)"` 或 `"data:text/html,…"` | `B/post/PostService.java:101,132,243-250`；`BT/post/PostCrudTest.java:317-328`
+- ✅ R11 S11.1 THEN 400 `VALIDATION_FAILED`（`field=coverImage`），零落库 | `B/post/PostService.java:243-250`；`BT/post/PostCrudTest.java:320`
+- ✅ R11 S11.2 WHEN `coverImage` 为 `https://` 前缀且 ≤ 上限，或缺省/空串 | `B/post/PostService.java:243-250`；`BT/post/PostCrudTest.java:326-328`
+- ✅ R11 S11.2 THEN 写侧行为与既有一致（201/200，DTO 形状不变） | `BT/post/PostCrudTest.java:326-328`
+- ✅ R11 S11.3 WHEN title 由恰好等于上限数量的 emoji（每枚 2 个 UTF-16 code unit）组成 | `B/post/PostService.java:231,252-254,270,288`；`BT/post/PostCrudTest.java:339-343`
+- ✅ R11 S11.3 THEN 通过长度校验（码点计数=上限）；再多一枚才 400 | `BT/post/PostCrudTest.java:340,347-352`；`B/post/PostService.java:252-254,270`
+
+> 复核 COUNT：条=118 ✅=118 ❌=0（2026-12-30 随 `add-summary-and-inline-writing-hints` 由 102→112 条，同日随 `harden-backend-for-public-launch` R11 再 +6 条；顺带纠正本节此前遗留的 `✅=101 ❌=1` —— 该节表头与正文在 `close-audit-gaps-2026-12-29` 翻绿后已无 ❌，此行当时漏改）
 
 ---
 
-## 5 `community`（134 条：✅ 134 / ❌ 0，显式 WHEN/THEN 逐行）
+## 5 `community`（136 条：✅ 136 / ❌ 0，显式 WHEN/THEN 逐行）
 
 ### R1 社区占位落地页可公开访问（F1）
 - ✅ R1 S1.1 WHEN 游客 GET /community | `F/app/community/page.tsx:12-28`；`FT/community.test.ts:28-46`
@@ -529,12 +540,12 @@
 - ✅ R2 S2.4 THEN 400 VALIDATION_FAILED field=email | `BT/community/WaitlistTest.java:49`
 - ✅ R2 S2.5 WHEN 带白名单外字段 / body 非 JSON 对象 | `B/community/WaitlistController.java:67-84`
 - ✅ R2 S2.5 THEN 分别 400 UNKNOWN_FIELD（field 指该字段）与 MALFORMED_REQUEST | `B/community/WaitlistController.java:72-81`；`BT/community/WaitlistTest.java:73`；`BT/community/WaitlistTest.java:82`
-- ✅ R2 S2.6 WHEN 同 IP 一分钟超 waitlist-per-min(10) | `B/config/RateLimitConfig.java:104-108`；`B/community/WaitlistController.java:56-59,86-92`
+- ✅ R2 S2.6 WHEN 同 IP 一分钟超 waitlist-per-min(10) | `B/config/RateLimitConfig.java:117-121`；`B/community/WaitlistController.java:56-59,86-92`
 - ✅ R2 S2.6 THEN 429 RATE_LIMITED+Retry-After，被拒请求不落库 | `B/common/GlobalExceptionHandler.java:54-59`；`BT/community/WaitlistRateLimitTest.java:23`
 
 ### R3 种子帖只读详情复用 home，不新建端点（F2）
-- ✅ R3 S3.1 WHEN 首页读 hotPosts.items 后进 /posts/{seedId} | `B/home/HomeService.java:145-159`；`F/app/posts/[id]/page.tsx:30-37`
-- ✅ R3 S3.1 THEN items ≥10 条五键；详情 200 渲染 title/bodyMd | `B/home/HomeService.java:148-155`；`F/app/posts/[id]/page.tsx:45,56`
+- ✅ R3 S3.1 WHEN 首页读 hotPosts.items 后进 /posts/{seedId} | `B/home/HomeService.java:146-160`；`F/app/posts/[id]/page.tsx:30-37`
+- ✅ R3 S3.1 THEN items ≥10 条五键；详情 200 渲染 title/bodyMd | `B/home/HomeService.java:149-156`；`F/app/posts/[id]/page.tsx:45,56`
 - ✅ R3 S3.2 WHEN 详情页渲染完成（三计数+三参与组件） | `F/app/posts/[id]/page.tsx:30-37,57-60`
 - ✅ R3 S3.2 THEN 对 /posts/{id} 仍只 1 次请求、形状同 home R5、无编辑删除入口（无 DOM 单测） | `F/app/posts/[id]/page.tsx:31,43-62`；`F/components/PostEngagement.tsx:66-84`
 
@@ -552,12 +563,12 @@
 - ✅ R6 S6.2 WHEN POST 带 parentCommentId 的回复 | `B/community/CommentService.java:59,68`
 - ✅ R6 S6.2 THEN 201 且落库 parent 等于该 id，postId 由路径裁定 | `B/community/CommentService.java:56,65`；`BT/community/CommentTest.java:82`
 - ✅ R6 S6.3 WHEN parentCommentId 不存在/已软删/跨帖 | `B/community/CommentRepository.java:59-60`
-- ✅ R6 S6.3 THEN 400 VALIDATION_FAILED field=parentCommentId，不入库（不用 404） | `B/community/CommentService.java:162-165`；`BT/community/CommentTest.java:98`
-- ✅ R6 S6.4 WHEN content 缺失/空/全空白/超 2000 码点/非串 | `B/community/CommentService.java:130-146`
-- ✅ R6 S6.4 THEN 400 VALIDATION_FAILED field=content，不入库 | `B/community/CommentService.java:133-143`；`BT/community/CommentTest.java:248`
+- ✅ R6 S6.3 THEN 400 VALIDATION_FAILED field=parentCommentId，不入库（不用 404） | `B/community/CommentService.java:166-169`；`BT/community/CommentTest.java:98`
+- ✅ R6 S6.4 WHEN content 缺失/空/全空白/超 2000 码点/非串 | `B/community/CommentService.java:134-150`
+- ✅ R6 S6.4 THEN 400 VALIDATION_FAILED field=content，不入库 | `B/community/CommentService.java:137-147`；`BT/community/CommentTest.java:248`
 - ✅ R6 S6.5 WHEN 路径 id 为 offline/不存在/非法形状 | `B/community/PostAccessGate.java:30-43`
 - ✅ R6 S6.5 THEN 三态字节一致 404 POST_NOT_FOUND | `B/community/PostAccessGate.java:45-47`；`BT/community/CommentTest.java:273`
-- ✅ R6 S6.6 WHEN 无 Bearer / 带白名单外字段 / body 非对象 | `B/community/CommentController.java:30`；`B/common/BodyFields.java:24-33`
+- ✅ R6 S6.6 WHEN 无 Bearer / 带白名单外字段 / body 非对象 | `B/community/CommentController.java:30`；`B/common/BodyFields.java:33-42`
 - ✅ R6 S6.6 THEN 分别 401、400 UNKNOWN_FIELD、400 MALFORMED_REQUEST | `B/common/BodyFields.java:28-29,40-51`；`B/common/GlobalExceptionHandler.java:30-52`；`BT/community/CommentTest.java:299`
 
 ### R7 评论查询：顶层分页与回复分页
@@ -567,16 +578,18 @@
 - ✅ R7 S7.2 THEN 未删回复按 createdAt ASC、total 为回复总数 | `B/community/CommentService.java:38,95-96`；`BT/community/CommentTest.java:125`
 - ✅ R7 S7.3 WHEN size=0 / size=999 / page=abc | `B/common/Paging.java:38-40,56-71`
 - ✅ R7 S7.3 THEN 非法值 400 field=page|size、999 收敛到 50，键集仍 {list,total,page,size} | `B/common/Paging.java:25,46-53`；`B/community/CommentResponse.java:40-54`；`BT/common/PagingTest.java:20,30,38`
+- ✅ R7 S7.4 WHEN GET `/api/v1/comments/{不存在或非法形状 id}/replies` | `B/community/CommentService.java:94-97`；`BT/community/CommentTest.java:333,339-344`
+- ✅ R7 S7.4 THEN 404 `COMMENT_NOT_FOUND`（不再 200 空页）；父体已软删但行仍在时回复仍 200（R8/S8.4） | `B/community/CommentService.java:95-96`；`BT/community/CommentTest.java:339-350,205-213`
 
 ### R8 评论软删除（作者本人，可审计）
 - ✅ R8 S8.1 WHEN 作者 DELETE 自己的评论 | `B/community/CommentController.java:65-70`
-- ✅ R8 S8.1 THEN 204、行仍在且 deletedAt 非空、顶层列表不再出现 | `B/community/CommentService.java:111`；`BT/community/CommentTest.java:189`
-- ✅ R8 S8.2 WHEN 他人 DELETE 该评论 | `B/community/CommentService.java:108-110`
+- ✅ R8 S8.1 THEN 204、行仍在且 deletedAt 非空、顶层列表不再出现 | `B/community/CommentService.java:115`；`BT/community/CommentTest.java:189`
+- ✅ R8 S8.2 WHEN 他人 DELETE 该评论 | `B/community/CommentService.java:112-114`
 - ✅ R8 S8.2 THEN 403 FORBIDDEN 且该行 deletedAt 仍 NULL | `BT/community/CommentTest.java:218`
-- ✅ R8 S8.3 WHEN DELETE 不存在/非法形状/已软删的 id | `B/community/CommentService.java:104-107`
-- ✅ R8 S8.3 THEN 三态字节一致 404 COMMENT_NOT_FOUND | `B/community/CommentService.java:106`；`BT/community/CommentTest.java:218`
-- ✅ R8 S8.4 WHEN 父体已软删仍 GET 其 replies | `B/community/CommentService.java:88-99`
-- ✅ R8 S8.4 THEN 200 返回其未删回复（回复不随父体蒸发） | `B/community/CommentService.java:95-96`；`BT/community/CommentTest.java:125`
+- ✅ R8 S8.3 WHEN DELETE 不存在/非法形状/已软删的 id | `B/community/CommentService.java:108-111`
+- ✅ R8 S8.3 THEN 三态字节一致 404 COMMENT_NOT_FOUND | `B/community/CommentService.java:110`；`BT/community/CommentTest.java:218`
+- ✅ R8 S8.4 WHEN 父体已软删仍 GET 其 replies | `B/community/CommentService.java:88-103`
+- ✅ R8 S8.4 THEN 200 返回其未删回复（回复不随父体蒸发） | `B/community/CommentService.java:99-100`；`BT/community/CommentTest.java:125`
 
 ### R9 投票：一人一票、赞踩互斥、可撤、实时聚合
 - ✅ R9 S9.1 WHEN 已登录 PUT {"value":"up"} | `B/community/VoteController.java:41-47`
@@ -621,14 +634,14 @@
 - ✅ R11 S11.9 THEN POST→201，把服务端回包那一条追加（不自造 id/createdAt），输入框清空 | `F/lib/engagement.ts:271-279`；`F/components/CommentForm.tsx:57-58`（清空+onCreated 用服务端回包）；`B/community/CommentController.java:48-56`；`FT/engagement.test.ts:325`
 - ✅ R11 S11.10 WHEN authorId 等于当前 me.id 才显示删除入口 | `F/lib/engagement.ts:179-181`（canDeleteComment）；`F/components/CommentSection.tsx:197-201`
 - ✅ R11 S11.10 THEN DELETE→204 条目即移除；若后端仍 403 则按 code 给文案且不移除 | `F/components/CommentSection.tsx:141-161`；`F/lib/engagement.ts:184-207`；`FT/engagement.test.ts:180`；`FT/engagement.test.ts:186`
-- ✅ R11 S11.11 WHEN 写请求命中限流返回 429 RATE_LIMITED | `B/config/RateLimitConfig.java:113-117`（评论 10/min）；`B/config/RateLimitConfig.java:119-123`（vote+favorite 共用 60/min）
+- ✅ R11 S11.11 WHEN 写请求命中限流返回 429 RATE_LIMITED | `B/config/RateLimitConfig.java:126-130`（评论 10/min）；`B/config/RateLimitConfig.java:132-136`（vote+favorite 共用 60/min）
 - ✅ R11 S11.11 THEN 回滚同 S11.4 并显"慢一点"文案，不显示倒计时秒数 | `F/lib/engagement.ts:187-188`（RATE_LIMITED→rateLimited 键，文案无秒数）；`F/lib/api.ts:19-33`（ApiError 不透出 Retry-After）；`FT/engagement.test.ts:197`
 - ✅ R11 S11.12 WHEN 执行 scripts/check.sh | `scripts/check.sh:65-87`
 - ✅ R11 S11.12 THEN 三个前端测试文件全绿+typecheck 通过；组件渲染不属自动门禁 | `FT/engagement.test.ts:60`；`FT/engagement-bff.test.ts:64`（六写面）；`FT/copy.test.ts:6-18`（en/zh 键集相等）；vitest 为 node 环境无 DOM，渲染交互由浏览器活体取证（无 DOM 单测）
 
 ### R12 帖子列表读面：游标/offset 双分页 + 三个实时计数
 - ✅ R12 S12.1 WHEN 未携带任何凭据 GET /api/v1/posts | `B/community/PostsFeedController.java:42-56`；`B/config/SecurityConfig.java:70`（零尾段路径自行登记公开读）
-- ✅ R12 S12.1 THEN data 恰五键、page=1、size=20；项恰七键；excerpt 同 160 码点口径 | `B/community/PostsFeedResponse.java:33-43,45-59`；`B/community/PostsFeedService.java:44-45,184-200`；`B/home/HomeService.java:161-176`；`BT/community/PostsFeedTest.java:104`；`BT/contract/ResponseShapeWhitelistTest.java:333-347`
+- ✅ R12 S12.1 THEN data 恰五键、page=1、size=20；项恰七键；excerpt 同 160 码点口径 | `B/community/PostsFeedResponse.java:33-43,45-59`；`B/community/PostsFeedService.java:44-45,184-200`；`B/home/HomeService.java:162-177`；`BT/community/PostsFeedTest.java:104`；`BT/contract/ResponseShapeWhitelistTest.java:365-379`
 - ✅ R12 S12.2 WHEN 3 顶层(1 软删、1 挂 2 回复)、2 up、1 down、4 收藏后读列表 | `B/community/PostsFeedService.java:184-200`
 - ✅ R12 S12.2 THEN commentCount=2、upCount=2、favoriteCount=4；与详情同口径 | `B/community/CommentRepository.java:35,41-43`；`B/community/VoteRepository.java:41,57-59`；`B/community/FavoriteRepository.java:50-57`；`BT/community/FeedAggregateTest.java:96`；`BT/community/FeedAggregateTest.java:125-145`；`BT/community/FeedAggregateTest.java:149`；`BT/community/PostsFeedTest.java:145`
 - ✅ R12 S12.3 WHEN 库内 5 帖有 1 帖转 offline，读列表任意一页 | `B/community/PostsFeedService.java:42`（READABLE 谓词）
@@ -636,21 +649,21 @@
 - ✅ R12 S12.4 WHEN size=5 取 nextCursor 翻页，与 page=2&size=5 对比 | `B/community/PostsFeedService.java:129-156`（keyset）
 - ✅ R12 S12.4 THEN 游标页与 page=2 postId 逐项相同且与首页无交集（publishedAt DESC,id DESC 全序破平） | `B/community/PostsFeedService.java:44-45`（ORDER_BY 含 id 破平位）；`B/common/CursorService.java:50-60`；`BT/community/PostsFeedTest.java:191`（含撞值钉子帖）
 - ✅ R12 S12.5 WHEN 游标到末页或某页本就 0 条 | `B/community/PostsFeedService.java:149-155`
-- ✅ R12 S12.5 THEN 200、list=[]、nextCursor=null（键在、非空串缺键）、total 真实；不因空页 404 | `B/community/PostsFeedResponse.java:45-59`；`BT/community/PostsFeedTest.java:235`；`BT/contract/ResponseShapeWhitelistTest.java:333-347`（nextCursor null 键在）
+- ✅ R12 S12.5 THEN 200、list=[]、nextCursor=null（键在、非空串缺键）、total 真实；不因空页 404 | `B/community/PostsFeedResponse.java:45-59`；`BT/community/PostsFeedTest.java:235`；`BT/contract/ResponseShapeWhitelistTest.java:365-379`（nextCursor null 键在）
 - ✅ R12 S12.6 WHEN 签名不符/非规范 base64url/过 15min TTL/跨面游标 | `B/common/CursorService.java:62-97`（`:79-81` 非规范、`:82-85` HMAC+TTL、`:86-89` 绑定槽）
 - ✅ R12 S12.6 THEN 四种成因一律 400 INVALID_CURSOR 同文案；不 500、不回退第一页 | `B/common/CursorService.java:119-125`；`BT/common/CursorServiceTest.java:46`；`BT/common/CursorServiceTest.java:54`；`BT/common/CursorServiceTest.java:62`；`BT/common/CursorServiceTest.java:72`；`BT/community/PostsFeedTest.java:253`
 - ✅ R12 S12.7 WHEN cursor 与 page 同时给 | `B/community/PostsFeedService.java:113-126`（cursor 优先）
 - ✅ R12 S12.7 THEN 按游标取页且响应 page=null，不因参数冗余被拒，total 真实 | `B/community/PostsFeedService.java:149-155`；`BT/community/PostsFeedTest.java:291`
-- ✅ R12 S12.8 WHEN 依次请求 size=500、size=0、size=abc、page=0 | `B/community/PostsFeedService.java:32`（MAX=100）；`B/common/Paging.java:46-54`（钳制）
+- ✅ R12 S12.8 WHEN 依次请求 size=500、size=0、size=abc、page=0 | `B/community/PostsFeedService.java:32`（MAX=100）；`B/common/Paging.java:48-59`（钳制）
 - ✅ R12 S12.8 THEN 500 钳为 100 返 200；后三者 400 field=size/size/page；既有三分页 50 上限不受影响 | `B/common/Paging.java:23-25,46-71`；`BT/common/PagingTest.java:20`；`BT/common/PagingTest.java:30`；`BT/common/PagingTest.java:38`；`BT/community/PostsFeedTest.java:307`
 - ✅ R12 S12.9 WHEN 一页返回 100 条 | `B/community/PostsFeedService.java:184-200`（按本页 postId 集合批取）
 - ✅ R12 S12.9 THEN 计数逐条正确、无值补 0；WHERE postId IN(…) GROUP BY 各一条聚合 | `B/community/CommentRepository.java:41-43`；`B/community/VoteRepository.java:57-59`；`B/community/FavoriteRepository.java:50-57`；`B/community/PostsFeedService.java:192-199`（orZero 补 0）；`BT/community/FeedAggregateTest.java:166`
-- ✅ R12 S12.10 WHEN 同一 IP 打满 contentReadLimiter（120/min，登录键 u:<sub>） | `B/community/PostsFeedController.java:48-52`；`B/config/RateLimitConfig.java:48-52`；`B/community/RateLimitGate.java:16-21`
+- ✅ R12 S12.10 WHEN 同一 IP 打满 contentReadLimiter（120/min，登录键 u:<sub>） | `B/community/PostsFeedController.java:48-52`；`B/config/RateLimitConfig.java:61-65`；`B/community/RateLimitGate.java:16-21`
 - ✅ R12 S12.10 THEN 429 RATE_LIMITED+Retry-After；正常响应 Cache-Control public,max-age=0,s-maxage=60 | `B/common/GlobalExceptionHandler.java:54-59`；`B/community/PostsFeedController.java:54`；`FT/posts-feed-bff.test.ts:175`（429 封套穿透）
 - ✅ R12 S12.11 WHEN HMAC 游标从 guides/qa 两份重复提到 common/CursorService | `B/common/CursorService.java:50-60`（两不透明绑定槽、payload 五段不变）
 - ✅ R12 S12.11 THEN 同一绑定新代码签出与旧实现逐字节相同；guides/qa 既有用例一字不改全绿 | `BT/common/CursorServiceTest.java:85`（byteCompatibleWithOldImplementation）；`BT/common/CursorServiceTest.java:37-72`（原四条往返/过期/绑定/篡改原样搬位）
 - ✅ R12 S12.12 WHEN 执行 scripts/check.sh | `scripts/check.sh:65-87`
-- ✅ R12 S12.12 THEN PostsFeedTest、CursorServiceTest 全绿；WhitelistTest 钉键集；快照 +1；前端 BFF 用例钉住 | `BT/community/PostsFeedTest.java:104-307`；`BT/common/CursorServiceTest.java:35-95`；`BT/contract/ResponseShapeWhitelistTest.java:333-347`；`BT/contract/OpenApiContractSnapshotTest.java:182-184`；`backend/src/test/resources/openapi/contract.snapshot.json:6015`（paths/operations +1 后登记位）；`FT/posts-feed-bff.test.ts:65`；`FT/posts-feed-bff.test.ts:95`
+- ✅ R12 S12.12 THEN PostsFeedTest、CursorServiceTest 全绿；WhitelistTest 钉键集；快照 +1；前端 BFF 用例钉住 | `BT/community/PostsFeedTest.java:104-307`；`BT/common/CursorServiceTest.java:35-95`；`BT/contract/ResponseShapeWhitelistTest.java:365-379`；`BT/contract/OpenApiContractSnapshotTest.java:182-184`；`backend/src/test/resources/openapi/contract.snapshot.json:6015`（paths/operations +1 后登记位）；`FT/posts-feed-bff.test.ts:65`；`FT/posts-feed-bff.test.ts:95`
 
 ### R13 帖子列表可选排序：最新发布 / 最多点赞 / 最多评论
 - ✅ R13 S13.1 WHEN 不带 sort 或 sort=publishedAt 请求任意一页 | `B/community/PostsFeedService.java:48,72-81`（缺省即 publishedAt 走 R12 默认路径）
@@ -666,15 +679,15 @@
 - ✅ R13 S13.6 WHEN sort=commentCount&page=1&size=5（可读帖明显不止 5 条） | `B/community/PostsFeedService.java:164-172`（loadAggregate）
 - ✅ R13 S13.6 THEN 200 且 nextCursor 恒 null（本排序无游标位，非"到底"），page=1、total 真实 | `B/community/PostsFeedService.java:170`（nextCursor 恒 null）；`BT/community/PostsFeedTest.java:411`
 - ✅ R13 S13.7 WHEN 依次请求 sort=views、sort=（空串）、sort="upCount desc" | `B/community/PostsFeedService.java:72-89`（parseSort）
-- ✅ R13 S13.7 THEN 400 VALIDATION_FAILED field=sort，不回落默认；size/page 分流三排序下一致 | `B/community/PostsFeedService.java:83-88`；`B/common/Paging.java:46-71`；`BT/community/PostsFeedTest.java:426`
+- ✅ R13 S13.7 THEN 400 VALIDATION_FAILED field=sort，不回落默认；size/page 分流三排序下一致 | `B/community/PostsFeedService.java:83-88`；`B/common/Paging.java:48-76`；`BT/community/PostsFeedTest.java:426`
 - ✅ R13 S13.8 WHEN 聚合排序第 1、2 页之间某第 2 页帖被投出一票 | 榜单语义不承诺跨请求快照一致（spec 即无一致性要求，无代码需对应）
 - ✅ R13 S13.8 THEN 该帖 MAY 出现在第 1 页；Cache-Control 与默认排序同口径 | `B/community/PostsFeedController.java:54`（全 sort 同发 s-maxage=60）；`B/community/PostsFeedService.java:129-156`（每请求实时聚合，无物化）
 - ✅ R13 S13.9 WHEN 重生成 contract.snapshot.json 并跑 contract.* | `BT/contract/OpenApiContractSnapshotTest.java:182-184`
-- ✅ R13 S13.9 THEN 差集仅 /api/v1/posts 新增 sort 参数；WhitelistTest 五键/七键一字不改仍绿 | `backend/src/test/resources/openapi/contract.snapshot.json:6015,6041`（list_6 的 sort 参数登记位）；`BT/contract/ResponseShapeWhitelistTest.java:333-347`
+- ✅ R13 S13.9 THEN 差集仅 /api/v1/posts 新增 sort 参数；WhitelistTest 五键/七键一字不改仍绿 | `backend/src/test/resources/openapi/contract.snapshot.json:6015,6041`（list_6 的 sort 参数登记位）；`BT/contract/ResponseShapeWhitelistTest.java:365-379`
 - ✅ R13 S13.10 WHEN 执行 scripts/check.sh | `scripts/check.sh:65-87`
 - ✅ R13 S13.10 THEN PostsFeedTest 排序用例、posts.test.ts sort 拼串、posts-feed-bff 透传全绿 | `BT/community/PostsFeedTest.java:328,351,370,385,411,426`；`FT/posts.test.ts:152,169`（缺省不发、显式必发）；`FT/posts.test.ts:216`；`FT/posts-feed-bff.test.ts:125`（sort 查询串原样透传）
 
-> 复核 COUNT：条=134 ✅=134 ❌=0
+> 复核 COUNT：条=136 ✅=136 ❌=0
 
 ---
 
@@ -696,7 +709,7 @@
 - ✅ R1 S1.5 WHEN `notes` trim 后码点数 >2000 | `B/todo/TodoService.java:80-82`；`BT/todo/TodoCreateTest.java:172-180`
 - ✅ R1 S1.5 THEN 400 `VALIDATION_FAILED` 且 `fieldErrors` 含 `field:"notes"` | `B/todo/TodoService.java:81-82,86-88`
 - ✅ R1 S1.6 WHEN body 出现 `title`/`notes` 之外字段（`userId`/`done`/`status`） | `B/todo/TodoService.java:63`；`BT/todo/TodoCreateTest.java:184-195`
-- ✅ R1 S1.6 THEN 400 `UNKNOWN_FIELD` 指明字段名，不产生写入 | `B/common/BodyFields.java:24-33`
+- ✅ R1 S1.6 THEN 400 `UNKNOWN_FIELD` 指明字段名，不产生写入 | `B/common/BodyFields.java:33-42`
 - ✅ R1 S1.7 WHEN body 不是合法 JSON | `B/common/BodyFields.java:25,40-51`；`BT/todo/TodoCreateTest.java:199-208`
 - ✅ R1 S1.7 THEN 400 `MALFORMED_REQUEST` | `B/common/BodyFields.java:45,48`；`B/common/GlobalExceptionHandler.java:62-65`
 - ✅ R1 S1.8 WHEN 该用户已有 5000 条待办再 POST | `B/todo/TodoService.java:36,89-90`；`BT/todo/TodoCreateTest.java:212-221`
@@ -768,42 +781,42 @@
 ### R6 全局防线与失败面（B6/B8 + 兜底）
 - ✅ R6 S6.1 WHEN 任意写请求 body 夹带 `userId` 字段 | `B/todo/TodoService.java:63,46,241-246`
 - ✅ R6 S6.1 THEN 按未知/不可变字段规则 400，归属只从令牌 `sub()` 取 | `B/todo/TodoController.java:49,60,67,74,83`；`BT/todo/TodoCreateTest.java:184-195`；`BT/todo/TodoPatchTest.java:284-306`
-- ✅ R6 S6.2 WHEN 同用户 1 分钟内第 31 次写或第 121 次读（桶键 `"u:"+userId`） | `B/todo/TodoController.java:34-44,48-87`；`B/config/RateLimitConfig.java:127-137`；`BT/todo/TodoGuardTest.java:55-79,81-96`
+- ✅ R6 S6.2 WHEN 同用户 1 分钟内第 31 次写或第 121 次读（桶键 `"u:"+userId`） | `B/todo/TodoController.java:34-44,48-87`；`B/config/RateLimitConfig.java:140-150`；`BT/todo/TodoGuardTest.java:55-79,81-96`
 - ✅ R6 S6.2 THEN 429 `RATE_LIMITED` + `Retry-After` 头，窗口滑过后恢复正常 | `B/todo/TodoController.java:89-94`；`B/common/GlobalExceptionHandler.java:54-59`；`BT/todo/TodoGuardTest.java:55-79`
-- ✅ R6 S6.2 AND 限流先于 JSON 解析；todo 双桶与 R7 全局读写桶记账隔离、闸门串行叠加 | `B/todo/TodoController.java:50,61,75,84`；`B/config/RateLimitConfig.java:125-137`；`B/auth/JwtAuthFilter.java:53-59`
+- ✅ R6 S6.2 AND 限流先于 JSON 解析；todo 双桶与 R7 全局读写桶记账隔离、闸门串行叠加 | `B/todo/TodoController.java:50,61,75,84`；`B/config/RateLimitConfig.java:138-150`；`B/auth/JwtAuthFilter.java:53-59`
 - ✅ R6 S6.3 WHEN 请求体字节数 >64KB（如 64KB+1 的 notes） | `B/todo/TodoController.java:32,51,76,96-101`；`BT/todo/TodoGuardTest.java:98-113`
 - ✅ R6 S6.3 THEN 413 `PAYLOAD_TOO_LARGE`，不进入 JSON 解析 | `B/todo/TodoController.java:96-101`；`BT/todo/TodoPatchTest.java:228-254`
 - ✅ R6 S6.3 AND 闸按已到达体的 UTF-8 字节数计，不依赖 Content-Length，分块上传同样兜住 | `B/todo/TodoController.java:97`
 - ✅ R6 S6.4 WHEN 任一端点执行时数据库连接失败 | `B/common/GlobalExceptionHandler.java:90-100`（无单测）
 - ✅ R6 S6.4 THEN 500 `INTERNAL` + 固定文案 + `traceId` | `B/common/GlobalExceptionHandler.java:92,97-99`（无单测）
 - ✅ R6 S6.4 AND 响应不含异常类名/SQL/路径/连接信息，traceId 与脱敏消息只落服务端日志 | `B/common/GlobalExceptionHandler.java:95-99`；`B/common/LogRedactor.java`（无单测）
-- ✅ R6 S6.5 WHEN accessToken 过期后调用任意端点 | `B/config/SecurityConfig.java:144-149`；`BT/todo/TodoGuardTest.java:115-129`
+- ✅ R6 S6.5 WHEN accessToken 过期后调用任意端点 | `B/config/SecurityConfig.java:147-152`；`BT/todo/TodoGuardTest.java:115-129`
 - ✅ R6 S6.5 THEN 401 `AUTH_REQUIRED`，前端由 BFF 走 refresh 后重放同一请求 | `F/server/bff.ts:196-203,252-264,131-157`；`FT/bff.test.ts:133-146`
 
 > 复核 COUNT：条=76 ✅=76 ❌=0
 
 ---
 
-## 7 `guides`（103 条：✅ 103 / ❌ 0，散文式 S 条目与显式 WHEN/THEN 逐行混合；R6 按校验矩阵逐行、R8 按两个 bullet 逐行、R5 列表端点 spec 无编号记 R5-LIST）
+## 7 `guides`（104 条：✅ 104 / ❌ 0，散文式 S 条目与显式 WHEN/THEN 逐行混合；R6 按校验矩阵逐行、R8 按两个 bullet 逐行、R5 列表端点 spec 无编号记 R5-LIST）
 
 - ✅ R1 S1.1 列表八键≤20/页仅published，publishedAt DESC,id DESC，tags批量零N+1 | `B/guides/GuidesService.java:46-49,110-140,143-155,161-173`；`BT/guides/GuidesQueryTest.java:49,302`
-- ✅ R1 S1.2 city/tag均缺省→全站published最新 | `B/guides/GuidesService.java:86-124`（空筛选不加谓词）；`BT/guides/GuidesQueryTest.java:81`
-- ✅ R1 S1.3 合法空结果200 items:[]+nextCursor:null不报404，前端"去问AI"空态 | `B/guides/GuidesService.java:135-137`；`F/components/GuideList.tsx:57-66`；`BT/guides/GuidesQueryTest.java:93`
-- ✅ R1 S1.4 未知city/tag→400 VALIDATION_FAILED+CITY_UNKNOWN/TAG_UNKNOWN分流 | `B/guides/GuidesService.java:87-101`；`BT/guides/GuidesQueryTest.java:103`
+- ✅ R1 S1.2 city/tag均缺省→全站published最新 | `B/guides/GuidesService.java:87-125`（空筛选不加谓词）；`BT/guides/GuidesQueryTest.java:81`
+- ✅ R1 S1.3 合法空结果200 items:[]+nextCursor:null不报404，前端"去问AI"空态 | `B/guides/GuidesService.java:136-138`；`F/components/GuideList.tsx:57-66`；`BT/guides/GuidesQueryTest.java:93`
+- ✅ R1 S1.4 未知city/tag→400 VALIDATION_FAILED+CITY_UNKNOWN/TAG_UNKNOWN分流 | `B/guides/GuidesService.java:88-102`；`BT/guides/GuidesQueryTest.java:103`
 - ✅ R1 S1.5 游标篡改/跨筛选复用/15min过期→400 INVALID_CURSOR（HMAC+绑定） | `B/common/CursorService.java:39,62-97,119`；`BT/guides/GuidesQueryTest.java:117`
-- ✅ R1 S1.6 任何筛选不返回非published项 | `B/guides/GuidesService.java:46-49`（LIST_COLUMNS双published谓词）；`BT/guides/GuidesQueryTest.java:145`
-- ✅ R1 S1.7 GET /api/v1/tags匿名200三键字典；未挂公开读桶=spec登记接受项 | `B/guides/GuidesController.java:50-54`（该路由无readGate）；`B/guides/GuidesService.java:301-311`；`BT/guides/GuidesQueryTest.java:283`
+- ✅ R1 S1.6 任何筛选不返回非published项 | `B/guides/GuidesService.java:47-50`（LIST_COLUMNS双published谓词）；`BT/guides/GuidesQueryTest.java:145`
+- ✅ R1 S1.7 GET /api/v1/tags匿名200三键字典；未挂公开读桶=spec登记接受项 | `B/guides/GuidesController.java:50-54`（该路由无readGate）；`B/guides/GuidesService.java:305-315`；`BT/guides/GuidesQueryTest.java:283`
 - ✅ R2 S2.1 详情聚合四区块+images{url,alt}按sortOrder+tags按slug升序 | `B/guides/GuidesService.java:315-387,345-348`；`BT/guides/GuidesQueryTest.java:157`
 - ✅ R2 S2.2 不存在与draft/offline的404字节一致（防探测含图集/挂链零泄露） | `B/guides/GuidesService.java:319-328,459-461`；`BT/guides/GuidesQueryTest.java:211`；`BT/guides/AttractionImagesTest.java:255`；`BT/guides/AttractionRelationsTest.java:369`
-- ✅ R2 S2.3 PV异步upsert不影响响应，响应无pv字段 | `B/guides/GuidesService.java:385`；`B/guides/PvService.java:46-61`（异常仅log.warn）
-- ✅ R2 S2.4 stale=(today−lastVerifiedAt)>90天服务端布尔，UI文案归前端词典 | `B/guides/GuidesService.java:455-457`；F/app/attractions/[slug]/page.tsx:97；`BT/guides/GuidesQueryTest.java:157`
+- ✅ R2 S2.3 PV异步upsert不影响响应，响应无pv字段 | `B/guides/GuidesService.java:389`；`B/guides/PvService.java:46-61`（异常仅log.warn）
+- ✅ R2 S2.4 stale=(today−lastVerifiedAt)>90天服务端布尔，UI文案归前端词典 | `B/guides/GuidesService.java:459-461`；F/app/attractions/[slug]/page.tsx:97；`BT/guides/GuidesQueryTest.java:157`
 - ✅ R2 S2.5 slug非法→404与不存在同形状不报400 | `B/guides/GuidesService.java:38,316-318`
 - ✅ R2 S2.6 docsRequired/checklist/transport NULL→[]公开归一；admin视图不归一 | `B/guides/GuidesService.java:342,358-360,486-489`；`B/guides/AdminContentService.java:196-222`（attractionView原样null）；`BT/guides/GuidesQueryTest.java:226`
-- ✅ R2 S2.7 transport结构化列直渲表格，禁bodyMd派生；坐标6位小数+高德外链+复制地址缺失不渲染零SDK | `B/guides/GuidesService.java:342`；`B/guides/AdminContentService.java:733-761`（mode枚举写侧）；F/app/attractions/[slug]/page.tsx:76-78,106-120,145-169；`F/components/CopyAddress.tsx:7-25`；`BT/guides/GuidesQueryTest.java:189`（无DOM单测，前端为源码断言）
-- ✅ R2 S2.8 images按sortOrder升序alt原样，PUT后即时生效无缓存层 | `B/guides/GuidesService.java:345-348`；`BT/guides/AttractionImagesTest.java:228`；F/app/attractions/[slug]/page.tsx:125-144；`FT/gallery.test.ts`
-- ✅ R2 S2.9 relatedPosts=status<>'offline'按关联sortOrder≤10，PUT即时生效 | `B/guides/GuidesService.java:371-383`；`BT/guides/AttractionRelationsTest.java:302`
+- ✅ R2 S2.7 transport结构化列直渲表格，禁bodyMd派生；坐标6位小数+高德外链+复制地址缺失不渲染零SDK | `B/guides/GuidesService.java:346`；`B/guides/AdminContentService.java:742-770`（mode枚举写侧）；F/app/attractions/[slug]/page.tsx:76-78,106-120,145-169；`F/components/CopyAddress.tsx:7-25`；`BT/guides/GuidesQueryTest.java:189`（无DOM单测，前端为源码断言）
+- ✅ R2 S2.8 images按sortOrder升序alt原样，PUT后即时生效无缓存层 | `B/guides/GuidesService.java:349-352`；`BT/guides/AttractionImagesTest.java:228`；F/app/attractions/[slug]/page.tsx:125-144；`FT/gallery.test.ts`
+- ✅ R2 S2.9 relatedPosts=status<>'offline'按关联sortOrder≤10，PUT即时生效 | `B/guides/GuidesService.java:375-387`；`BT/guides/AttractionRelationsTest.java:302`
 - ✅ R3 S3.1 场景卡七键仅published，未发布/不存在404 CARD_NOT_FOUND字节一致 | `B/guides/GuidesService.java:428-450,463-465`；`BT/guides/GuidesQueryTest.java:253`
-- ✅ R3 S3.2 卡片PV targetType=card规则同S2.3 | `B/guides/GuidesService.java:448`；`B/guides/PvService.java:46-61`
+- ✅ R3 S3.2 卡片PV targetType=card规则同S2.3 | `B/guides/GuidesService.java:452`；`B/guides/PvService.java:46-61`
 - ✅ R4 S4.1 同visitor同target同日pv只+1（page_view_visitors存在性键） | `B/guides/PvService.java:46-61`（INSERT IGNORE first>0才+1）；`BT/guides/GuidesPvTest.java:49,65`
 - ✅ R4 S4.2 匿名只存SHA256(ip|UTCday|salt)，salt走env原始IP不落库 | `B/guides/PvService.java:40-43,51`；backend/src/main/resources/application.yml:102-104；`BT/guides/GuidesPvTest.java:95`
 - ✅ R5 S5.1 非operator 403/无token 401，门挂/api/v1/admin/**全端点 | `B/config/AdminGateInterceptor.java:37-48`；`B/config/AdminGateConfig.java:24-26`；`BT/guides/AdminGuidesTest.java:118`
@@ -820,56 +833,57 @@
 - ✅ R6-T3 description≤300可NULL，PATCH可空标量语义随paymentNote | `B/guides/ContentFields.java:30`；`B/guides/AdminContentService.java:116`
 - ✅ R6-T4 bodyMd发布必填≤20000码点strip控制字符原样存储 | `B/guides/AdminContentService.java:240,276,403,359-374`；`B/guides/ContentFields.java:40-58`（strip口径）
 - ✅ R6-T5 cityCode ^[A-Z]{2}-[A-Z]{2}$且存在于cities.active | `B/guides/AdminContentService.java:74-76,117-119`（checkCity写侧）；`BT/guides/AdminGuidesTest.java:430`
-- ✅ R6-T6 lat/lng成对±90/±180 DECIMAL(9,6)可缺省，越界INVALID_GEO | `B/guides/AdminContentService.java:685-726`
-- ✅ R6-T7 openHours数组≤7项day Mon..Sun时间HH:mm | `B/guides/ContentFields.java:88-110`；`B/guides/AdminContentService.java:728-730`（委派）
-- ✅ R6-T8 transport数组≤6项mode枚举line/station≤80 note≤200 | `B/guides/AdminContentService.java:733-761`；`BT/guides/AdminGuidesTest.java:464`
-- ✅ R6-T9 docsRequired/checklist字符串数组≤10/≤15每项≤200 | `B/guides/AdminContentService.java:777-793`
+- ✅ R6-T6 lat/lng成对±90/±180 DECIMAL(9,6)可缺省，越界INVALID_GEO | `B/guides/AdminContentService.java:694-735`
+- ✅ R6-T7 openHours数组≤7项day Mon..Sun时间HH:mm | `B/guides/ContentFields.java:88-110`；`B/guides/AdminContentService.java:737-739`（委派）
+- ✅ R6-T8 transport数组≤6项mode枚举line/station≤80 note≤200 | `B/guides/AdminContentService.java:742-770`；`BT/guides/AdminGuidesTest.java:464`
+- ✅ R6-T9 docsRequired/checklist字符串数组≤10/≤15每项≤200 | `B/guides/AdminContentService.java:786-802`
 - ✅ R6-T10 sourceLinks[{title≤80,url}]0–5条https前缀，闸门≥1 | `B/guides/ContentFields.java:113-134`；`B/guides/AdminContentService.java:359-374`
+- ✅ R6-T17 attractions coverUrl 可缺省，非空须 `^https://` 且 ≤500 码点（违则 INVALID_IMAGE_URL） | `B/guides/AdminContentService.java:80,123,662-668`；`BT/guides/AdminGuidesTest.java:623-634`
 - ✅ R6-T11 passport/payment/ticketPriceNote≤500/500/200码点 | `B/guides/AdminContentService.java:242-244,281-283`；`B/guides/ContentFields.java:30`
 - ✅ R6-T12 lastVerifiedAt YYYY-MM-DD≤today未来拒绝，缺省置当天仅发生在创建 | `B/guides/ContentFields.java:61-85`；`B/guides/AdminContentService.java:258-260`
 - ✅ R6-T13 scenarioTag枚举payment/transit/booking/medical/refund/dining/other | `B/guides/AdminContentService.java:48,404-406`
-- ✅ R6-T14 images矩阵TOO_MANY_IMAGES/INVALID_IMAGE_URL/长度类型/DUPLICATE一次报全 | `B/guides/AdminContentService.java:849-917`；`BT/guides/AttractionImagesTest.java:186`
-- ✅ R6-T15 posts关联TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID一次报全 | `B/guides/AdminContentService.java:937-989`；`BT/guides/AttractionRelationsTest.java:207`
-- ✅ R6-T16 admin body≤64KB超限413 PAYLOAD_TOO_LARGE | `B/config/AdminGateInterceptor.java:56-59`；`BT/guides/AdminGuidesTest.java:599`
-- ✅ R7 S7.1 发布/PATCH同事务入队四类零draft行，单源version++，消费原子换版 | `B/common/IndexOutbox.java:30-36`；`B/guides/AdminContentService.java:640-642,155-158,310-312,164-194`；`B/post/PostService.java:117-119,163-167,192-193`；`B/guides/index/IndexConsumer.java:118-142`；`BT/guides/index/IndexPipelineTest.java:288,307`；`BT/guides/AdminGuidesTest.java:222`
-- ✅ R7 S7.2 下线同事务DELETE；空装配≡DELETE删旧向量；articles硬删非死信 | `B/guides/index/IndexConsumer.java:101-117`；`BT/guides/index/IndexPipelineTest.java:255,272,328`
-- ✅ R7 S7.3 退避1m/5m/15m/1h/6h五次后进死信、公开读不受影响、死信 error 日志含 traceId | 退避与死信：`B/guides/index/IndexConsumer.java:43,74-91,143-157`，MDC 生命周期 `:99,159`；死信消息自带 `traceId={}`（`B/guides/index/IndexConsumer.java:148-151`，取 `MDC.get("traceId")`）——本仓无 logback 配置文件且 `application.yml` 无 `logging.pattern`，默认 pattern 不输出 `%X{traceId}` ⇒ traceId 只能进消息文本才谈得上"含"；用例 `BT/guides/index/IndexPipelineTest.java:373-399`（`s7_3_deadLetterErrorLog_carriesMdcTraceId`）挂 ListAppender 断言 ERROR 行含 UUIDv7 形状 traceId（红→绿）。登记：其余日志行仍不含 traceId，不在本条约束内。
-- ✅ R7 S7.4 未配置embed积压不报错不阻塞发布，就绪后自动排空，积压经R12可见 | `B/guides/index/IndexConsumer.java:69-72`；`B/embed/OpenAiEmbeddingClient.java:46-48`（isConfigured=model+base-url）；`B/guides/index/IndexHealthService.java:44-72`；`BT/guides/index/IndexPipelineTest.java:418`（真AI_EMBED_*排空凭据面待执行）
+- ✅ R6-T14 images矩阵TOO_MANY_IMAGES/INVALID_IMAGE_URL/长度类型/DUPLICATE一次报全 | `B/guides/AdminContentService.java:858-926`；`BT/guides/AttractionImagesTest.java:186`
+- ✅ R6-T15 posts关联TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID一次报全 | `B/guides/AdminContentService.java:946-998`；`BT/guides/AttractionRelationsTest.java:207`
+- ✅ R6-T16 admin body≤64KB超限413 PAYLOAD_TOO_LARGE；chunked 缺口由全局 JSON 闸闭合，8KB 业务闸维持 | `B/config/AdminGateInterceptor.java:56-59`；`B/config/MaxBodyFilter.java:37-40,72-90`；`B/config/SecurityConfig.java:137`；`BT/guides/AdminGuidesTest.java:599`；`BT/config/MaxBodyFilterTest.java:33,45`
+- ✅ R7 S7.1 发布/PATCH同事务入队四类零draft行，单源version++，消费原子换版 | `B/common/IndexOutbox.java:30-36`；`B/guides/AdminContentService.java:640-642,155-158,310-312,164-194`；`B/post/PostService.java:117-119,163-167,192-193`；`B/guides/index/IndexConsumer.java:119-144`；`BT/guides/index/IndexPipelineTest.java:288,307`；`BT/guides/AdminGuidesTest.java:222`
+- ✅ R7 S7.2 下线同事务DELETE；空装配≡DELETE删旧向量；articles硬删非死信 | `B/guides/index/IndexConsumer.java:102-118`；`BT/guides/index/IndexPipelineTest.java:255,272,328`
+- ✅ R7 S7.3 退避1m/5m/15m/1h/6h五次后进死信、公开读不受影响、死信 error 日志含 traceId | 退避与死信：`B/guides/index/IndexConsumer.java:43,74-91,143-157`，MDC 生命周期 `:99,159`；死信消息自带 `traceId={}`（`B/guides/index/IndexConsumer.java:150-153`，取 `MDC.get("traceId")`）——本仓无 logback 配置文件且 `application.yml` 无 `logging.pattern`，默认 pattern 不输出 `%X{traceId}` ⇒ traceId 只能进消息文本才谈得上"含"；用例 `BT/guides/index/IndexPipelineTest.java:373-399`（`s7_3_deadLetterErrorLog_carriesMdcTraceId`）挂 ListAppender 断言 ERROR 行含 UUIDv7 形状 traceId（红→绿）。登记：其余日志行仍不含 traceId，不在本条约束内。
+- ✅ R7 S7.4 未配置embed积压不报错不阻塞发布，就绪后自动排空，积压经R12可见 | `B/guides/index/IndexConsumer.java:70-73`；`B/embed/OpenAiEmbeddingClient.java:46-48`（isConfigured=model+base-url）；`B/guides/index/IndexHealthService.java:44-72`；`BT/guides/index/IndexPipelineTest.java:418`（真AI_EMBED_*排空凭据面待执行）
 - ✅ R7 S7.5 发布→可检索≤60s（stub embed实测） | `BT/guides/index/IndexPipelineRealtimeTest.java:61`；问答引用闭环spec明归add-ai-assistant（真端点凭据面待执行）
-- ✅ R7 S7.6 景点事实卡固定字段序NULL整行跳过JSON展开可读行不拼bodyMd | `B/guides/index/AttractionFactCard.java:1-138`；`B/guides/index/IndexConsumer.java:180-185`；`BT/guides/index/IndexPipelineTest.java:176,214`
+- ✅ R7 S7.6 景点事实卡固定字段序NULL整行跳过JSON展开可读行不拼bodyMd | `B/guides/index/AttractionFactCard.java:1-138`；`B/guides/index/IndexConsumer.java:182-187`；`BT/guides/index/IndexPipelineTest.java:176,214`
 - ✅ R7 S7.7 文章=标题行+content原文不剥Markdown，仅published，UGC不入索引 | `B/guides/index/IndexConsumer.java:187-200,107-117`；`BT/guides/index/IndexPipelineTest.java:231`
-- ✅ R7 S7.8 dimension写入时取向量长度NOT NULL，混维经R12报null+标记 | `B/guides/index/IndexConsumer.java:118-131`（dimension=vectors.get(i).length）；`B/guides/index/IndexHealthService.java:44-72`；backend/src/main/resources/db/migration/V26__rag_knowledge_base.sql（dimension列）
+- ✅ R7 S7.8 dimension写入时取向量长度NOT NULL，混维经R12报null+标记 | `B/guides/index/IndexConsumer.java:119-132`（dimension=vectors.get(i).length）；`B/guides/index/IndexHealthService.java:44-72`；backend/src/main/resources/db/migration/V26__rag_knowledge_base.sql（dimension列）
 - ✅ R7 S7.9 全量重建复用outbox路径零第二写入路径 | `B/guides/index/IndexHealthService.java:84-97`（逐文档enqueue复用IndexOutbox）；`B/guides/index/AdminIndexController.java:49-52`；`BT/guides/IndexAdminHealthTest.java:237`（真实排空与阈值观察凭据面待执行，spec验收行已登记）
 - ✅ R8-1 admin写30/min/operator仅挂/admin/**+公开读120/min/IP，429+Retry-After | `B/config/AdminGateInterceptor.java:37-59`；`B/config/AdminGateConfig.java:24-26`；backend/src/main/resources/application.yml:76-77；`B/common/GlobalExceptionHandler.java:54-59`；`BT/guides/R8ContentRateLimitTest.java:24,47`
-- ✅ R8-2 5xx统一封套脱敏；PV/embed异常永不升级为5xx | `B/common/GlobalExceptionHandler.java:90-100`；`B/guides/PvService.java:58-60`（catch仅log.warn）；`B/guides/index/IndexConsumer.java:143-157`（失败→死信不外抛）；`BT/guides/index/IndexPipelineTest.java:354`
+- ✅ R8-2 5xx统一封套脱敏；PV/embed异常永不升级为5xx | `B/common/GlobalExceptionHandler.java:90-100`；`B/guides/PvService.java:58-60`（catch仅log.warn）；`B/guides/index/IndexConsumer.java:145-159`（失败→死信不外抛）；`BT/guides/index/IndexPipelineTest.java:354`
 - ✅ R9 S9.1 WHEN operator GET /admin/attractions/{id}/images | `B/guides/AdminContentController.java:90-93`；`B/config/AdminGateInterceptor.java:37-48`
-- ✅ R9 S9.1 THEN 200 {items:[{id,url,alt,sortOrder}]}升序无图[] | `B/guides/AdminContentService.java:835-842`；`BT/guides/AttractionImagesTest.java:108`
+- ✅ R9 S9.1 THEN 200 {items:[{id,url,alt,sortOrder}]}升序无图[] | `B/guides/AdminContentService.java:844-851`；`BT/guides/AttractionImagesTest.java:108`
 - ✅ R9 S9.2 WHEN PUT {items:[{url,alt?}]}0–10条空数组清空顶层白名单仅items | `B/guides/AdminContentController.java:32-45,94-98`
-- ✅ R9 S9.2 THEN 单事务全删全插sortOrder=0..n-1连发同body集合收敛id重生成 | `B/guides/AdminContentService.java:849-917`；`BT/guides/AttractionImagesTest.java:108`
+- ✅ R9 S9.2 THEN 单事务全删全插sortOrder=0..n-1连发同body集合收敛id重生成 | `B/guides/AdminContentService.java:858-926`；`BT/guides/AttractionImagesTest.java:108`
 - ✅ R9 S9.3 WHEN 各类非法请求打images端点 | `B/guides/AdminContentController.java:94-98`
-- ✅ R9 S9.3 THEN 401/403→413→MALFORMED→UNKNOWN_FIELD→404→400条目级一次报全 | `B/config/AdminGateInterceptor.java:37-59`；`B/guides/AdminContentController.java:186-204`；`B/guides/AdminContentService.java:849-860`（存在性先行）；`BT/guides/AttractionImagesTest.java:152`
+- ✅ R9 S9.3 THEN 401/403→413→MALFORMED→UNKNOWN_FIELD→404→400条目级一次报全 | `B/config/AdminGateInterceptor.java:37-59`；`B/guides/AdminContentController.java:186-204`；`B/guides/AdminContentService.java:858-869`（存在性先行）；`BT/guides/AttractionImagesTest.java:152`
 - ✅ R9 S9.4 WHEN body条目违例（超数/前缀/长度/重复/非对象） | `B/guides/AdminContentController.java:94-98`
-- ✅ R9 S9.4 THEN TOO_MANY_IMAGES/INVALID_IMAGE_URL/无专码长度类型条/DUPLICATE_IMAGE_URL多违例一次报全 | `B/guides/AdminContentService.java:849-917`；`BT/guides/AttractionImagesTest.java:186`
+- ✅ R9 S9.4 THEN TOO_MANY_IMAGES/INVALID_IMAGE_URL/无专码长度类型条/DUPLICATE_IMAGE_URL多违例一次报全 | `B/guides/AdminContentService.java:858-926`；`BT/guides/AttractionImagesTest.java:186`
 - ✅ R9 S9.5 WHEN 本端点被调用 | `B/config/AdminGateConfig.java:24-26`（拦截器仅/api/v1/admin/**）
 - ✅ R9 S9.5 THEN 吃既有admin桶零新桶零新顶层错误码 | `B/config/AdminGateInterceptor.java:49-59`；`BT/guides/AttractionImagesTest.java:91`
 - ✅ R10 S10.1 WHEN operator GET /admin/attractions/{id}/posts | `B/guides/AdminContentController.java:102-105`
-- ✅ R10 S10.1 THEN 200 {items:[{postId,title,sortOrder}]}升序无挂链[] | `B/guides/AdminContentService.java:922-930`；`BT/guides/AttractionRelationsTest.java:111`
+- ✅ R10 S10.1 THEN 200 {items:[{postId,title,sortOrder}]}升序无挂链[] | `B/guides/AdminContentService.java:931-939`；`BT/guides/AttractionRelationsTest.java:111`
 - ✅ R10 S10.2 WHEN PUT {items:[{postId}]}0–10条空数组清空 | `B/guides/AdminContentController.java:32-45,106-110`
-- ✅ R10 S10.2 THEN 单事务全删全插复合PK行级字节一致收敛 | `B/guides/AdminContentService.java:937-989`；backend/src/main/resources/db/migration/V18__attraction_relations.sql（复合PK）；`BT/guides/AttractionRelationsTest.java:140`
+- ✅ R10 S10.2 THEN 单事务全删全插复合PK行级字节一致收敛 | `B/guides/AdminContentService.java:946-998`；backend/src/main/resources/db/migration/V18__attraction_relations.sql（复合PK）；`BT/guides/AttractionRelationsTest.java:140`
 - ✅ R10 S10.3 WHEN 各类非法请求打posts端点 | `B/guides/AdminContentController.java:106-110`
-- ✅ R10 S10.3 THEN 401/403→413→MALFORMED→UNKNOWN_FIELD→404→400判定序 | `B/config/AdminGateInterceptor.java:37-59`；`B/guides/AdminContentController.java:186-204`；`B/guides/AdminContentService.java:938-950`（存在性先行）；`BT/guides/AttractionRelationsTest.java:175`
-- ✅ R10 S10.4 WHEN 条目违例；offline帖允许挂链只查存在性 | `B/guides/AdminContentService.java:937-989`（不查status）
+- ✅ R10 S10.3 THEN 401/403→413→MALFORMED→UNKNOWN_FIELD→404→400判定序 | `B/config/AdminGateInterceptor.java:37-59`；`B/guides/AdminContentController.java:186-204`；`B/guides/AdminContentService.java:947-959`（存在性先行）；`BT/guides/AttractionRelationsTest.java:175`
+- ✅ R10 S10.4 WHEN 条目违例；offline帖允许挂链只查存在性 | `B/guides/AdminContentService.java:946-998`（不查status）
 - ✅ R10 S10.4 THEN TOO_MANY_POSTS/POST_UNKNOWN/DUPLICATE_POST_ID一次报全 | `BT/guides/AttractionRelationsTest.java:207,252`
 - ✅ R10 S10.5 WHEN 本端点被调用 | `B/config/AdminGateConfig.java:24-26`
 - ✅ R10 S10.5 THEN 限流吃既有admin桶零新桶零新顶层码 | `B/config/AdminGateInterceptor.java:49-59`；`BT/guides/AttractionRelationsTest.java:94`
-- ✅ R11 S11.1 WHEN 不带sort或sort=publishedAt任意页含在途游标 | `B/guides/GuidesService.java:103-140`；`B/guides/GuidesController.java:30-41`
-- ✅ R11 S11.1 THEN 与R1逐字节一致SQL零改，携page/size→400 | `B/guides/GuidesService.java:159`（零改注释）,236-249；`BT/guides/GuidesSortTest.java:87,126`
+- ✅ R11 S11.1 WHEN 不带sort或sort=publishedAt任意页含在途游标 | `B/guides/GuidesService.java:104-141`；`B/guides/GuidesController.java:30-41`
+- ✅ R11 S11.1 THEN 与R1逐字节一致SQL零改，携page/size→400 | `B/guides/GuidesService.java:160`（零改注释）,236-249；`BT/guides/GuidesSortTest.java:87,126`
 - ✅ R11 S11.2 WHEN sort=nameEn&size=2&page=2 | `B/guides/GuidesService.java:105,192-217`
 - ✅ R11 S11.2 THEN nameEn ASC,g.id ASC确定序offset分页nextCursor恒null越页200空 | `B/guides/GuidesService.java:200-215,256-269`；`BT/guides/GuidesSortTest.java:143,171,185,207`
 - ✅ R11 S11.3 WHEN sort=nameEn携带任意合法游标 | `B/guides/GuidesController.java:30-41`（cursor透传）
-- ✅ R11 S11.3 THEN 400 INVALID_CURSOR同码同判词不给忽略空间 | `B/guides/GuidesService.java:195-199`；`BT/guides/GuidesSortTest.java:236`
+- ✅ R11 S11.3 THEN 400 INVALID_CURSOR同码同判词不给忽略空间 | `B/guides/GuidesService.java:196-200`；`BT/guides/GuidesSortTest.java:236`
 - ✅ R11 S11.4 WHEN sort=pv/空串/nameEn desc | `B/guides/GuidesController.java:36`（sort原样透传）
-- ✅ R11 S11.4 THEN 400 VALIDATION_FAILED fieldErrors.field=sort白名单恰两值 | `B/guides/GuidesService.java:220-234`；`BT/guides/GuidesSortTest.java:265`
+- ✅ R11 S11.4 THEN 400 VALIDATION_FAILED fieldErrors.field=sort白名单恰两值 | `B/guides/GuidesService.java:221-235`；`BT/guides/GuidesSortTest.java:265`
 - ✅ R12 S12.1 health七键+outbox五键混维报null+mixed-dimension未配置空库200不5xx | `B/guides/index/IndexHealthService.java:44-72,120-137`；`B/guides/index/AdminIndexController.java:38-47`；`BT/guides/IndexAdminHealthTest.java:141,162,195,211`
 - ✅ R12 S12.2 reindex对四类published入队UPSERT幂等hasPending未配置照常入队configured:false | `B/guides/index/IndexHealthService.java:84-113`；`B/common/IndexOutbox.java:38-43`；`BT/guides/IndexAdminHealthTest.java:237,275`
 - ✅ R12 S12.3 两端点落admin operator门401/403复用30/min桶零新码 | `B/config/AdminGateConfig.java:24-26`；`B/config/AdminGateInterceptor.java:37-59`；`BT/guides/IndexAdminHealthTest.java:222`
@@ -890,41 +904,41 @@
 - ✅ R14 S14.7 accept全程@Transactional列写+复核时间+outbox单事务任一拒全回滚 | `B/guides/facts/FactsService.java:153-223`；`BT/guides/facts/AttractionFactsTest.java:242`（同型回滚断言）
 - ✅ R14 S14.8 rating不在apply白名单README登记未准用提交rating 400 UNKNOWN_FIELD | `B/guides/facts/ImportValidator.java:44-45`（APPLY_WHITELIST无rating）；`B/guides/facts/FactsService.java:242`；docs/collect/README.md:15-17（未准用登记）；`BT/guides/facts/AttractionFactsTest.java:330`
 
-> 复核 COUNT：条=103 ✅=102 ❌=1
+> 复核 COUNT：条=104 ✅=104 ❌=0
 
 ---
 
 ## 8 `home`（30 条：✅ 30 / ❌ 0，散文式 S 条目）
 
 - ✅ R1 S1.1 固定四键、每区块 `{items,generatedAt}`、RSC 直读 BACKEND_API_BASE | `B/home/HomeController.java:26-38`；`B/home/HomeService.java:64-75,92-97`；`frontend/src/server/backend.ts:4-7`；`F/app/page.tsx:26-34,66-71`；`BT/home/HomeFeedTest.java:99-120`
-- ✅ R1 S1.2 区块异常 → 该键 null + WARN 带 traceId、前端 null/[] 整块隐藏 | `B/home/HomeService.java:82-90`；`F/lib/home.ts:43-46`；`BT/home/HomeCacheTest.java:58-75`；`FT/home.test.ts:18-33`
+- ✅ R1 S1.2 区块异常 → 该键 null + WARN 带 traceId、前端 null/[] 整块隐藏 | `B/home/HomeService.java:82-91`；`F/lib/home.ts:43-46`；`BT/home/HomeCacheTest.java:58-75`；`FT/home.test.ts:18-33`
 - ✅ R1 S1.3 任何 query 参数 → 400 `UNKNOWN_FIELD`（field=参数名） | `B/home/HomeController.java:29-35`；`BT/home/HomeFeedTest.java:122-129`
-- ✅ R1 S1.4 匿名按 IP 60/min → 429 `RATE_LIMITED` + `Retry-After` | `B/home/HomeService.java:56-62`；`B/config/RateLimitConfig.java:60-65`；`B/common/GlobalExceptionHandler.java:65-70`；`BT/home/HomeFeedTest.java:131-141`
-- ✅ R2 S2.1 active=1 按 sortOrder ASC ≤6、目标非 published 读时跳过（双 published） | `B/home/HomeService.java:101-139`；`BT/home/HomeFeedTest.java:151-189`
+- ✅ R1 S1.4 匿名按 IP 60/min → 429 `RATE_LIMITED` + `Retry-After` | `B/home/HomeService.java:56-62`；`B/config/RateLimitConfig.java:73-78`；`B/common/GlobalExceptionHandler.java:65-70`；`BT/home/HomeFeedTest.java:131-141`
+- ✅ R2 S2.1 active=1 按 sortOrder ASC ≤6、目标非 published 读时跳过（双 published） | `B/home/HomeService.java:102-140`；`BT/home/HomeFeedTest.java:151-189`
 - ✅ R2 S2.2 active 0 条/全跳过 → `items:[]`，前端隐藏整个 Banner | `B/home/HomeService.java:105,138`；`F/lib/home.ts:43-46`；`F/app/page.tsx:68,111`；`BT/home/HomeFeedTest.java:117`
 - ✅ R2 S2.3 GET/PATCH 整组替换 ≤6、1 起 sortOrder、集外置 0、重复/非 published 400 带下标 | `B/home/HomeAdminService.java:41-45,47-134`（61-63 ≤6、90-95 重复→field=items、96-104+136-157 定位下标、116-131 置 0 + 1 起）；`BT/home/HomeFeedTest.java:191-267`
 - ✅ R2 S2.4 两 admin 端点 operator 门（sub ∈ ADMIN_USER_IDS，否则 403） | `B/config/AdminGateInterceptor.java:36-48`；`B/home/HomeAdminController.java:28-34`；`BT/home/HomeFeedTest.java:269-279`
 - ✅ R2 S2.5 PATCH 成功后主动 evict，读缓存 TTL 300s | `B/home/HomeAdminService.java:132`；`B/home/HomeService.java:77-80`；`B/home/HomeConfig.java:18-21`；`BT/home/HomeFeedTest.java:281-291`
 - ✅ R2 S2.6 草案裁决：active+sortOrder 无布尔列、硬约束仅 ≤6 无下限、槽位仅 guide\|card、posts 不进推荐位 | `B/home/HomeAdminService.java:61-63,84-89,116-131`；`backend/src/main/resources/db/migration/V5__home.sql:7-19`（ENUM('guide','card')、无 recommended 列）；`BT/home/HomeFeedTest.java:223-243`
 - ✅ R3 S3.1 7 日 UTC SUM、published join、pv7 DESC+nameEn ASC、LIMIT10、投影四键不含 pv | `B/home/HotAttractionsRepository.java:22-29`；`B/home/SpotService.java:32-45`；`BT/home/HomeFeedTest.java:319-333`
-- ✅ R3 S3.2 Redis 优先命中零 MySQL、miss 调 SpotService 写回 TTL300、fail-open、evict 删双键、PV 侧不失效 | `B/home/RankingCacheService.java:37-38,47-70,72-82`；`B/home/SpotService.java:10-14`；`B/home/HomeConfig.java:13-16`；`backend/src/test/resources/application-test.yml:26-27`；`BT/home/RankingCacheServiceTest.java:51-97`
+- ✅ R3 S3.2 Redis 优先命中零 MySQL、miss 调 SpotService 写回 TTL300、fail-open、evict 删双键、PV 侧不失效 | `B/home/RankingCacheService.java:37-38,47-70,72-82`；`B/home/SpotService.java:10-14`；`B/home/HomeConfig.java:13-16`；`backend/src/test/resources/application-test.yml:34-35`；`BT/home/RankingCacheServiceTest.java:51-97`
 - ✅ R3 S3.3 窗口内无 PV 行 → items:[] 不造假、不按创建时间兜底 | `B/home/HotAttractionsRepository.java:22-29`（GROUP BY 空集）；`BT/home/HomeFeedTest.java:334-343`
 - ✅ R3 S3.4 "近 7 天"= UTC 日历日闭区间 [今日−6,今日] | `B/home/HotAttractionsRepository.java:26`（`UTC_DATE() - INTERVAL 6 DAY`）；`BT/home/HomeFeedTest.java:303-318`
-- ✅ R3 S3.5 四条草案裁决：ENUM('attraction','card','post')、guides 唯一 PV 写者、无定时器、Redis 5min+evict | `backend/src/main/resources/db/migration/V3__content.sql:108-118`；`B/guides/PvService.java:46-56`（唯一写者，home 包零 `INSERT INTO page_view_stats`）；home 包零 `@Scheduled`（已搜：`@Scheduled` 仅命中 `B/guides/index/IndexConsumer.java:58`、`B/qa/ChatImageService.java:107`）；`B/home/RankingCacheService.java:47-82`
+- ✅ R3 S3.5 四条草案裁决：ENUM('attraction','card','post')、guides 唯一 PV 写者、无定时器、Redis 5min+evict | `backend/src/main/resources/db/migration/V3__content.sql:108-118`；`B/guides/PvService.java:46-56`（唯一写者，home 包零 `INSERT INTO page_view_stats`）；home 包零 `@Scheduled`（已搜：`@Scheduled` 仅命中 `B/guides/index/IndexConsumer.java:59`、`B/qa/ChatImageService.java:157`）；`B/home/RankingCacheService.java:47-83`
 - ✅ R3 S3.6 `spot:ranking:heat` 四键/TTL300、命中 0 次 SpotService、admin 变更删键、非白名单 type 抛 IAE 由 safeBlock 兜 null | `B/home/RankingCacheService.java:25,63-69`；`B/home/SpotService.java:26-30`；`B/home/HomeService.java:68-69,82-90`；`BT/home/RankingCacheServiceTest.java:51-62,115-122`；`BT/home/RankingCacheEvictionTest.java:19-20`；`B/guides/AdminContentService.java:99,159,172,192`（dev Redis 活体取证属人工环境环节）
 - ✅ R4 S4.1 status<>'offline'、replyCount DESC+publishedAt DESC LIMIT10、160 码点省略号、TTL3600s | `B/home/HomeService.java:145-159,166-176`；`B/home/HomeConfig.java:13-16`；`BT/home/HomeFeedTest.java:345-395`
-- ✅ R4 S4.2 replyCount 为种子导入静态值（字段名不变） | `B/home/HomeService.java:148-149`；`backend/src/main/resources/db/migration/V5__home.sql:31`；`backend/src/main/resources/db/seed/V6__seed_posts.sql:5-16`
+- ✅ R4 S4.2 replyCount 为种子导入静态值（字段名不变） | `B/home/HomeService.java:149-150`；`backend/src/main/resources/db/migration/V5__home.sql:31`；`backend/src/main/resources/db/seed/V6__seed_posts.sql:5-16`
 - ✅ R4 S4.3 前端跳 `/posts/{id}` 静态详情页（数据走 R5） | `F/lib/home.ts:61`；`F/app/page.tsx:161`；`F/app/posts/[id]/page.tsx:30-42`；`FT/home.test.ts:68-75`
 - ✅ R4 S4.4 ≥10 条 Q&A 种子 V6（实 12 条）、test profile 钉回仅 migration | `backend/src/main/resources/db/seed/V6__seed_posts.sql:1-16`；`backend/src/test/resources/application-test.yml:13-17`；`backend/src/main/resources/application.yml:31-35`
 - ✅ R5 S5.1 11 键、三计数实时聚合、attractions 仅 published 且 createdAt DESC/slug ASC LIMIT10、s-maxage=60 | `B/home/PostsController.java:53-103`（72-84 十一键、88-100 attractions）；`BT/home/HomeFeedTest.java:397-424,444-487`；`BT/guides/AttractionRelationsTest.java:383-413`
 - ✅ R5 S5.2 offline/不存在/非法 id 三态 404 `POST_NOT_FOUND` 字节一致，404 路径不触 attractions 键 | `B/home/PostsController.java:61-70,105-112`；`BT/home/HomeFeedTest.java:425-443`；`BT/guides/AttractionRelationsTest.java:413-422`
 - ✅ R5 S5.3 定位为"社区 P1 前静态详情页"临时数据源（端点存在且被详情页消费） | `B/home/PostsController.java:25-31,53`；`F/app/posts/[id]/page.tsx:1-4,30-37`（无单测：定位声明类条款，以端点+消费面取证）
-- ✅ R5 S5.4 replyCount 静态值继续供热帖排序、commentCount 真实计数并存不回填 | `B/home/HomeService.java:148-149`；`B/home/PostsController.java:78,80-84`；`BT/home/HomeFeedTest.java:444-487`
+- ✅ R5 S5.4 replyCount 静态值继续供热帖排序、commentCount 真实计数并存不回填 | `B/home/HomeService.java:149-150`；`B/home/PostsController.java:78,80-84`；`BT/home/HomeFeedTest.java:444-487`
 - ✅ R6 S6.1 固定 6 tag 序、每 tag 最新 published 卡、无卡跳过不占位、三键投影、TTL300s | `B/home/HomeService.java:34-36,180-194`；`B/home/HomeConfig.java:18-21`；`F/lib/home.ts:48-56`；`BT/home/HomeFeedTest.java:488-507`
 - ✅ R6 S6.2 hero→/ask（匿名先登录浮层再进入）、tile→/cards/{slug}、hero 文案取 copy 字典 | `F/lib/home.ts:59-66`；`F/components/HeroCta.tsx:18-39`；`F/app/page.tsx:182-185`；`F/lib/copy/en.ts:159`；`F/lib/copy/zh.ts:158`；`FT/home.test.ts:68-80,107-`
 - ✅ R6 S6.3 `home_section_view` 首次入视口 1 次（props `{section}`）、`home_cta_click` props 三键 | `F/components/SectionViewTracker.tsx:17-28`；`F/components/CtaLink.tsx:17`；`F/app/page.tsx:182-185`；`F/lib/track.ts:14-16`；`FT/home.test.ts:82-105`
 - ✅ R7 S7.1 错误封套/traceId/camelCase/未知字段拒绝沿用全局公约 | `B/common/GlobalExceptionHandler.java:28-52`；`B/home/HomeController.java:29-35`；`B/home/HomeAdminService.java:49-56,75-81`
-- ✅ R7 S7.2 admin 写 30/min/operator、PATCH body ≤8KB → 413 `PAYLOAD_TOO_LARGE` | `B/config/AdminGateInterceptor.java:49-59`；`B/config/RateLimitConfig.java:54-58`；`B/home/HomeAdminController.java:20,33-38`；`BT/home/HomeFeedTest.java:292-302`
+- ✅ R7 S7.2 admin 写 30/min/operator、PATCH body ≤8KB → 413 `PAYLOAD_TOO_LARGE` | `B/config/AdminGateInterceptor.java:49-59`；`B/config/RateLimitConfig.java:67-71`；`B/home/HomeAdminController.java:20,33-38`；`BT/home/HomeFeedTest.java:292-302`
 - ✅ R7 S7.3 公开读 `Cache-Control: public, max-age=0, s-maxage=60` | `B/home/HomeController.java:36`；`B/home/PostsController.java:101`；`BT/home/HomeFeedTest.java:510-520`
 
 > 复核 COUNT：条=30 ✅=30 ❌=0
@@ -939,7 +953,7 @@
 - ✅ R1 S1.3 首 token 前失败发 `error` 后关闭；预算耗尽冲刷+`truncated`；不自动重发 | `B/qa/AskService.java:310-311,324-336`；`BT/qa/AskContractTest.java:195-221`；`FT/ask-sse.test.ts:55-61`；`FT/chat.test.ts:102-196`
 - ✅ R1 S1.4 同会话有进行中 ask→409 ASK_IN_PROGRESS，不同会话可并发 | `B/qa/AskService.java:228-231`；`B/qa/AskLocks.java:14-23`；`BT/qa/AskFlowTest.java:97-129`
 - ✅ R1 S1.5 sessionId 非本人→404 SESSION_NOT_FOUND（与不存在逐字节同形） | `B/qa/AskService.java:221-227`；`BT/qa/AskContractTest.java:169-193`
-- ✅ R1 S1.6 10 次/min→429 ASK_RATE_LIMITED、100 次/UTC 日→429 ASK_QUOTA_EXCEEDED，均带 Retry-After | `B/qa/AskService.java:145-165`；`backend/src/main/resources/application.yml:167`；`BT/qa/AskFlowTest.java:208-221,222-241`
+- ✅ R1 S1.6 10 次/min→429 ASK_RATE_LIMITED、100 次/UTC 日→429 ASK_QUOTA_EXCEEDED，均带 Retry-After | `B/qa/AskService.java:145-165`；`backend/src/main/resources/application.yml:170`；`BT/qa/AskFlowTest.java:208-221,222-241`
 
 ### R2 会话与上下文
 - ✅ R2 S2.1 缺 sessionId 隐式建档，title 取首条 message 去换行截 60 码点 | `B/qa/AskService.java:232-248`；`B/qa/PromptBuilder.java:45-50`；`BT/qa/AskFlowTest.java:149-160`
@@ -964,10 +978,10 @@
 - ✅ R4 S4.4 `answered` 三段式格式由 prompt 与规则判双向锁定 | `B/qa/PromptBuilder.java:16-24`；`BT/qa/FormatJudgeTest.java:15-48`；`BT/qa/QaEvalTest.java:163-210`；`docs/eval/qa-format.md:1-6`
 
 ### R5 拍照理解（先上传后提问）
-- ✅ R5 S5.1 multipart 上传→201 `{imageId,visionDescription}`；10MB/魔数/解码三道校验，不信 Content-Type | `B/qa/ChatImageService.java:30,43-76,78-101`；`B/qa/ChatController.java:39-47`；`BT/qa/ChatImageTest.java:141-215`
-- ✅ R5 S5.2 imageId 非本人/过期→404 IMAGE_NOT_FOUND；30 天清扫：孤儿整删、被引用行清空 body+visionDescription 保壳 | `B/qa/ChatImageService.java:107-122`；`B/qa/AskService.java:210-218`；`BT/qa/ChatImageTest.java:279-298,299-324`
-- ✅ R5 S5.3 上传即调 vision 出描述；失败 502 LLM_UNAVAILABLE 且整次不落库 | `B/qa/VisionClient.java:42-70`；`B/qa/ChatImageService.java:43-76`；`BT/qa/ChatImageTest.java:216-237`
-- ✅ R5 S5.4 ask 引用 imageId 时以 visionDescription 代替该轮 user 内容计入 10 条窗口，ask 侧重复审 | `B/qa/AskService.java:469-494`；`BT/qa/ChatImageTest.java:238-278`
+- ✅ R5 S5.1 multipart 上传→201 `{imageId,visionDescription}`；10MB/魔数/解码 + 头部声明维度 ≤10,000 且 ≤40MP（越界 413 `IMAGE_TOO_LARGE`，先于全量解码），不信 Content-Type | `B/qa/ChatImageService.java:30,38-39,43-76,78-101,130-145`；`B/qa/ChatController.java:39-47`；`BT/qa/ChatImageTest.java:143-217,330-352`
+- ✅ R5 S5.2 imageId 非本人/过期→404 IMAGE_NOT_FOUND；`expiresAt` 走 UTC 纯函数不依赖 JVM 默认时区；30 天清扫：孤儿整删、被引用行清空 body+visionDescription 保壳 | `B/qa/ChatImageService.java:82-95,157-172`；`B/qa/AskService.java:210-218`；`BT/qa/ChatImageTest.java:279-298,299-324`；`BT/qa/ChatImageTtlTest.java:21-33`
+- ✅ R5 S5.3 上传即调 vision 出描述；失败 502 LLM_UNAVAILABLE 且整次不落库 | `B/qa/VisionClient.java:42-70`；`B/qa/ChatImageService.java:52-95`；`BT/qa/ChatImageTest.java:218-239`
+- ✅ R5 S5.4 ask 引用 imageId 时以 visionDescription 代替该轮 user 内容计入 10 条窗口，ask 侧重复审 | `B/qa/AskService.java:469-494`；`BT/qa/ChatImageTest.java:240-280`
 
 ### R6 反馈闭环（一次性）
 - ✅ R6 S6.1 feedback body 枚举校验；solved=false 必带合法 unsolvedReason | `B/qa/ChatHistoryService.java:165-199`；`B/qa/ChatController.java:75-81`；`BT/qa/ChatFeedbackTest.java:90-119`
@@ -995,7 +1009,7 @@
 ### R10 对话工具调用查景点（只读、零副作用、不进引用、不进帧协议）
 - ✅ R10 S10.1 单一 Bean 注册表持有两把只读工具，schema 名字集==实现名字集，未引 Spring AI | `B/qa/AiToolRegistry.java:40,52-75,78-80`；`BT/qa/AttractionToolsTest.java:118-143`
 - ✅ R10 S10.2 两工具零写、零 PV（详情走新增紧凑投影，不复用带 `pv.recordAsync` 的 detail），published-only 且 draft 与不存在同形 | `B/guides/GuidesService.java:385,392-423`；`B/qa/AiToolRegistry.java:124-160`；`BT/qa/AttractionToolsTest.java:91-114,147-183`
-- ✅ R10 S10.3 工具腿在流式生成之前、至多 `tool-rounds`(默认2) 轮，不回工具是正常出口，帧序逐帧同形 | `B/qa/AskService.java:295,381-420`；`backend/src/main/resources/application.yml:164`；`BT/qa/AskToolLoopTest.java:127-159`；`BT/qa/ToolChatClientTest.java:96-124`
+- ✅ R10 S10.3 工具腿在流式生成之前、至多 `tool-rounds`(默认2) 轮，不回工具是正常出口，帧序逐帧同形 | `B/qa/AskService.java:295,381-420`；`backend/src/main/resources/application.yml:167`；`BT/qa/AskToolLoopTest.java:127-159`；`BT/qa/ToolChatClientTest.java:96-124`
 - ✅ R10 S10.4 citations 只来自 RAG：工具命中不改条数/键集/score，事实注入既有语料槽，0 条回灌空数组 | `B/qa/AskService.java:337-339,365-367,411-417`；`BT/qa/AskToolLoopTest.java:163-206`；`BT/qa/AttractionToolsTest.java:252-258`
 - ✅ R10 S10.5 解析段与生成段共用同一枚 `app.ai.budget-ms`，超预算走既有 truncated，done 仍两字段 | `B/qa/AskService.java:286,310-311,423-427`；`BT/qa/AskToolLoopTest.java:210-227`
 - ✅ R10 S10.6 未配置直接跳过解析段（零请求）；解析腿 5xx/超时按无素材继续；工具误用回"给模型看的错误 JSON"不冒泡 5xx | `B/qa/AskService.java:382-384,397-399`；`B/qa/OpenAiToolChatClient.java:43-47,50-104`；`B/qa/AiToolRegistry.java:90-115,196-209`；`BT/qa/AskToolLoopTest.java:231-265`；`BT/qa/AttractionToolsTest.java:262-286`；`BT/qa/ToolChatClientTest.java:69-94,143-185`（真实供应商侧工具触发率属凭据面待执行）
@@ -1010,8 +1024,8 @@
 ### R1 `Spot` 接口与真实后端数据源 SHALL 自洽
 - ✅ R1 S1.1 WHEN 导入真实后端列表/详情 DTO 逐条映射为 `Spot` | `F/lib/spots.ts:94-110`；`F/lib/spots.ts:112-129`；`F/app/spots/page.tsx:16-28`
 - ✅ R1 S1.1 THEN slug/城市/标签/图集/时间/stale 自洽且无 `rating`/`summaryZh` | `FT/spots.test.ts:50-56`；`F/lib/spots.ts:44-59`；`F/lib/spots.ts:6-31`；`FT/spots.test.ts:90-95`
-- ✅ R1 S1.2 WHEN 读 `/api/v1/attractions` 卡片与 `/api/v1/attractions/{slug}` 详情 | `F/app/spots/page.tsx:16-28`；`F/app/spots/[id]/page.tsx:18-32`；`B/guides/GuidesService.java:143-155`
-- ✅ R1 S1.2 THEN 两处 `tags` 按 slug 升序；详情图集按 sortOrder 升序且不回显 id/sortOrder | `B/guides/GuidesService.java:161-173`；`B/guides/GuidesService.java:345-351`；`BT/contract/ResponseShapeWhitelistTest.java:74-78`；`FT/spots.test.ts:59-88`
+- ✅ R1 S1.2 WHEN 读 `/api/v1/attractions` 卡片与 `/api/v1/attractions/{slug}` 详情 | `F/app/spots/page.tsx:16-28`；`F/app/spots/[id]/page.tsx:18-32`；`B/guides/GuidesService.java:144-156`
+- ✅ R1 S1.2 THEN 两处 `tags` 按 slug 升序；详情图集按 sortOrder 升序且不回显 id/sortOrder | `B/guides/GuidesService.java:162-174`；`B/guides/GuidesService.java:349-355`；`BT/contract/ResponseShapeWhitelistTest.java:74-78`；`FT/spots.test.ts:59-88`
 
 ### R2 城市筛选与排序 SHALL 由确定性纯函数驱动
 - ✅ R2 S2.1 WHEN 以任一 `CityCode` 调 `filterByCity(spots, city)` | `F/lib/spots.ts:134-136`；`FT/spots.test.ts:99-106`
@@ -1057,13 +1071,13 @@
 - ✅ R8 S8.2 WHEN 发顶层评论与回复、分页读两面、作者 `DELETE` 顶层 | `B/spotengagement/AttractionEngagementController.java:89-120`；`B/spotengagement/AttractionEngagementService.java:99-130,171-184`
 - ✅ R8 S8.2 THEN 顶层仅未删且 `createdAt ASC, id ASC`；软删后列表与计数排除、DB 行留 `deletedAt`、回复面仍可读 | `B/spotengagement/AttractionEngagementService.java:132-144`；`B/spotengagement/AttractionEngagementService.java:146-169`；`BT/spotengagement/AttractionCommentTest.java:32-79`；`BT/spotengagement/AttractionCommentTest.java:127-154`
 - ✅ R8 S8.3 WHEN 匿名写、非作者删评论、以 A 景点 slug 读 B 景点评论 id | `B/spotengagement/AttractionEngagementService.java:44-53`；`B/spotengagement/AttractionEngagementService.java:171-184`；`B/spotengagement/AttractionEngagementService.java:237-249`；`B/config/SecurityConfig.java:87-88,98-113`
-- ✅ R8 S8.3 THEN 401 `AUTH_REQUIRED`、403 `FORBIDDEN`、404 `COMMENT_NOT_FOUND`，景点三态同形 404 | `BT/spotengagement/AttractionCommentTest.java:81-154`；`BT/spotengagement/AttractionFavoriteTest.java:65-81`；`B/config/SecurityConfig.java:145-149`
+- ✅ R8 S8.3 THEN 401 `AUTH_REQUIRED`、403 `FORBIDDEN`、404 `COMMENT_NOT_FOUND`，景点三态同形 404 | `BT/spotengagement/AttractionCommentTest.java:81-154`；`BT/spotengagement/AttractionFavoriteTest.java:65-81`；`B/config/SecurityConfig.java:148-152`
 
 ### R9 BFF 路由登记与契约门 SHALL 与后端同形
 - ✅ R9 S9.1 WHEN 匿名经 BFF 读三条读面，或匿名/缺 `x-bff-client` 写收藏 | `FT/engagement-bff.test.ts:263-274`；`FT/engagement-bff.test.ts:276-283`；`frontend/src/app/api/bff/attractions/[slug]/engagement/route.ts:1-11`
 - ✅ R9 S9.1 THEN 三条读 200；匿名写 401 且零上游；缺写门头 403 `BFF_CLIENT_REQUIRED` | `FT/engagement-bff.test.ts:271-273`；`FT/engagement-bff.test.ts:284-300`；`FT/engagement-bff.test.ts:303-312`
 - ✅ R9 S9.2 WHEN 运行 `OpenApiContractSnapshotTest` 与 `ResponseShapeWhitelistTest` | `BT/contract/OpenApiContractSnapshotTest.java:48-75`；`BT/contract/OpenApiContractSnapshotTest.java:180-185`
-- ✅ R9 S9.2 THEN 新端点显式申报 200/201 与 4xx，键集仅按本 change 增补 `tags` | `B/spotengagement/AttractionEngagementController.java:64-70`；`BT/contract/ResponseShapeWhitelistTest.java:74-78`；`BT/contract/ResponseShapeWhitelistTest.java:535-579`；`backend/src/test/resources/openapi/contract.snapshot.json:3889,4031,4090,4128`
+- ✅ R9 S9.2 THEN 新端点显式申报 200/201 与 4xx，键集仅按本 change 增补 `tags` | `B/spotengagement/AttractionEngagementController.java:64-70`；`BT/contract/ResponseShapeWhitelistTest.java:74-78`；`BT/contract/ResponseShapeWhitelistTest.java:567-611`；`backend/src/test/resources/openapi/contract.snapshot.json:3889,4031,4090,4128`
 
 ### R10 公开排行榜端点 `GET /api/spots/ranking` SHALL 提供三榜真实数据
 - ✅ R10 S10.1 WHEN 匿名依次请求 `type=heat/rating/bookmark`（top=10） | `B/spotranking/SpotRankingController.java:38-50`；`B/spotranking/SpotRankingService.java:75-98`；`B/config/SecurityConfig.java:90`
@@ -1086,7 +1100,7 @@
 ### R1 个人中心 SHALL 提供头像、昵称、简介与固定目录兴趣标签的读写
 - ✅ R1 S1.1 WHEN 登录用户 GET `/profile` → PATCH 四字段 → PATCH `{bio:null,interestTags:[]}` → 再 GET | `B/usermodule/UserProfileController.java:33-45`；`B/usermodule/UserProfileService.java:60-112`；`BT/usermodule/UserProfileTest.java:38-71`
 - ✅ R1 S1.1 THEN 首 GET 恒四键（标量 `null`、标签 `[]`）；PATCH 回显所写且标签按 slug 升序；二次 PATCH 只清 bio/interestTags；标签行数与回显一致 | `B/usermodule/UserProfileService.java:39-56,90-112,137-141,178`；`backend/src/main/resources/db/migration/V25__user_module.sql:5-18`；`BT/usermodule/UserProfileTest.java:38-71`
-- ✅ R1 S1.2 WHEN PATCH 传空白昵称、>300 码点简介、`http://` 头像、未知标签、`userId` 或坏 JSON；未登录调三端点 | `B/usermodule/UserProfileService.java:72-89,143-153,155-180`；`B/common/BodyFields.java:24-33`；`BT/usermodule/UserProfileTest.java:73-102`
+- ✅ R1 S1.2 WHEN PATCH 传空白昵称、>300 码点简介、`http://` 头像、未知标签、`userId` 或坏 JSON；未登录调三端点 | `B/usermodule/UserProfileService.java:72-89,143-153,155-180`；`B/common/BodyFields.java:33-42`；`BT/usermodule/UserProfileTest.java:73-102`
 - ✅ R1 S1.2 THEN 依次为 400 `VALIDATION_FAILED`（field 定位）、`fieldErrors[].code=TAG_UNKNOWN`、400 `UNKNOWN_FIELD`、400 `MALFORMED_REQUEST`、401 `AUTH_REQUIRED`，`users` 无越权写入 | `B/usermodule/UserProfileService.java:25,87-88,173`；`B/config/SecurityConfig.java:46-95,144-149`；`BT/usermodule/UserProfileTest.java:73-102`
 - ✅ R1 S1.3 WHEN 以 `?q=阿` 搜索，库中含自己与另外 25 个昵称含「阿」的用户 | `B/usermodule/UserProfileController.java:47-52`；`B/usermodule/UserProfileService.java:115-135`；`BT/usermodule/UserProfileTest.java:104-127`
 - ✅ R1 S1.3 THEN 200 `{items:[…]}` 长度 20、每项恰 `{id,nickname,avatarUrl}` 三键、排除自己；`q` 空或 >40 码点 → 400 `VALIDATION_FAILED`（`field=q`） | `B/usermodule/UserProfileService.java:30,116-133`；`BT/usermodule/UserProfileTest.java:104-127`
@@ -1094,16 +1108,16 @@
 ### R2 消息通知 SHALL 汇总三类互动并支持已读/未读
 - ✅ R2 S2.1 WHEN B 对 A 的帖子点赞+评论+收藏、对 A 的文章点赞+评论+收藏、对 A 的景点评论+收藏，并对自己的帖子点赞，A 查列表与未读数 | `B/community/VoteService.java:44`；`B/community/CommentService.java:69-73`；`B/community/FavoriteService.java:57`；`B/post/ArticleVoteService.java:47`；`B/post/ArticleCommentService.java:69-73`；`B/post/ArticleFavoriteService.java:45`；`B/spotengagement/AttractionEngagementService.java:88-89,113-120,187-192`；`B/usermodule/NotificationService.java:36-47,50-57`
 - ✅ R2 S2.1 THEN A 恰收到 8 条、八种 type/targetType 齐备且无自通知；项恰九键含 `actorNickname`/`actorAvatarUrl`、`read=false`；`unreadCount=8`；`unreadOnly=true` 返回同 8 条 | `B/usermodule/NotificationService.java:59-91,115-127`；`backend/src/main/resources/db/migration/V25__user_module.sql:22-36`；`BT/usermodule/NotificationTest.java:60-109`
-- ✅ R2 S2.2 WHEN A 对其中一条 `POST /{id}/read` 两次，再 `POST /read-all`，然后重复 `POST /read-all` | `B/usermodule/NotificationController.java:50-64`；`B/usermodule/NotificationService.java:100-113`；`BT/usermodule/NotificationTest.java:111-144`
+- ✅ R2 S2.2 WHEN A 对其中一条 `POST /{id}/read` 两次，再 `POST /read-all`，然后重复 `POST /read-all` | `B/usermodule/NotificationController.java:50-64`；`B/usermodule/NotificationService.java:101-114`；`BT/usermodule/NotificationTest.java:111-144`
 - ✅ R2 S2.2 THEN 单条两次均 204 且该条 `read=true`、`unreadCount=7`；`read-all` 两次均 204，其后 `unreadCount=0` 且 `unreadOnly=true` 的 `list=[]` | `B/usermodule/NotificationService.java:93-97,100-113`；`BT/usermodule/NotificationTest.java:111-144`
 - ✅ R2 S2.3 WHEN B 以 A 的通知 id 调 `POST /{id}/read`，或以随机 UUID / `not-a-uuid` 调之；或传 `unreadOnly=yes` / `page=abc` | `B/usermodule/NotificationService.java:27,100-108,115-127`；`BT/usermodule/NotificationTest.java:111-144`
-- ✅ R2 S2.3 THEN 前三者均 404 `NOTIFICATION_NOT_FOUND` 且响应字节一致；后两者 400 `VALIDATION_FAILED`（`field` 为 `unreadOnly`/`page`）；未登录调任一端点 401 `AUTH_REQUIRED` | `B/usermodule/NotificationService.java:129-131`；`B/config/SecurityConfig.java:144-149`；`BT/usermodule/NotificationTest.java:111-144`
+- ✅ R2 S2.3 THEN 前三者均 404 `NOTIFICATION_NOT_FOUND` 且响应字节一致；后两者 400 `VALIDATION_FAILED`（`field` 为 `unreadOnly`/`page`）；未登录调任一端点 401 `AUTH_REQUIRED` | `B/usermodule/NotificationService.java:130-132`；`B/config/SecurityConfig.java:147-152`；`BT/usermodule/NotificationTest.java:111-144`
 
 ### R3 站内信 SHALL 提供双人唯一会话与文字私信
 - ✅ R3 S3.1 WHEN A 以 `recipientId=B` 创建会话两次，A 发「你好」、B 发「一起逛」，A 查会话列表与历史后 `POST /read`，B 查会话列表 | `B/usermodule/DirectMessageController.java:36-77`；`B/usermodule/DirectMessageService.java:48-73,102-160`；`BT/usermodule/DirectMessageTest.java:34-83`
 - ✅ R3 S3.1 THEN 首次 201、第二次 200 且同一 `id`（会话表恰一行）；两条消息各 201 且 body 原样；A/B 会话项 `unreadCount` 各为 1；历史按时间升序恰两条；A 标读后 A 为 0 而 B 仍为 1 | `B/usermodule/DirectMessageService.java:62-73,75-100,124-160`；`B/usermodule/DirectMessageController.java:41-43`；`backend/src/main/resources/db/migration/V25__user_module.sql:40-65`；`BT/usermodule/DirectMessageTest.java:34-83`
 - ✅ R3 S3.2 WHEN A 以不存在的 `recipientId` 或自己建会话；发空 body / >2000 码点 / 64KB 超体 / 坏 JSON / 带 `senderId`；第三人 C 读历史、发消息、标已读，或以随机 UUID 读历史 | `B/usermodule/DirectMessageService.java:32-35,48-73,124-154,162-169,212-216`；`B/usermodule/DirectMessageController.java:36-44,63-77`；`BT/usermodule/DirectMessageTest.java:85-128`
-- ✅ R3 S3.2 THEN 依次 400 `VALIDATION_FAILED`（`USER_UNKNOWN`）、400（`field=recipientId`）、400（`field=body`）、413 `PAYLOAD_TOO_LARGE`、400 `MALFORMED_REQUEST`、400 `UNKNOWN_FIELD`；C 的三条与随机 UUID 均 404 `CONVERSATION_NOT_FOUND` 且字节一致；未登录 401 | `B/usermodule/DirectMessageService.java:56-60,125-128,167`；`B/common/BodyFields.java:24-33`；`B/config/SecurityConfig.java:144-149`；`BT/usermodule/DirectMessageTest.java:85-128`
+- ✅ R3 S3.2 THEN 依次 400 `VALIDATION_FAILED`（`USER_UNKNOWN`）、400（`field=recipientId`）、400（`field=body`）、413 `PAYLOAD_TOO_LARGE`、400 `MALFORMED_REQUEST`、400 `UNKNOWN_FIELD`；C 的三条与随机 UUID 均 404 `CONVERSATION_NOT_FOUND` 且字节一致；未登录 401 | `B/usermodule/DirectMessageService.java:56-60,125-128,167`；`B/common/BodyFields.java:33-42`；`B/config/SecurityConfig.java:147-152`；`BT/usermodule/DirectMessageTest.java:85-128`
 
 ### R4 BFF 与前端 SHALL 1:1 登记并呈现三子功能
 - ✅ R4 S4.1 WHEN 登录态经 BFF 依次调个人资料 GET/PATCH、用户搜索、通知四端点与私信五端点；匿名经 BFF 调同一组 | `F/app/api/bff/users/me/profile/route.ts:6,10`；`F/app/api/bff/users/search/route.ts:6`；`F/app/api/bff/notifications/route.ts:6`；`F/app/api/bff/notifications/unread-count/route.ts:6`；`F/app/api/bff/notifications/[id]/read/route.ts:8`；`F/app/api/bff/notifications/read-all/route.ts:6`；`F/app/api/bff/dm/conversations/route.ts:6,10`；`F/app/api/bff/dm/conversations/[id]/messages/route.ts:10,14`；`F/app/api/bff/dm/conversations/[id]/read/route.ts:8`；`FT/user-module-bff.test.ts:37-68`
@@ -1117,33 +1131,33 @@
 
 ---
 
-## 12 `search`（42 条：✅ 42 / ❌ 0，显式 WHEN/THEN 逐行）
+## 12 `search`（46 条：✅ 46 / ❌ 0，显式 WHEN/THEN 逐行）
 
 ### R1 语义搜索端点
 - ✅ R1 S1.1 WHEN 客户端发起 `GET /api/v1/search?q=故宫门票`，索引已播种 chunk 与源行 | `B/search/SearchController.java:55-57`；`BT/search/SearchEndpointTest.java:38-41`；`B/config/SecurityConfig.java:94`
-- ✅ R1 S1.1 THEN 200、顶层仅 `items`、每项恰七键、sourceType 四类、slug 为对外定位符 | `B/search/SearchService.java:82-91`；`B/search/SearchService.java:121-130`；`BT/search/SearchEndpointTest.java:42-51`；`BT/search/SearchServiceProjectionTest.java:82-100`；`BT/contract/ResponseShapeWhitelistTest.java:105-110`
+- ✅ R1 S1.1 THEN 200、顶层仅 `items`、每项恰七键、sourceType 四类、slug 为对外定位符 | `B/search/SearchService.java:84-93`；`B/search/SearchService.java:145-154`；`BT/search/SearchEndpointTest.java:42-51`；`BT/search/SearchServiceProjectionTest.java:82-100`；`BT/contract/ResponseShapeWhitelistTest.java:105-110`
 - ✅ R1 S1.2 WHEN `q` 缺失、空串、trim 后为空或 trim 后码点 > 200 | `B/search/SearchController.java:36-37,63-64`；`BT/search/SearchEndpointTest.java:55-59`
 - ✅ R1 S1.2 THEN 400 `VALIDATION_FAILED` + fieldErrors 定位 `q` + 固定文案，不执行检索 | `B/search/SearchController.java:38,64-67`（throw 早于 L68 调 service）；`BT/search/SearchEndpointTest.java:82-94`
 - ✅ R1 S1.3 WHEN `doc_embeddings` 无行或两腿均无命中 | `B/qa/RagSearchService.java:118-120`；`B/search/SearchService.java:72-74,182`；`BT/search/SearchEndpointTest.java:67-70`
 - ✅ R1 S1.3 THEN 200 且 `items` 为空数组，不报 404/500 | `B/search/SearchController.java:68`；`BT/search/SearchEndpointTest.java:69-70`
 
 ### R2 混合检索两条腿
-- ✅ R2 S2.1 WHEN 播种 chunk 向量 `[1,0]`、chunkText 覆盖率 ≥0.5、q 嵌入为桩 `[1,0]` | `BT/search/SearchServiceHybridTest.java:31-35,41`；`B/search/SearchService.java:147-148`（两腿同一 `indexVersion` 快照）；`B/search/SearchService.java:275-276`（大小写无关）
-- ✅ R2 S2.1 THEN `score=max(向量,关键词)`、matchedBy=`both`、向量候选 ≤12、关键词截 20 | `B/search/SearchService.java:34-39,89`；`B/qa/RagSearchService.java:55,110-112`；`B/search/SearchService.java:165-167`；`BT/search/SearchServiceHybridTest.java:55-56`；`BT/search/SearchServiceHybridTest.java:64-77`
-- ✅ R2 S2.2 WHEN 查询为 4 码点（3 个二元组）、chunk 仅命中其中 2 个二元组 | `B/search/SearchService.java:277-294`（该输入可算，返回 `hits/total`=2/3）
+- ✅ R2 S2.1 WHEN 播种 chunk 向量 `[1,0]`、chunkText 覆盖率 ≥0.5、q 嵌入为桩 `[1,0]` | `BT/search/SearchServiceHybridTest.java:31-35,41`；`B/search/SearchService.java:171-172`（两腿同一 `indexVersion` 快照）；`B/search/SearchService.java:299-300`（大小写无关）
+- ✅ R2 S2.1 THEN `score=max(向量,关键词)`、matchedBy=`both`、向量候选 ≤12、关键词截 20 | `B/search/SearchService.java:34-39,89`；`B/qa/RagSearchService.java:55,110-112`；`B/search/SearchService.java:189-191`；`BT/search/SearchServiceHybridTest.java:55-56`；`BT/search/SearchServiceHybridTest.java:64-77`
+- ✅ R2 S2.2 WHEN 查询为 4 码点（3 个二元组）、chunk 仅命中其中 2 个二元组 | `B/search/SearchService.java:301-318`（该输入可算，返回 `hits/total`=2/3）
 - ✅ R2 S2.2 THEN keywordScore=1/3<0.5 不计有效命中，向量有效时 matchedBy 为 `vector` | 规格算例已于 2026-12-29（`close-audit-gaps-2026-12-29`）改为「查询 4 码点＝3 个二元组，仅命中 1 个 ⇒ `1/3 < 0.5`」（`openspec/specs/search/spec.md:46-47`）——原例「命中 2 个 ⇒ `2/3 < 0.5`」算术不成立：2/3≈0.667 **≥** 门槛 0.5，实现会判有效命中。实现与钉住的测试零改动：`B/search/SearchService.java:24,37,282,294`、`BT/search/SearchServiceKeywordTest.java:30-34`、`BT/search/SearchServiceHybridTest.java:49-54`
-- ✅ R2 S2.3 WHEN 查询为 1 个码点（如 `塔`）且 `chunkText` 含该码点 | `B/search/SearchService.java:277-280`
-- ✅ R2 S2.3 THEN 该 chunk `keywordScore=1`，视为关键词有效命中 | `BT/search/SearchServiceKeywordTest.java:36-41`；`B/search/SearchService.java:303-311`（1.0 ≥ 门槛 → `keyword`/`both`）
+- ✅ R2 S2.3 WHEN 查询为 1 个码点（如 `塔`）且 `chunkText` 含该码点 | `B/search/SearchService.java:301-304`
+- ✅ R2 S2.3 THEN 该 chunk `keywordScore=1`，视为关键词有效命中 | `BT/search/SearchServiceKeywordTest.java:36-41`；`B/search/SearchService.java:327-335`（1.0 ≥ 门槛 → `keyword`/`both`）
 
 ### R3 融合排序、去重与上限
-- ✅ R3 S3.1 WHEN 同一 `(sourceType,sourceId)` 多个 chunk 命中且分数不同 | `B/search/SearchService.java:222-226`；`B/search/SearchService.java:45-47`（去重键含 \u0001）；`BT/search/SearchServiceFusionTest.java:37-41`
-- ✅ R3 S3.1 THEN 该文档只出一项、`score` 取最高 fused、`excerpt` 取该 chunk | `B/search/SearchService.java:240-246`；`B/search/SearchService.java:87-89`；`BT/search/SearchServiceFusionTest.java:43-51`
-- ✅ R3 S3.2 WHEN 两项 `fused` 分数相同 | `B/search/SearchService.java:227-235`
-- ✅ R3 S3.2 THEN 按 `sourceType ASC` 再 `sourceId ASC` 排定，重复执行同序 | `B/search/SearchService.java:233-234`；`BT/search/SearchServiceFusionTest.java:53-68`
+- ✅ R3 S3.1 WHEN 同一 `(sourceType,sourceId)` 多个 chunk 命中且分数不同 | `B/search/SearchService.java:246-250`；`B/search/SearchService.java:47-49`（去重键含 \u0001）；`BT/search/SearchServiceFusionTest.java:37-41`
+- ✅ R3 S3.1 THEN 该文档只出一项、`score` 取最高 fused、`excerpt` 取该 chunk | `B/search/SearchService.java:264-270`；`B/search/SearchService.java:89-91`；`BT/search/SearchServiceFusionTest.java:43-51`
+- ✅ R3 S3.2 WHEN 两项 `fused` 分数相同 | `B/search/SearchService.java:251-259`
+- ✅ R3 S3.2 THEN 按 `sourceType ASC` 再 `sourceId ASC` 排定，重复执行同序 | `B/search/SearchService.java:257-258`；`BT/search/SearchServiceFusionTest.java:53-68`
 - ✅ R3 S3.3 WHEN 候选文档数 > 10，或源行已删/未 published 致 `metaSql` 无行 | `BT/search/SearchServiceFusionTest.java:70-77`；`BT/search/SearchServiceProjectionTest.java:74`
-- ✅ R3 S3.3 THEN 最多 10 项；meta 缺失者剔除，无 title/slug 空壳项 | `B/search/SearchService.java:236`；`B/search/SearchService.java:78-81`；`BT/search/SearchServiceFusionTest.java:78-84`；`BT/search/SearchServiceProjectionTest.java:81`
-- ✅ R3 S3.4 WHEN 最高分 chunk 的 `chunkText` 超过 200 码点 | `BT/search/SearchServiceProjectionTest.java:73`；`B/search/SearchService.java:28`
-- ✅ R3 S3.4 THEN `excerpt` = 前 200 码点 + `…`；不足 200 不截不加省略号；不返整块原文 | `B/search/SearchService.java:132-139`；`BT/search/SearchServiceProjectionTest.java:86-91`
+- ✅ R3 S3.3 THEN 最多 10 项；meta 缺失者剔除，无 title/slug 空壳项 | `B/search/SearchService.java:260`；`B/search/SearchService.java:80-83`；`BT/search/SearchServiceFusionTest.java:78-84`；`BT/search/SearchServiceProjectionTest.java:81`
+- ✅ R3 S3.4 WHEN 最高分 chunk 的 `chunkText` 超过 200 码点 | `BT/search/SearchServiceProjectionTest.java:73`；`B/search/SearchService.java:30`
+- ✅ R3 S3.4 THEN `excerpt` = 前 200 码点 + `…`；不足 200 不截不加省略号；不返整块原文 | `B/search/SearchService.java:156-163`；`BT/search/SearchServiceProjectionTest.java:86-91`
 
 ### R4 向量腿降级不阻断关键词腿
 - ✅ R4 S4.1 WHEN `app.embed.model`/`app.embed.base-url` 至少一项 blank 且库中有可匹配文本 | `B/embed/OpenAiEmbeddingClient.java:45-49`；`B/qa/RagSearchService.java:79-88`；`BT/search/SearchServiceDegradeTest.java:37-39`；「凭据面待执行」
@@ -1153,19 +1167,19 @@
 
 ### R5 搜索零 PV、零落库
 - ✅ R5 S5.1 WHEN 执行一次 `GET /api/v1/search?q=…` 命中 `attraction`/`card` 文档 | `B/search/SearchService.java:70-71,97-114`；`BT/search/SearchServiceProjectionTest.java:55-79`
-- ✅ R5 S5.1 THEN 结果正常返回，PV 计数搜索前后不变、零 `ai_query_log` | `BT/search/SearchServiceProjectionTest.java:76-77,102-103`；`B/search/SearchService.java:109`（全类只有 `jdbc.query`，无 `jdbc.update`、不引用 `GuidesService`/pv）
+- ✅ R5 S5.1 THEN 结果正常返回，PV 计数搜索前后不变、零 `ai_query_log` | `BT/search/SearchServiceProjectionTest.java:76-77,102-103`；`B/search/SearchService.java:133`（全类只有 `jdbc.query`，无 `jdbc.update`、不引用 `GuidesService`/pv）
 
 ### R6 放行与限流
 - ✅ R6 S6.1 WHEN 匿名 `GET /api/v1/search?q=…`；匿名 `POST /api/v1/search` | `B/config/SecurityConfig.java:91-94`；`B/config/SecurityConfig.java:98-113`
-- ✅ R6 S6.1 THEN GET 进检索返回 200；POST 返回 401 `AUTH_REQUIRED` | `BT/search/SearchEndpointTest.java:38-51`；`BT/search/SearchEndpointTest.java:73-79`；`B/config/SecurityConfig.java:143-149`
-- ✅ R6 S6.2 WHEN 同一主体在同一分钟窗口内超过 `search-per-min` 次数 | `B/config/RateLimitConfig.java:175-182`；`B/search/SearchController.java:43-44,58-59`；`BT/search/SearchRateLimitTest.java:28-41`
+- ✅ R6 S6.1 THEN GET 进检索返回 200；POST 返回 401 `AUTH_REQUIRED` | `BT/search/SearchEndpointTest.java:38-51`；`BT/search/SearchEndpointTest.java:73-79`；`B/config/SecurityConfig.java:146-152`
+- ✅ R6 S6.2 WHEN 同一主体在同一分钟窗口内超过 `search-per-min` 次数 | `B/config/RateLimitConfig.java:188-195`；`B/search/SearchController.java:43-44,58-59`；`BT/search/SearchRateLimitTest.java:28-41`
 - ✅ R6 S6.2 THEN 第阈值+1 次起 429 `RATE_LIMITED` 带 `retryAfter`，不执行检索 | `B/search/SearchController.java:58-62`（429 早于 L68 检索）；`BT/search/SearchRateLimitTest.java:49-62`
 - ✅ R6 S6.3 WHEN 已认证用户调用与匿名客户端调用 | `B/search/SearchController.java:58-59`（`u:<sub>` / `ip:<clientIp>`）
 - ✅ R6 S6.3 THEN 桶键 `u:<sub>` 与 `ip:<ip>` 计数互不串用 | `BT/search/SearchRateLimitTest.java:64-72`；`BT/search/SearchRateLimitTest.java:74-87`
 
 ### R7 契约门与错误码复用
 - ✅ R7 S7.1 WHEN 响应项新增或删去任一字段 | `BT/contract/ResponseShapeWhitelistTest.java:105-110`（`containsExactly` 恰七键按序，多一少一即红）
-- ✅ R7 S7.1 THEN 白名单测试失败并提示键集恰好断言差异 | `BT/contract/ResponseShapeWhitelistTest.java:682-707`；`BT/search/SearchEndpointTest.java:44-47`
+- ✅ R7 S7.1 THEN 白名单测试失败并提示键集恰好断言差异 | `BT/contract/ResponseShapeWhitelistTest.java:714-739`；`BT/search/SearchEndpointTest.java:44-47`
 - ✅ R7 S7.2 WHEN 新端点已合入但快照未更新 | `BT/contract/OpenApiContractSnapshotTest.java:48-75`（逐路径差集比对）；`BT/contract/OpenApiContractSnapshotTest.java:180-185`
 - ✅ R7 S7.2 THEN 报缺 `/api/v1/search`；`-Dopenapi.snapshot.update=true` 后仅新增该路径与 schema | `backend/src/test/resources/openapi/contract.snapshot.json:6621-6631`（`operationId: searchDocuments` + `q` 参数）；`backend/src/test/resources/openapi/contract.snapshot.json:6633,6645,6655`（200/400/429）；`B/search/SearchController.java:49-54`
 - ✅ R7 S7.3 WHEN 审查 `openspec/specs/error-codes.md` 与端点产生方 | `openspec/specs/error-codes.md:17`；`B/search/SearchController.java:64-67`
@@ -1177,7 +1191,70 @@
 - ✅ R8 S8.2 WHEN 检查提案/设计/测试交付 | `openspec/changes/archive/2026-12-28-add-semantic-search/design.md:91`；`openspec/changes/archive/2026-12-28-add-semantic-search/design.md:96`
 - ✅ R8 S8.2 THEN 存在明确「待执行」登记条目，无伪造召回率/相关性/阈值最优数字 | `openspec/changes/archive/2026-12-28-add-semantic-search/tasks.md:25,36-38`；`openspec/changes/archive/2026-12-28-add-semantic-search/proposal.md:52,82`；`openspec/specs/search/spec.md:16-17`；「凭据面待执行」
 
-> 复核 COUNT：条=42 ✅=41 ❌=1
+### R9 搜索结果排除非公开内容
+- ✅ R9 S9.1 WHEN 文章转为非公开状态后立刻以命中其标题的关键词执行 search | `B/search/SearchService.java:73,102-117`；`BT/search/SearchServiceProjectionTest.java:108-130`
+- ✅ R9 S9.1 THEN 结果不含该文章（不依赖 outbox 异步 DELETE），其余命中项正常返回 | `B/search/SearchService.java:102-117`；`BT/search/SearchServiceProjectionTest.java:122-130`
+- ✅ R9 S9.2 WHEN 全部候选均为公开可读 | `BT/search/SearchServiceProjectionTest.java:108-120`；`BT/search/SearchServiceFusionTest.java:25-45`
+- ✅ R9 S9.2 THEN 结果集、排序与投影键集与既有一致（有界 IN ≤ 融合上限 10，不改变形状） | `B/search/SearchService.java:73,102-117`；`BT/search/SearchServiceProjectionTest.java:76-97`
+
+> 复核 COUNT：条=46 ✅=46 ❌=0
+
+---
+
+## 13 `security-hardening`（34 条：✅ 34 / ❌ 0，显式 WHEN/THEN 逐行；仅合入已生效的 R1、R4–R8）
+
+> 新能力由 `harden-backend-for-public-launch` 建立。delta 原拟 **R2 连接源地址业务层收口**与
+> **R3 限流桶表自净**对应 tasks 1.2，按用户「先忽略，进行下一步」暂缓（半成品在 `stash@{0}`），
+> **未合入事实源、不计 ✅**；当前 9 处 XFF 读头与无界桶表仍属开放灰带。
+> `quality-gates`（8 条）仍留另案，不入本节与 §1–§12 清单。
+
+### R1 生产形态启动护栏（fail-fast，默认强制 + 显式豁免）
+- ✅ R1 S1.1 WHEN `app.jwt-secret` 仍为仓库默认串且未设 `app.insecure-allowed=true` 时启动 | `B/config/ProdConfigGuard.java:31-38,47-56,103-112`；`BT/config/ProdConfigGuardTest.java:81-86`
+- ✅ R1 S1.1 THEN 拒启动且异常消息点名 `app.jwt-secret` 违例项 | `B/config/ProdConfigGuard.java:94-101`；`BT/config/ProdConfigGuardTest.java:81-86`（默认 DB/Redis/邮件/文档/ddl/seed 同守卫）
+- ✅ R1 S1.2 WHEN Redis 口令为空、springdoc 开启、ddl-auto=update 同时成立 | `BT/config/ProdConfigGuardTest.java:149-156`
+- ✅ R1 S1.2 THEN 单次失败消息把 ③⑤⑥⑦ 等全部违例一次列全，不依赖激活 profile | `B/config/ProdConfigGuard.java:47-101`；`BT/config/ProdConfigGuardTest.java:149-156,166-171`
+- ✅ R1 S1.3 WHEN `app.insecure-allowed=true`（test profile 固定注入）且全为不安全默认值 | `B/config/ProdConfigGuard.java:48-50`；`backend/src/test/resources/application-test.yml:30`
+- ✅ R1 S1.3 THEN 守卫整体跳过，上下文正常启动（测试基座零改动） | `BT/config/ProdConfigGuardTest.java:73-79`
+- ✅ R1 S1.4 WHEN 以 `prod` profile 启动且未设 `DB_PASSWORD` 环境变量 | `backend/src/main/resources/application-prod.yml:9-15`；`BT/config/ProdConfigGuardTest.java:176-184`
+- ✅ R1 S1.4 THEN `${DB_PASSWORD}` 占位符解析失败先于守卫拒启动，无静默回退值 | `backend/src/main/resources/application-prod.yml:11,15`；`BT/config/ProdConfigGuardTest.java:176-184`
+
+### R4 JSON 请求体全局预算
+- ✅ R4 S4.1 WHEN 匿名向 `/api/v1/auth/register` POST 66KB JSON body | `B/config/MaxBodyFilter.java:37-40,72-90`；`BT/config/MaxBodyFilterTest.java:32-42`
+- ✅ R4 S4.1 THEN 413 `PAYLOAD_TOO_LARGE`，users 零新增、Argon2 未调用（挂安全链 `JwtAuthFilter` 之后，401/429 先于 413） | `B/config/SecurityConfig.java:133-137`；`B/config/MaxBodyFilter.java:80-93,95-140`；`BT/config/MaxBodyFilterTest.java:33-42`
+- ✅ R4 S4.2 WHEN 不设 Content-Length、以分块传输发送 >64KB JSON | `B/config/MaxBodyFilter.java:95-140`；`BT/config/MaxBodyFilterTest.java:44-59`
+- ✅ R4 S4.2 THEN 同样 413 `PAYLOAD_TOO_LARGE`，计数流越界那一读即中止 | `B/config/MaxBodyFilter.java:116-140`；`BT/config/MaxBodyFilterTest.java:45-59`
+- ✅ R4 S4.3 WHEN 既有契约测试全部正常请求（JSON ≤64KB、multipart 上传、GET/DELETE 无体） | `B/config/MaxBodyFilter.java:60-78`；`BT/config/MaxBodyFilterTest.java:61-77`
+- ✅ R4 S4.3 THEN 行为与状态码逐次不变；multipart 不受本闸 | `B/config/MaxBodyFilter.java:60-78`；`BT/config/MaxBodyFilterTest.java:62-77`；`BT/contract/OpenApiContractSnapshotTest.java`（35 处 413 申报纯增）
+
+### R5 登录面三面预算
+- ✅ R5 S5.1 WHEN 同一连接地址对 12 个不同 email 各尝试一次错误密码 | `B/auth/AuthService.java:110-121,134,140`；`B/config/RateLimitConfig.java:37-46`；`BT/auth/LoginBudgetTest.java:22-38`
+- ✅ R5 S5.1 THEN 前 10 次 401 `INVALID_CREDENTIALS`，第 11/12 次 429 `RATE_LIMITED`（email 桶逐邮箱未触顶也拦） | `B/auth/AuthService.java:113-121,134,140`；`BT/auth/LoginBudgetTest.java:23-38`
+- ✅ R5 S5.2 WHEN 某 IP 打满失败桶后换另一连接地址对同批 email 尝试 | `BT/auth/LoginBudgetTest.java:40-57`
+- ✅ R5 S5.2 THEN 新地址得到完整预算（`ip:` 键规则）；全局桶 300/min 计全部尝试 | `B/auth/AuthService.java:110-121`；`B/config/RateLimitConfig.java:37-46`；`BT/auth/LoginBudgetTest.java:41-57`
+- ✅ R5 S5.3 WHEN 全局桶阈值经属性覆盖为 2 后发起第 3 次登录尝试（任意凭据） | `BT/auth/LoginGlobalBudgetTest.java:29-42`
+- ✅ R5 S5.3 THEN 429 `RATE_LIMITED`，`@MockitoSpyBean PasswordHasher` 实证未发生 Argon2 校验 | `B/auth/AuthService.java:110-115`；`BT/auth/LoginGlobalBudgetTest.java:30-42`
+
+### R6 分页全局上界与溢出安全
+- ✅ R6 S6.1 WHEN 任一共享分页读面请求 `page=10001` | `B/common/Paging.java:27,40-59`；`BT/common/PagingTest.java:56-72`；`BT/common/PagingCeilingTest.java:17-24`
+- ✅ R6 S6.1 THEN 400 `VALIDATION_FAILED`（`field=page`），与既有 page 非法同码同形 | `B/common/Paging.java:40-59`；`BT/common/PagingCeilingTest.java:18-24`
+- ✅ R6 S6.2 WHEN `page=2147483647`（旧行为 offset int 溢出） | `BT/common/PagingTest.java:56-72`；`BT/common/PagingCeilingTest.java:26-33`
+- ✅ R6 S6.2 THEN 400 `VALIDATION_FAILED`（同 S6.1），`Window.offset()` long 化且零 SQL 执行 | `B/common/Paging.java:32-37,40-59`；`B/guides/GuidesService.java:210-216`（nameEn offset 轨同收）；`BT/common/PagingCeilingTest.java:27-33`
+- ✅ R6 S6.3 WHEN `page=1..10000` 的既有全部测试请求 | `BT/common/PagingCeilingTest.java:35-40`
+- ✅ R6 S6.3 THEN 结果逐次不变（上界本身仍 200 空 items） | `BT/common/PagingCeilingTest.java:36-40`
+
+### R7 图片解码维度预算（解压炸弹护栏）
+- ✅ R7 S7.1 WHEN 上传体积远小于 10MB 但 IHDR 声明 10001×10001 的 PNG | `BT/qa/ChatImageTest.java:330-341,343-352`
+- ✅ R7 S7.1 THEN 413 `IMAGE_TOO_LARGE`，`ImageReader.getWidth/getHeight` 头部判定先于全量解码、零落库 | `B/qa/ChatImageService.java:38-39,130-145`；`BT/qa/ChatImageTest.java:331-341,344-352`
+- ✅ R7 S7.2 WHEN 常规尺寸（≤40MP）jpeg/png | `BT/qa/ChatImageTest.java:143-217`
+- ✅ R7 S7.2 THEN 走既有链路（字节/魔数/vision），状态码与形状不变 | `B/qa/ChatImageService.java:43-95,130-145`；`BT/qa/ChatImageTest.java:143-217`
+
+### R8 日志脱敏扩展与栈纪律
+- ✅ R8 S8.1 WHEN 对含 `password=`、`email=`、`accessToken=` 的文本执行脱敏 | `B/common/LogRedactor.java:15-23,27-34`；`BT/common/LogRedactorTest.java:33-45`
+- ✅ R8 S8.1 THEN 七个新键与原有三键的值均被掩码（含 Bearer 令牌），不回退 | `B/common/LogRedactor.java:15-23`；`BT/common/LogRedactorTest.java:34-45`
+- ✅ R8 S8.2 WHEN 触发 RankingCacheService 的 Redis 降级分支并捕获日志 | `B/home/RankingCacheService.java:58-81`；`BT/common/LogRedactorTest.java:47-77`
+- ✅ R8 S8.2 THEN 七处改记事件键 + 异常类名或脱敏文本，日志不含任何 `\tat ` 栈行；响应面不变 | `B/home/RankingCacheService.java:61,68,80`；`B/home/BlockCache.java:82`；`B/home/HomeService.java:88`；`B/usermodule/NotificationService.java:46`；`B/guides/index/IndexConsumer.java:143,150-153`；`BT/common/LogRedactorTest.java:48-77`
+
+> 复核 COUNT：条=34 ✅=34 ❌=0
 
 ---
 
@@ -1192,12 +1269,12 @@
 ## 复核方法（下次照此可复现）
 
 1. 逐能力机械计数 spec 现文件条目，作为该节条数下限：`- **WHEN**`/`- **THEN**` 行、`- **Sx.y**` 散文条目，
-   以及矩阵式条目（`guides` R6 校验矩阵按表行、R8 按 bullet、R5 列表端点按 bullet）。本轮 12 能力合计
-   801（648 + 134 + 19），与各节实际枚举行数逐节相等（`todo` 另含 10 条 `AND` 补充行，不计入条数）。
+   以及矩阵式条目（`guides` R6 校验矩阵按表行、R8 按 bullet、R5 列表端点按 bullet）。本轮 13 能力合计
+   860（706 + 134 + 20），与各节实际枚举行数逐节相等（`todo` 另含 10 条 `AND` 补充行，不计入条数）。
 2. 每条锚点用 Read/Grep **打开文件复验**语义；只允许更新行号，不允许沿用上一版行号。
-3. 收尾对清单 §1–§12 每一处反引号锚点跑机械校验（抽出 `` `path:start-end` `` → 展开 `B/BT/F/FT` 前缀 →
-   断言文件存在且 `end ≤ wc -l`）：2026-12-30 随 articles R9/R10 合入后复测 **1779 处锚点 / 2191 个行号区间**，
-   0 缺文件、0 越界（本尺含仓库相对路径、不含 `` `:NN` `` 短形式 8 处与节内注记，口径见文首「取证口径」）。
+3. 收尾对清单 §1–§13 每一处反引号锚点跑机械校验（抽出 `` `path:start-end[,NN]` `` → 展开 `B/BT/F/FT` 前缀 →
+   断言文件存在且 `end ≤ wc -l`）：2026-12-30 随 harden-backend-for-public-launch 合入后复测
+   **2356 处锚点 / 4072 个行号区间**，0 缺文件、0 越界（口径见文首「取证口径」）。
 4. 跑 `sh scripts/check.sh` 记录统一门数值；❌ 条目必须同时给「矛盾点」与「建议修法」。
 5. 修完一条 ❌ 后除翻标记外还必须做两件机械事：按本次代码 diff 的 hunk 平移受影响文件的**所有**锚点行号
    （本轮 4 个被改文件共平移 36 处锚点组），再复跑第 3 步确认 0 越界——只翻 ✅ 不移行号，下一次复核就会
@@ -1280,3 +1357,13 @@
 - 本清单**漏了一个能力**：`quality-gates`（**8** 条，2026-12-29 由 `add-jacoco-coverage-gate` 新建并合入）
   从未入册 ⇒ `openspec/specs/` 的全量机械计数实为 **819** 条而非 811。文首「统计」处已加口径限定，
   补 §13 需先为非产品能力定取证口径（断言对象是 `scripts/check.sh` 与 `pom.xml`），另开 change 做。
+- **合入 `harden-backend-for-public-launch`（2026-12-30，本轮）**：该 change 改了 31 个被本文档引用的
+  `B/`／`BT/` 文件（含新增 `MaxBodyFilter`/`ProdConfigGuard` 与 8 个新测试类）。以 `6aaa917`（propose 前）
+  与 HEAD 两版逐文件 `difflib.SequenceMatcher(autojunk=False)` 建行映射，把清单 §1–§12 内落在改动文件上的
+  **284 处锚点机械平移 184 处**（0 处首行语义漂移，逐处比对平移前后首行文本逐字相同），历史勘误段文字
+  刻意不动以免破坏其例证语义。合入 6 份 delta 与新建 `security-hardening` R1/R4–R8 后，清单由 §1–§12
+  **811 条**扩至 §1–§13 **860 条**（bff +2、articles +6、community +2、guides +1、search +4、§13 +34；
+  §9 仅改口径不扩条），顺带纠正本轮触碰到的 §7/§12 两行遗留 COUNT（`✅=102 ❌=1` → `✅=104 ❌=0`、
+  `✅=41 ❌=1` → `✅=46 ❌=0`）；§11 users 的同类旧 COUNT 不在本轮触碰行上，仍按最小改动登记不修。
+  §13 明确排除未实现的 R2/R3（tasks 1.2 暂缓、`stash@{0}`），`quality-gates` 仍留另案。
+  复跑机械尺：**2356 处锚点 / 4072 个行号区间 ⇒ 0 缺文件、0 越界**，与文首「取证口径」一致。

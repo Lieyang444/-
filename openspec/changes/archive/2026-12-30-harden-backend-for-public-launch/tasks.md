@@ -235,11 +235,30 @@
   - **遗留偏离（非阻塞，用户已知）**：1.2（R2/R3 clientIp 全量收口与桶表自净）
     按用户「先忽略，进行下一步」暂缓，9 处 XFF 读头仍在 `src/main`；
     `security-hardening` delta 的 R2/R3 待恢复 1.2 后方可合入。Q1/Q2 裁决见下方。
-- [ ] 4.5 验收后（用户确认才动）：合入 7 份 delta（MODIFIED 整块替换、ADDED 追加、delta 节头不带入）；
+- [x] 4.5 验收后（用户确认才动）：合入 7 份 delta（MODIFIED 整块替换、ADDED 追加、delta 节头不带入）；
   `openspec/specs/README.md` 能力表新增 security-hardening 行并换 articles/qa/community/search/guides/bff 行；
   `docs/spec-coverage-audit.md` 逐能力补节/改行（新能力入册 §13，`quality-gates` 仍留另案）+ 头部统计 +
   锚点机械尺复校；复跑 check.sh；归档 `archive/YYYY-MM-DD-harden-backend-for-public-launch/`（归档当日）；
-  更新 `openspec/changes/README.md`。实录：
+  更新 `openspec/changes/README.md`。
+  - 实录（2026-12-30，用户「执行」确认）：
+    - **合入口径**：6 份既有能力 delta 全量合入（`articles` R8+R11、`bff-credentials` 开关、`community` R7、
+      `guides` R6、`qa` R5、`search` R9）；MODIFIED 整块替换、ADDED 追加、delta 节头零带入。
+      两处按已生效行为对齐措辞：① `articles` R8/S8.6 保留「连接源地址」口径并注明业务层收口待 R2 另案
+      （原 delta 写 `ClientIp.of`，1.2 暂缓未落地）；② `community` R7/S7.4 将「父体已软删 ⇒ 404」
+      改为「不存在/非法形状 ⇒ 404，软删父行仍在故回复按 R8/S8.4 仍 200」（原 delta 与既有 S8.4 回归测试冲突，
+      design D11 该句未采纳并在此登记）。
+    - **部分合入**：`security-hardening` 新能力只合入已实现并验证的 **R1、R4–R8**（6 Requirement / 17 Scenario），
+      原 delta 的 **R2/R3 未合入**（tasks 1.2 暂缓，9 处 XFF 读头仍在 `src/main`、桶表尚未自净，
+      半成品存 `stash@{0}`）；该排除已明写进 `specs/security-hardening/spec.md` 前言与
+      `specs/README.md` 能力表，确保事实源不声称未生效行为。
+    - `openspec/specs/README.md`：新增 `security-hardening` 行，更新 6 个被改能力行。
+    - `docs/spec-coverage-audit.md`：头部统计 811 → **860 条 /✅ 860 /❌ 0**（清单 §1–§13；
+      `specs/` 全量 868 条含 `quality-gates` 8 条另案）；新能力入册 §13（34 条，明示排除 R2/R3）；
+      按 `difflib` 行映射机械平移 **184 处**锚点（284 处落在改动文件、0 首行语义漂移）；
+      复跑机械尺 **2356 处锚点 / 4072 个行号区间 ⇒ 0 缺文件、0 越界**；顺带纠正本轮触碰的 §7/§12 旧 COUNT。
+    - 复跑 `sh scripts/check.sh` ⇒ `RESULT: PASS`（后端 693 / F0 / E0 / skip6 + 覆盖率门过）；
+      归档至 `openspec/changes/archive/2026-12-30-harden-backend-for-public-launch/`，
+      更新 `openspec/changes/README.md`。
 
 ## 开放问题（2026-12-30 用户批准时已裁决）
 

@@ -175,6 +175,8 @@ AI 助手侧的社区转帖 CTA SHALL 保持禁用（置灰），其提示口径
 （`parentCommentId IS NULL`）且**未软删**的评论分页；`GET /api/v1/comments/{parentId}/replies?page&size`
 返回该评论下**未软删**的回复分页。两者封套固定为 `{list, total, page, size}`，`list` 项为 R6 的投影，
 排序 `createdAt ASC`；`page` 从 1 起，`size` 默认 20、上限 50（越界按 articles 同一口径收敛或拒绝）。
+回复查询的 `parentId` SHALL 先过存在性与形状判定：父评论不存在或形状非法 ⇒ 404 `COMMENT_NOT_FOUND`
+（与 R8 及 articles 侧同码同形，SHALL NOT 返回 200 空页）；父体已软删时行仍在，按 R8/S8.4 其回复仍可读（200，不随父体一并销毁）。
 
 #### Scenario: S7.1 顶层列表不含回复与已删项
 - **WHEN** 某帖下有 2 条顶层评论（其中 1 条已软删）与 3 条回复，GET 顶层列表
@@ -188,6 +190,10 @@ AI 助手侧的社区转帖 CTA SHALL 保持禁用（置灰），其提示口径
 - **WHEN** `size=0` / `size=999` / `page=abc`
 - **THEN** 分别按 `VALIDATION_FAILED`（`field=page|size`）或收敛到上限 50 处理，且响应键集仍为
   `{list,total,page,size}`
+
+#### Scenario: S7.4 父评论不存在或形状非法
+- **WHEN** GET `/api/v1/comments/{不存在或非法形状 id}/replies`
+- **THEN** 404 `COMMENT_NOT_FOUND`（与作者删评后的形态一致；不再 200 空页）；父体已软删但行仍在时回复仍 200（R8/S8.4）
 
 ### Requirement: R8 评论软删除（作者本人，可审计）
 

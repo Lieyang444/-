@@ -105,7 +105,8 @@ logout 路由 SHALL 无论上游结果一律清空双 Cookie 并返回 204；`at
 - **THEN** 401 且 body 为 AUTH_REQUIRED 封套
 
 ### Requirement: 后端 x-bff-client 校验开关
-`app.require-bff-client`（env `REQUIRE_BFF_CLIENT`，默认 false）开启后，`/api/v1/**` 的 POST/PUT/PATCH/DELETE SHALL 要求 `x-bff-client: 1`，缺失返回 403 `BFF_CLIENT_REQUIRED`；安全方法不受影响；Cookie 拒收规则优先于写门。
+`app.require-bff-client`（env `REQUIRE_BFF_CLIENT`，基线默认 false；`application-prod.yml` 置 true——
+生产形态默认开启）开启后，`/api/v1/**` 的 POST/PUT/PATCH/DELETE SHALL 要求 `x-bff-client: 1`，缺失返回 403 `BFF_CLIENT_REQUIRED`；安全方法不受影响；Cookie 拒收规则优先于写门。
 
 #### Scenario: 开关开启后的裸写
 - **WHEN** REQUIRE_BFF_CLIENT=true 且 POST /api/v1/** 无 x-bff-client 头
@@ -114,6 +115,10 @@ logout 路由 SHALL 无论上游结果一律清空双 Cookie 并返回 204；`at
 #### Scenario: BFF 流量不受开关影响
 - **WHEN** 开关开启且写请求经 BFF 转发
 - **THEN** 请求携带 x-bff-client: 1 过门，落入正常认证判定
+
+#### Scenario: prod 形态默认开启
+- **WHEN** 以 `prod` profile 启动且未显式设置 `REQUIRE_BFF_CLIENT`
+- **THEN** 写门生效（裸写 403）——生产护栏不依赖"别忘了设环境变量"
 
 ### Requirement: CORS 默认关闭
 后端 CORS SHALL 默认整段关闭；仅当显式配置 `app.cors-allowed-origin`（本地直连 :8090 联调）时注册白名单，且不开启 credentials 模式（Cookie 已被拒）。

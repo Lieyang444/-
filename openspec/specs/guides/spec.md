@@ -94,12 +94,13 @@ R11）⑫RAG 索引运维面（`GET /api/v1/admin/index/health` 观测 + `POST /
 | transport | JSON 数组 `[{mode,line,station,note}]` ≤6 项；`mode` 必须落在 S2.7 枚举内（否则 `fieldErrors.field=transport`）；`line`/`station` ≤80 码点、`note` ≤200 码点、均可缺省；元素非对象 → 400；缺省允许（NULL，公开读 `[]`） |
 | docsRequired / checklist | 字符串数组 ≤10 / ≤15 项，每项 ≤200 码点 |
 | sourceLinks | `[{title≤80,url}]` 写侧 0–5 条、发布闸门 ≥1，`https://` 前缀 |
+| attractions coverUrl | 可缺省（NULL）；非空必须 `^https://` 前缀（违则 `INVALID_IMAGE_URL`）且 ≤500 码点（与 R9 images `url`、公开面 avatarUrl 同口径；`javascript:`/`data:` 不得落库） |
 | passportChannelNote / paymentNote / ticketPriceNote | ≤500 / ≤500 / ≤200 码点 |
 | lastVerifiedAt | `YYYY-MM-DD`，≤ today（未来拒绝）；缺省自动置当天发生在**创建**（见 R5 S5.5 括注） |
 | scenarioTag | 枚举：payment/transit/booking/medical/refund/dining/other |
 | attraction images（R9 PUT） | `items` ≤10 项（超出 `fieldErrors.code=TOO_MANY_IMAGES`）；`url` `^https://` 前缀（违则 `INVALID_IMAGE_URL`）且 ≤500 码点；`alt` ≤200 码点可缺省；组内重复 `url` → `DUPLICATE_IMAGE_URL`；元素非对象 → 400；多违例一次报全 |
 | attraction posts 关联（R10 PUT） | `items` ≤10 项（超出 `fieldErrors.code=TOO_MANY_POSTS`）；`postId` 须存在于 posts 表（否则 `POST_UNKNOWN`；offline 帖**允许**挂链，D2 裁决）；组内重复 `postId` → `DUPLICATE_POST_ID`；元素非对象 → 400；多违例一次报全 |
-| admin JSON body 总体积 | ≤64KB → 413 `PAYLOAD_TOO_LARGE`（依赖 Content-Length；chunked 可绕，MVP 接受） |
+| admin JSON body 总体积 | ≤64KB → 413 `PAYLOAD_TOO_LARGE`；chunked 缺口已闭合——由全局 JSON 闸（security-hardening R4）以 Content-Length + 流式计数两段判定，admin 面自身 8KB（recommend-slots）等业务闸维持原判据 |
 
 ### Requirement: R7 RAG 索引管道
 

@@ -272,7 +272,8 @@ PUT 成功返回 200 `{value}`；DELETE 成功返回 204 空体，且对"本来�
 系统 SHALL 在 `SecurityConfig.PERMIT_ALL_GET` 显式登记 `/api/v1/articles/*/comments` 与
 `/api/v1/article-comments/*/replies`（Ant 语义匹配不到多尾段，漏登记即游客 401）；写侧
 （POST 评论、DELETE 评论、投票、收藏）SHALL NOT 出现在任何匿名清单内。
-系统 SHALL 使用三把**独立**限流桶，键为登录态 `u:<sub>`、游客 `ip:<X-Forwarded-For 首段>`：
+系统 SHALL 使用三把**独立**限流桶，键为登录态 `u:<sub>`、游客 `ip:<连接源地址>`
+（由容器 RemoteIpValve/TRUSTED_PROXIES 判定；业务层取址收口见 security-hardening R2 另案）：
 `article-read`（120/分，覆盖列表、详情、评论列表、回复列表四条公开读）、
 `article-comment`（10/分，覆盖 POST 评论与 DELETE 评论）、
 `article-engagement`（60/分，覆盖 vote PUT/DELETE、favorite POST/DELETE、engagement GET）。
@@ -300,8 +301,9 @@ PUT 成功返回 200 `{value}`；DELETE 成功返回 204 空体，且对"本来�
 - **THEN** 文章评论仍 201（两资源不共用桶，拒共桶判例同 `add-todo-list`）
 
 #### Scenario: S8.6 键维度区分
-- **WHEN** 游客 A 与游客 B（不同 `X-Forwarded-For`）各自打读桶；登录用户 U 打满 `u:U`
+- **WHEN** 游客 A 与游客 B（不同**连接源地址**）各自打读桶；登录用户 U 打满 `u:U`
 - **THEN** A 打满不影响 B；游客打满不影响 U（键规则 `ip:` 与 `u:` 互不影响）
+
 ### Requirement: R9 发帖 AI 写作辅助（生成标题 / 推荐标签 / 润色），建议不落库、人必须在环
 
 系统 SHALL 提供 `POST /api/v1/ai/assist` 为文章写作提供四类建议，`kind ∈ {title, tags, polish, summary}`，
@@ -385,3 +387,22 @@ SHALL NOT 约束组件内部实现与视觉样式。
 #### Scenario: S10.4 提示只提示，不代作者改一个字
 - **WHEN** 提示层给出 4 条提示（含 `shortBody`、`placeholder`）
 - **THEN** 所有表单字段 state 与提示出现前逐字段相等；SHALL NOT 因提示而自动调用任何 kind 的生成、自动裁剪正文、自动删除标签或自动提交；每条提示 SHALL 是文案键（渲染走 copy 字典），SHALL NOT 内嵌作者正文片段
+
+### Requirement: R11 coverImage scheme 白名单与写身码点长度口径
+
+写体 `coverImage` 非空时 SHALL 以 `https://` 开头（判据与 `avatarUrl` 同源），违例 400
+`VALIDATION_FAILED`（`field=coverImage`）；空串/缺省允许（现状语义不变）。
+`title`/`content`/`coverImage` 的长度校验 SHALL 按 Unicode 码点计数（与全仓其余长度判据同口径，
+MySQL utf8mb4 `VARCHAR(n)` 按码点计量），SHALL NOT 按 UTF-16 code unit 计数。
+
+#### Scenario: S11.1 非 https scheme 拒绝
+- **WHEN** 发帖/改帖 body 含 `"coverImage":"javascript:alert(1)"` 或 `"data:text/html,…"`
+- **THEN** 400 `VALIDATION_FAILED`（`field=coverImage`），零落库
+
+#### Scenario: S11.2 https 与缺省通过
+- **WHEN** `coverImage` 为 `https://` 前缀且 ≤ 长度上限，或缺省/空串
+- **THEN** 写侧行为与既有一致（201/200，DTO 形状不变）
+
+#### Scenario: S11.3 增补平面字符按码点计数
+- **WHEN** title 由恰好等于上限数量的 emoji（每枚 2 个 UTF-16 code unit）组成
+- **THEN** 通过长度校验（码点计数=上限）；再多一枚才 400——旧口径（UTF-16）会整串误拒
