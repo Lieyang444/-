@@ -23,15 +23,17 @@ public final class Paging {
     public static final int DEFAULT_PAGE = 1;
     public static final int DEFAULT_PAGE_SIZE = 20;
     public static final int MAX_PAGE_SIZE = 50;
+    /** 全局页上界（R6 S6.1）：deep-offset 是廉价的 DB DoS，且 int 乘法在 2^31 附近会溢出成负 offset。 */
+    public static final int MAX_PAGE = 10_000;
 
     private Paging() {
     }
 
     public record Window(int page, int size) {
 
-        /** 原生 SQL 的 OFFSET；JPA 侧用 {@code page - 1}。 */
-        public int offset() {
-            return (page - 1) * size;
+        /** 原生 SQL 的 OFFSET；以 long 计算，值有界 ≤ 999,900，绝不出现 int 溢出负偏移。 */
+        public long offset() {
+            return (long) (page - 1) * size;
         }
     }
 
@@ -47,6 +49,9 @@ public final class Paging {
         List<FieldError> errors = new ArrayList<>();
         int page = intParam(pageRaw, DEFAULT_PAGE, "page", errors);
         int size = intParam(sizeRaw, DEFAULT_PAGE_SIZE, "size", errors);
+        if (page > MAX_PAGE) {
+            errors.add(new FieldError("page", "Must be " + MAX_PAGE + " or less."));
+        }
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need attention.", errors);
         }

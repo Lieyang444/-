@@ -49,4 +49,25 @@ class PagingTest {
                 .isInstanceOfSatisfying(ApiException.class, e ->
                         assertThat(e.fieldErrors()).extracting(ApiException.FieldError::field).containsExactly("page"));
     }
+
+    @Test
+    @DisplayName("R6 S6.1/S6.2 全局页上界：10001、int 最大值与溢出值都 400 VALIDATION_FAILED(field=page)")
+    void globalPageCeilingRejectsOverflow() {
+        assertThat(Paging.MAX_PAGE).isEqualTo(10_000);
+        for (String raw : new String[]{"10001", "2147483647", "2147483648"}) {
+            assertThatThrownBy(() -> Paging.of(raw, "100", 100))
+                    .as("page=" + raw + " 必须被挡在 SQL 之前")
+                    .isInstanceOfSatisfying(ApiException.class, e -> {
+                        assertThat(e.code()).isEqualTo("VALIDATION_FAILED");
+                        assertThat(e.fieldErrors()).extracting(ApiException.FieldError::field).contains("page");
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("R6 S6.3 上界内正常：page=10000/size=100 ⇒ long offset=999900，无 int 溢出")
+    void maxPageOffsetIsLongAndExact() {
+        Paging.Window w = Paging.of("10000", "100", 100);
+        assertThat(w.offset()).isEqualTo(999_900L);
+    }
 }

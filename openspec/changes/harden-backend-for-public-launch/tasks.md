@@ -111,8 +111,16 @@
   `@TestPropertySource(SPRINGDOC_ENABLED=false)` 的占位符覆盖，`OpenApiDisabledTest.s4_1` 变红（200≠404）；
   改钉占位符键本身 `SPRINGDOC_ENABLED: true` 后三者全绿（**17/17**），S4.1/S4.2 断言一字未改。
   全量 `mvn -B test` ⇒ **Tests run: 675, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
-- [ ] 2.2 分页全局上界（M-5）：`Paging` MAX_PAGE=10_000 + offset long 化（调用点随迁）。
-  RED：Paging 单测（10_001/2^31-1 ⇒ 越界拒绝、无负 offset）+ 一条列表端点 400 形状冒烟。实录：
+- [x] 2.2 分页全局上界（M-5）：`Paging` MAX_PAGE=10_000 + offset long 化（调用点随迁）。
+  RED：Paging 单测（10_001/2^31-1 ⇒ 越界拒绝、无负 offset）+ 一条列表端点 400 形状冒烟。
+  实录（2026-12-30）：RED=编译红（`Paging.MAX_PAGE` 未定义）。GREEN：`Paging.MAX_PAGE=10_000`、
+  `Window.offset()` 改 `(long)(page-1)*size`（9 处 `.offset()` 调用点随迁、零改签名）、越界
+  `page>MAX_PAGE` → 400 `VALIDATION_FAILED(field=page)`；同轮把 `GuidesService.parseOffset`
+  的 nameEn offset 轨收上界并把 SQL OFFSET 算成 long（§0.1 预登记的另一套自算 offset）。
+  新增 `PagingCeilingTest` 三端点冒烟（posts page=10001 / attractions?sort=nameEn&page=2147483647 /
+  posts?page=10000 仍 200）；首跑末条误断响应键 `items`（实为 `data.list`，读 PostsFeedResponse 后修断言）。
+  定向 `PagingTest` 5 例 + `PagingCeilingTest` 3 例 = **8/8 绿**；
+  全量 `mvn -B test` ⇒ **Tests run: 680, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过。
 - [ ] 2.3 图片解码维度预算（M-6）：头部判定边 ≤10,000、总像素 ≤40M ⇒ 413 `IMAGE_TOO_LARGE`。
   RED：手拼 IHDR=10001×10001 的 PNG ⇒ 413 且零落库；正常小图回归。实录：
 - [ ] 2.4 coverImage / coverUrl scheme 白名单（M-7）：PostService `coverImage` 与 admin `coverUrl` 钉 `^https://`。

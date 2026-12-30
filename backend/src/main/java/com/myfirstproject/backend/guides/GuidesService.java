@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.common.ApiException;
 import com.myfirstproject.backend.common.CursorService;
+import com.myfirstproject.backend.common.Paging;
 import com.myfirstproject.backend.common.RateLimitedException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
@@ -201,7 +202,7 @@ public class GuidesService {
         List<Object> args = new ArrayList<>();
         appendFilters(sql, args, cityOrNull, tagId);
         sql.append(" ORDER BY a.nameEn ASC, g.id ASC LIMIT ").append(w.size())
-                .append(" OFFSET ").append((w.page() - 1) * w.size());
+                .append(" OFFSET ").append((long) (w.page() - 1) * w.size());
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
 
         List<Object> items = new ArrayList<>();
@@ -257,6 +258,9 @@ public class GuidesService {
         List<ApiException.FieldError> errors = new ArrayList<>();
         int page = intParam(pageRaw, 1, "page", errors);
         int size = intParam(sizeRaw, PAGE_SIZE, "size", errors);
+        if (page > Paging.MAX_PAGE) {
+            errors.add(new ApiException.FieldError("page", "Must be " + Paging.MAX_PAGE + " or less."));
+        }
         if (sizeRaw != null && !sizeRaw.isBlank() && (size < 1 || size > PAGE_SIZE)) {
             errors.add(new ApiException.FieldError("size", "Must be between 1 and " + PAGE_SIZE + "."));
             size = PAGE_SIZE;
