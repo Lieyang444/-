@@ -103,6 +103,36 @@ class SearchServiceProjectionTest extends AbstractIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM ai_query_log")).isEqualTo(logBefore);
     }
 
+    @Test
+    @DisplayName("L-6/R9 S9.1 文章转 draft 后即时不可搜，不依赖 outbox 异步删索引；公开项不受影响")
+    void excludesNonPublicArticleImmediately() {
+        LocalDateTime now = LocalDateTime.now();
+        String authorId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO users (id, email, passwordHash, status, createdAt, updatedAt)"
+                + " VALUES (?, ?, 'x', 'active', ?, ?)",
+                authorId, "search-r9-" + authorId + "@x.com", now, now);
+        String liveId = UUID.randomUUID().toString();
+        String hiddenId = UUID.randomUUID().toString();
+        for (String id : List.of(liveId, hiddenId)) {
+            jdbc.update("INSERT INTO articles (id, authorId, title, content, status, createdAt, updatedAt)"
+                    + " VALUES (?, ?, ?, 'body', 'published', ?, ?)",
+                    id, authorId, "R9Title", now, now);
+            seedChunk("article", id, "下架即时校验词", "[0.0,1.0]", 1);
+        }
+
+        assertThat(searchService.search("下架即时校验词"))
+                .extracting(item -> item.get("sourceId"))
+                .containsExactlyInAnyOrder(liveId, hiddenId);
+
+        jdbc.update("UPDATE articles SET status = 'draft' WHERE id = ?", hiddenId);
+        assertThat(searchService.search("下架即时校验词"))
+                .extracting(item -> item.get("sourceId"))
+                .containsExactly(liveId);
+
+        jdbc.update("UPDATE articles SET status = 'draft' WHERE id = ?", liveId);
+        assertThat(searchService.search("下架即时校验词")).isEmpty();
+    }
+
     private int count(String sql) {
         Integer value = jdbc.queryForObject(sql, Integer.class);
         return value == null ? 0 : value;

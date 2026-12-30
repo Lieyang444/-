@@ -2,10 +2,12 @@ package com.myfirstproject.backend.search;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.myfirstproject.backend.qa.RagSearchService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,7 +70,7 @@ public class SearchService {
      * 全程只读——不调 {@code GuidesService.detail}/{@code card}，零 PV、零落库（R5）。
      */
     public List<Map<String, Object>> search(String query) {
-        List<Candidate> docs = rankedDocuments(query);
+        List<Candidate> docs = visibleDocuments(rankedDocuments(query));
         if (docs.isEmpty()) {
             return List.of();
         }
@@ -91,6 +93,28 @@ public class SearchService {
             items.add(item);
         }
         return items;
+    }
+
+    /**
+     * R9：融合去重后、投影前，用一条有界 IN（≤ {@link #MAX_RESULTS}）复核候选文章当前状态，
+     * 仅留 {@code published}——不依赖 outbox 对索引的异步 DELETE 最终一致窗口。
+     */
+    private List<Candidate> visibleDocuments(List<Candidate> docs) {
+        List<String> articleIds = docs.stream()
+                .filter(d -> "article".equals(d.sourceType()))
+                .map(Candidate::sourceId)
+                .distinct()
+                .toList();
+        if (articleIds.isEmpty()) {
+            return docs;
+        }
+        String ph = String.join(",", java.util.Collections.nCopies(articleIds.size(), "?"));
+        Set<String> published = new HashSet<>(jdbc.queryForList(
+                "SELECT id FROM articles WHERE status = 'published' AND id IN (" + ph + ")",
+                String.class, articleIds.toArray()));
+        return docs.stream()
+                .filter(d -> !"article".equals(d.sourceType()) || published.contains(d.sourceId()))
+                .toList();
     }
 
     /** 逐类批量取标题与对外定位符；键含 sourceType，避免跨类同 id 串卡。 */

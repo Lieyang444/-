@@ -181,7 +181,11 @@
   - GREEN：`CommentService.listReplies` 先钉 `PostAccessGate.isUuidShape` + `comments.existsById`，
     否则 404 `COMMENT_NOT_FOUND`（与 articles R3 对齐）；软删父体 `existsById` 仍真 ⇒ 回复照常可读（S8.4 不回退）。
     定向 `CommentTest` 10/10 绿。
-- [ ] 3.6 搜索排除非公开（L-6；融合后有界复核，IN ≤ 融合上限）。实录：
+- [x] 3.6 搜索排除非公开（L-6；融合后有界复核，IN ≤ 融合上限）。
+  - RED：`SearchServiceProjectionTest#excludesNonPublicArticleImmediately` 文章转 `draft` 后仍被搜到。
+  - GREEN：`SearchService.visibleDocuments` 在 `rankedDocuments`（≤10）之后、投影之前用一条有界
+    `SELECT id FROM articles WHERE status='published' AND id IN (…)` 复核文章可见性（与
+    `ArticleAccessGate` 同判据）；其余类型与形状不变。定向 search 相关 4 类 **12/12 绿**。
 - [ ] 3.7 BodyFields 钉 StreamReadConstraints（L-7；深嵌套 ⇒ 400 不 500）。实录：
 
 ## §4 收尾（顺序敏感）
