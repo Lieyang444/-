@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -51,16 +52,33 @@ public class AutoRefreshService {
     /** 历史与账本上"谁干的"——与人工面 {@code operator:<sub>} 一眼可分（D5）。 */
     static final String ACTOR = "auto:refresh";
 
+    /** 预算门（D4）属性名。每请求现读 {@code Environment}，判例同 {@code app.admin.user-ids}。 */
+    static final String BUDGET_PER_ATTRACTION = "app.auto-refresh.budget.per-attraction-fields";
+    static final String BUDGET_GLOBAL = "app.auto-refresh.budget.global-fields";
+    /**
+     * 临时默认＝<b>结构上界</b>，不是经验值：单景点一轮至多改完白名单这 4 个字段，一轮至多 20 席
+     * （{@code docs/collect/README.md:86} 一期上限）× 4。所以现在它只拦"形状失控"（同一景点重复出现、
+     * ids 里塞了别的轮的候选），不假装已经定过阈值。U2 的经验数值由 tasks §6.2 实测后写回，
+     * 届期改的是配置默认值，不是这段代码。
+     */
+    static final int DEFAULT_BUDGET_PER_ATTRACTION = AUTO_FIELDS.size();
+    static final int DEFAULT_BUDGET_GLOBAL = 20 * AUTO_FIELDS.size();
+
     private static final ObjectMapper OM = JsonMapper.builder().build();
 
     private final JdbcTemplate jdbc;
     private final FactsService facts;
     private final AttractionFieldHistory history;
+    private final AttractionRefreshRunLog runs;
+    private final Environment env;
 
-    public AutoRefreshService(JdbcTemplate jdbc, FactsService facts, AttractionFieldHistory history) {
+    public AutoRefreshService(JdbcTemplate jdbc, FactsService facts, AttractionFieldHistory history,
+            AttractionRefreshRunLog runs, Environment env) {
         this.jdbc = jdbc;
         this.facts = facts;
         this.history = history;
+        this.runs = runs;
+        this.env = env;
     }
 
     /** 一条候选的处置计划：改哪几个字段、每个字段的改前/改后 canonical 值。 */
@@ -86,6 +104,7 @@ public class AutoRefreshService {
             applied += p.apply().size();
             skipped += p.skipped().size();
         }
+        requireWithinBudget(runId, plans);   // 越界 ⇒ 这里就抛，下面一行都还没写过
 
         for (Plan p : plans) {
             if (p.apply().isEmpty()) {
@@ -97,6 +116,7 @@ public class AutoRefreshService {
                 history.record(p.attractionId(), f, p.prev().get(f), p.next().get(f), p.factId(), runId, ACTOR, at);
             }
         }
+        recordRound(runId, plans);
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("applied", applied);
@@ -104,6 +124,65 @@ public class AutoRefreshService {
         view.put("attractions", (int) plans.stream().filter(p -> !p.apply().isEmpty())
                 .map(Plan::attractionId).distinct().count());
         return view;
+    }
+
+    /**
+     * D4：预算门。放在<b>计划阶段之后、任何写入之前</b>——"整轮零写入"是靠这里根本还没写过东西
+     * 保证的，事务回滚只是第二道保险。数值每请求现读（同 admin 白名单判例），故 §6.2 实测后
+     * 改配置即可收紧，不必重启也不必改代码。
+     */
+    private void requireWithinBudget(String runId, List<Plan> plans) {
+        int perAttraction = env.getProperty(BUDGET_PER_ATTRACTION, Integer.class, DEFAULT_BUDGET_PER_ATTRACTION);
+        int global = env.getProperty(BUDGET_GLOBAL, Integer.class, DEFAULT_BUDGET_GLOBAL);
+        Map<String, Integer> appliedByAttraction = appliedByAttraction(plans);
+        int maxPer = appliedByAttraction.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        int total = appliedByAttraction.values().stream().mapToInt(Integer::intValue).sum();
+
+        String scope = null;
+        int budget = 0;
+        int attempted = 0;
+        if (maxPer > perAttraction) {
+            scope = "perAttraction";
+            budget = perAttraction;
+            attempted = maxPer;
+        } else if (total > global) {
+            scope = "global";
+            budget = global;
+            attempted = total;
+        }
+        if (scope == null) {
+            return;
+        }
+        // 拒写要留账：REQUIRES_NEW，否则这行跟着下面抛出的 409 一起回滚，D8 的"连续拒写次数"永远读到 0
+        LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
+        for (String attractionId : appliedByAttraction.keySet()) {
+            runs.recordRefusal(runId, attractionId, at, "budget-exceeded:" + scope,
+                    runs.previousStreak(runId, attractionId));
+        }
+        throw new ApiException(HttpStatus.CONFLICT, "AUTO_REFRESH_BUDGET_EXCEEDED",
+                "This round would change " + attempted + " field(s); the " + scope + " budget is " + budget + ".")
+                .withData(Map.of("scope", scope, "budget", budget, "attempted", attempted));
+    }
+
+    /** 一轮里同一景点可能带来多条候选（多个来源），轮次表主键是「轮 × 景点」，故先按景点合计。 */
+    private static Map<String, Integer> appliedByAttraction(List<Plan> plans) {
+        Map<String, Integer> byAttraction = new LinkedHashMap<>();
+        for (Plan p : plans) {
+            byAttraction.merge(p.attractionId(), p.apply().size(), Integer::sum);
+        }
+        return byAttraction;
+    }
+
+    /**
+     * D9 的状态源：每轮 × 每景点留一行，零产出也留。streak 数的是「连续几轮<b>没采到</b>」，
+     * 不是「连续几轮没写」——本轮采到了、值一字未变（{@code unchanged}）说明源是活的，SHALL NOT 累加，
+     * 否则一个常年不变的官方源会把好景点判成 {@code stale}。累加只发生在 {@code skipped}（没产出候选，
+     * 由 §4 作业侧补记）；{@code refused} 原样结转，拒写既不是"采到了"也不是"没采到"。
+     */
+    private void recordRound(String runId, List<Plan> plans) {
+        LocalDateTime at = LocalDateTime.now(ZoneOffset.UTC);
+        appliedByAttraction(plans).forEach((attractionId, n) -> runs.record(runId, attractionId, at,
+                n > 0 ? AttractionRefreshRunLog.APPLIED : AttractionRefreshRunLog.UNCHANGED, null, n, 0));
     }
 
     /** 读候选、过 D2 白名单门、逐字段与现值比 canonical。计划阶段不落任何写。 */

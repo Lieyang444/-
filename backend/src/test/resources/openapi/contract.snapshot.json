@@ -765,18 +765,6 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "additionalProperties" : { },
-                  "description" : "JSON 对象。字段形状以对应能力 spec 为准（specs/README 索引）；请求体由业务层校验：未知字段 400 UNKNOWN_FIELD、坏 JSON 400 MALFORMED_JSON。实际响应键集由后端测试（ResponseShapeWhitelistTest）逐端点精确锁定。",
-                  "type" : "object"
-                }
-              }
-            },
-            "description" : "OK"
-          },
           "400" : {
             "content" : {
               "application/json" : {
@@ -806,6 +794,16 @@
               }
             },
             "description" : "写门或授权门：缺 x-bff-client → BFF_CLIENT_REQUIRED；admin 侧 operator 白名单外 → ADMIN_FORBIDDEN。"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "整轮超预算：AUTO_REFRESH_BUDGET_EXCEEDED，data 给 {scope, budget, attempted}（design D4）。整轮零写入，拒写本身记进轮次表。注解只描述不规定，状态码仍由业务代码抛出。"
           },
           "429" : {
             "content" : {

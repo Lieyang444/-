@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.myfirstproject.backend.common.BodyFields;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -58,6 +59,9 @@ public class AdminFactsController {
      * 自动采纳一轮（add-weekly-fact-auto-refresh R15 / §3）。仍走同一道 admin 门与同一套体分诊，
      * 判定序不变：429 → MALFORMED → UNKNOWN_FIELD → 逐条校验。
      */
+    @ApiResponse(responseCode = "409", description = "整轮超预算：AUTO_REFRESH_BUDGET_EXCEEDED，"
+            + "data 给 {scope, budget, attempted}（design D4）。整轮零写入，拒写本身记进轮次表。"
+            + "注解只描述不规定，状态码仍由业务代码抛出。")
     @PostMapping("/auto-accept")
     public Map<String, Object> autoAccept(@RequestBody String raw) {
         return autoRefresh.autoAccept(BodyFields.parse(raw, AUTO_ACCEPT_FIELDS));

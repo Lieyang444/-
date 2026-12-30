@@ -116,6 +116,14 @@ app:
   # 轮换无需重启；默认为空=一切 admin 请求 403（安全默认）。生产经 ADMIN_USER_IDS 注入。
   admin:
     user-ids: ${ADMIN_USER_IDS:}
+  # 自动刷新预算门（add-weekly-fact-auto-refresh D4）：超限整轮 409 AUTO_REFRESH_BUDGET_EXCEEDED 零写入。
+  # 每请求现读（同 app.admin.user-ids 判例），§6.2 实测后收紧只改这里、不改代码也不重启。
+  # 两个默认值是【结构上界】不是经验阈值：单景点一轮至多改完白名单 4 个字段，一轮至多 20 席
+  # （docs/collect/README.md:86 一期上限）× 4 —— 现在它只拦形状失控，U2 的真数值待 §6.2 实测填回。
+  auto-refresh:
+    budget:
+      per-attraction-fields: ${AUTO_REFRESH_MAX_FIELDS_PER_ATTRACTION:4}
+      global-fields: ${AUTO_REFRESH_MAX_FIELDS_TOTAL:80}
   # 景点排行榜缓存 key=spot:ranking:{type}，5 分钟后自动过期（避免太旧）
   ranking:
     redis-enabled: ${RANKING_REDIS_ENABLED:true}
