@@ -132,9 +132,12 @@ JSON 解析与 Argon2（S4.1 匿名超限注册零落库）。Cookie 拒收仍�
 
 - `ResponseShapeWhitelistTest` 补 admin 景点详情端点的精确 KEYS 断言（**测试即交付物**——TDD 例外在 proposal 已声明，
   本任务无实现代码；先跑一遍若已红则暴露真实外泄，绿则钉门）。
-- `BodyFields`：`JsonMapper.builder().streamReadConstraints(StreamReadConstraints.builder()
-  .maxNestingDepth(32).maxStringLength(1_000_000).maxArrayLength(10_000).build())`——数值与 64KB body 闸自洽
-  （64KB 输入物理上进不了 1M 字符串；32 层嵌套够用且掐死深嵌套攻击）。测试：深嵌套 JSON ⇒ 400 而非 500/OOM。
+- `BodyFields`：Jackson 3.1.9 中约束挂在 `JsonFactoryBuilder` 而非 `JsonMapper.Builder`，
+  且 `StreamReadConstraints.Builder` 无 `maxArrayLength`（实测 javap）⇒
+  `JsonMapper.builder(new JsonFactoryBuilder().streamReadConstraints(StreamReadConstraints.builder()
+  .maxNestingDepth(32).maxStringLength(1_000_000).maxNameLength(1_000).build()).build())`——
+  与 64KB body 闸自洽（64KB 输入物理上进不了 1M 字符串；32 层嵌套够用且掐死深嵌套攻击）。
+  测试：深嵌套 100 层（<64KB）JSON ⇒ 400 `MALFORMED_REQUEST` 而非 500/OOM。
 
 ## 偏离与开放问题登记
 

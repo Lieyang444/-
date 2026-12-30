@@ -186,7 +186,13 @@
   - GREEN：`SearchService.visibleDocuments` 在 `rankedDocuments`（≤10）之后、投影之前用一条有界
     `SELECT id FROM articles WHERE status='published' AND id IN (…)` 复核文章可见性（与
     `ArticleAccessGate` 同判据）；其余类型与形状不变。定向 search 相关 4 类 **12/12 绿**。
-- [ ] 3.7 BodyFields 钉 StreamReadConstraints（L-7；深嵌套 ⇒ 400 不 500）。实录：
+- [x] 3.7 BodyFields 钉 StreamReadConstraints（L-7；深嵌套 ⇒ 400 不 500）。
+  - RED：`BodyFieldsTest#rejectsDeeplyNestedJsonAsMalformed` 100 层嵌套（<64KB）原样解析通过。
+  - GREEN：Jackson 3.1.9 约束改挂 `JsonFactoryBuilder`（`JsonMapper.Builder` 无该方法；
+    `StreamReadConstraints.Builder` 无 `maxArrayLength`，改用 `maxNameLength(1_000)` 并记入 design D12 实测偏离）：
+    `maxNestingDepth(32)` + `maxStringLength(1_000_000)` + `maxNameLength(1_000)`，
+    深嵌套抛 `StreamConstraintsException` 被 `parseObject` 收为 400 `MALFORMED_REQUEST`。
+    定向 `BodyFieldsTest` 1/1 绿。
 
 ## §4 收尾（顺序敏感）
 

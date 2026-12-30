@@ -3,6 +3,8 @@ package com.myfirstproject.backend.common;
 import java.util.List;
 import java.util.Set;
 
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonFactoryBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,7 +18,14 @@ import org.springframework.http.HttpStatus;
  */
 public final class BodyFields {
 
-    private static final ObjectMapper OM = JsonMapper.builder().build();
+    /** L-7：与 64KB body 闸自洽的显式解析约束（32 层嵌套够用，掐死深嵌套栈攻击）。 */
+    private static final ObjectMapper OM = JsonMapper.builder(new JsonFactoryBuilder()
+            .streamReadConstraints(StreamReadConstraints.builder()
+                    .maxNestingDepth(32)
+                    .maxStringLength(1_000_000)
+                    .maxNameLength(1_000)
+                    .build())
+            .build()).build();
 
     private BodyFields() {
     }
