@@ -86,11 +86,15 @@ public class CommentService {
     }
 
     /**
-     * R7 回复分页。<b>不</b>校验父体自身是否被软删（S8.4）：父体删了，它的回复仍在，
+     * R7 回复分页。先钉父评论存在性（L-5，与 articles R3 同口径：不存在/非法形状 ⇒ 404 COMMENT_NOT_FOUND），
+     * 但<b>不</b>校验父体自身是否被软删（S8.4）：父体删了，它的回复仍在，
      * 而且这是唯一还能读到那些回复的入口——在这里加门等于把回复一起销毁。
      */
     @Transactional(readOnly = true)
     public CommentResponse.Page listReplies(String parentId, String pageRaw, String sizeRaw) {
+        if (!PostAccessGate.isUuidShape(parentId) || !comments.existsById(parentId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "Comment not found.");
+        }
         Paging.Window window = Paging.of(pageRaw, sizeRaw);
         var result = comments.findByParentCommentIdAndDeletedAtIsNull(
                 parentId, PageRequest.of(window.page() - 1, window.size(), THREAD_ORDER));

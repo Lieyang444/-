@@ -176,7 +176,11 @@
 
   3.1–3.4 合并全量 `mvn -B test` ⇒ **Tests run: 689, Failures: 0, Errors: 0, Skipped: 6** + 覆盖率门过；
   `sh scripts/check.sh` ⇒ `RESULT: PASS`。
-- [ ] 3.5 回复列表父评论存在性 404（L-5；不存在/软删同码 `COMMENT_NOT_FOUND`）。实录：
+- [x] 3.5 回复列表父评论存在性 404（L-5；不存在/软删同码 `COMMENT_NOT_FOUND`）。
+  - RED：`CommentTest#repliesRequireExistingParent` 不存在 UUID / 非法形状父体原返 200 空列表。
+  - GREEN：`CommentService.listReplies` 先钉 `PostAccessGate.isUuidShape` + `comments.existsById`，
+    否则 404 `COMMENT_NOT_FOUND`（与 articles R3 对齐）；软删父体 `existsById` 仍真 ⇒ 回复照常可读（S8.4 不回退）。
+    定向 `CommentTest` 10/10 绿。
 - [ ] 3.6 搜索排除非公开（L-6；融合后有界复核，IN ≤ 融合上限）。实录：
 - [ ] 3.7 BodyFields 钉 StreamReadConstraints（L-7；深嵌套 ⇒ 400 不 500）。实录：
 

@@ -327,4 +327,28 @@ class CommentTest extends AbstractIntegrationTest {
         assertThat(send("GET", "/api/v1/posts/" + postId + "/comments").status()).isEqualTo(200);
         assertThat(send("GET", "/api/v1/comments/" + id + "/replies").status()).isEqualTo(200);
     }
+
+    @Test
+    @DisplayName("L-5 回复列表父评论不存在/非法形状 ⇒ 404 COMMENT_NOT_FOUND；父体软删仍可读回复")
+    void repliesRequireExistingParent() throws Exception {
+        Session s = register("reply-parent-gate@x.com");
+        String postId = insertPost();
+        String parentId = comment(s, postId, "parent");
+        Resp child = post(s, postId, "{\"content\":\"child\",\"parentCommentId\":\"" + parentId + "\"}");
+        assertThat(child.status()).as(child.body()).isEqualTo(201);
+
+        for (String ghost : new String[]{UUID.randomUUID().toString(), "not-a-uuid"}) {
+            Resp res = send("GET", "/api/v1/comments/" + ghost + "/replies");
+            assertThat(res.status()).as(res.body()).isEqualTo(404);
+            assertThat(json(res.body()).path("code").asString()).isEqualTo("COMMENT_NOT_FOUND");
+        }
+
+        // 软删父体后行仍在（S8.4）：回复入口不得把回复一起销毁
+        Resp deleted = send("DELETE", "/api/v1/comments/" + parentId,
+                AUTHORIZATION, "Bearer " + s.accessToken());
+        assertThat(deleted.status()).as(deleted.body()).isEqualTo(204);
+        Resp replies = send("GET", "/api/v1/comments/" + parentId + "/replies");
+        assertThat(replies.status()).as(replies.body()).isEqualTo(200);
+        assertThat(json(replies.body()).path("data").path("list").size()).isEqualTo(1);
+    }
 }
