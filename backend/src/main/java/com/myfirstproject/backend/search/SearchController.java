@@ -8,6 +8,7 @@ import java.util.OptionalLong;
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
 import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.ClientIp;
 import com.myfirstproject.backend.common.RateLimitedException;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -68,12 +69,8 @@ public class SearchController {
         return Map.of("items", searchService.search(query));
     }
 
-    /** 全仓同一 XFF 口径（首元素=客户端 IP，取不到退回 remoteAddr）。 */
+    /** 全仓同一口径：连接源地址（转发头由容器按受信网段判定，R2）。 */
     private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+        return ClientIp.of(req);
     }
 }

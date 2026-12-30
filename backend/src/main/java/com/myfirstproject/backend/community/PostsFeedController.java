@@ -5,6 +5,7 @@ import java.util.OptionalLong;
 
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import com.myfirstproject.backend.common.ClientIp;
 import com.myfirstproject.backend.common.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -56,10 +57,6 @@ public class PostsFeedController {
     }
 
     private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+        return ClientIp.of(req);
     }
 }

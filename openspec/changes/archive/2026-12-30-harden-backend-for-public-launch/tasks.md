@@ -50,19 +50,25 @@
     守卫进主上下文后的全量复跑：`mvn -B test` ⇒ **Tests run: 669, Failures: 0, Errors: 0, Skipped: 6** +
     `All coverage checks have been met`（豁免面覆盖到位：全仓只有 `support/AbstractIntegrationTest` 一处
     `@SpringBootTest`，其余集成测试都继承它 ⇒ 一个 profile 就够）。
-- [ ] 1.2 客户端 IP 口径 + 桶表自净（H-2，M-9 根因）
-  - RED：`ClientIpTest`（假 XFF 不改键）；`SlidingWindowRateLimiter` 单测（窗过后键消失；60k 异键桶数 ≤50k）；
-    既有以 XFF 头分桶的限流测试改用 remoteAddr（测试跟契约走，先改测试见红）。
-  - GREEN：`common/ClientIp`；10 处控制器/闸方法体改委托；桶表 LinkedHashMap+removeEldestEntry+空队删键；
-    articles R8 delta 措辞落地；`grep -i x-forwarded-for src/main` 归零贴实录。
-  - 实录（2026-12-30）：**用户指令「1.2 先忽略，进行下一步」**——已完成的部分实现（`common/ClientIp`、
-    10 处委托中的 9 处、`ClientIpTest`、`SlidingWindowRateLimiterTest`，后者引用尚未落地的包私有访问器
-    故当前不可编译）未提交、未丢弃，`git stash push -u` 完整存于 `stash@{0}`
-    （`wip: harden-backend-for-public-launch tasks 1.2 (parked at user request)`），恢复用 `git stash pop`。
-    恢复时还需补：第 10 处 `AttractionEngagementController:145`（单行 if 写法脚本未命中）、旧 XFF 注释改写、
-    基线 yml `forward-headers-strategy: native`、桶表自净（`SlidingWindowRateLimiter`）。
-    另注：集成测试基座走 RANDOM_PORT 真 HTTP（不能设 socket remoteAddr），而 8.1 的 native 阀使回环对端
-    转发头仍被采信，故原 5 个 XFF 分桶用例无需改写（是容器在判，不是业务代码在判）。
+- [x] 1.2 客户端 IP 口径 + 桶表自净（H-2，M-9 根因）
+  - RED：`ClientIpTest`（三种转发头均不改键）；`SlidingWindowRateLimiterTest`（窗过后空队连键删、
+    观测陌生键不建桶、60k 异键桶数 ≤50k）——`git stash pop` 恢复后因包私有访问器 `bucketCount`/`tracks`
+    尚未落地先编译红；`SlidingWindowRateLimiterTest` 3 例 + `ClientIpTest` 3 例。
+  - GREEN：`common/ClientIp.of`（唯一取址单源 = `getRemoteAddr()`）；10 处控制器/闸方法体改委托
+    （`AuthController`/`PostsFeedController`/`WaitlistController`/`GuidesController`/`HomeController`/
+    `PostsController`/`ArticleRateLimitGate`/`SearchController`/`AttractionEngagementController`/
+    `SpotRankingController`，stash 实际已含第 10 处）；`application.yml` 基线钉
+    `server.forward-headers-strategy: native`（RemoteIpValve 仅在受信网段改写 remoteAddr，
+    prod 可用 `TRUSTED_PROXIES` 覆盖）；三处旧 XFF 注释改写；`SlidingWindowRateLimiter` 改
+    `LinkedHashMap + removeEldestEntry(50_000) + 空队删键`，`checkLimit` 不再 `computeIfAbsent`。
+    定向 6/6 绿；`grep -rni x-forwarded-for backend/src/main` ⇒ **ZERO HITS**。
+  - 实录（2026-12-30）：先用 `git stash push -u` 暂存半成品并按用户「1.2 先忽略，进行下一步」暂缓；
+    同日用户「继续」后 `git stash pop` 恢复并补完余项（实现、配置、注释、spec 合入）。
+    集成测试基座走 RANDOM_PORT 真 HTTP（不能设 socket remoteAddr），而 native 阀使回环对端
+    转发头仍被采信，故原 5 个 XFF 分桶用例无需改写（是容器在判，不是业务代码在判）——
+    全量 `mvn -B test` **699 / F0 / E0 / skip6** + 覆盖率门过实证零回归。
+    `security-hardening` R2/R3 已合入 `openspec/specs/security-hardening/spec.md`，
+    `articles` R8/S8.6、`specs/README.md`、`error-codes.md` 与审计 §13/头部统计同步（868 条）。
 - [x] 1.3 全局 JSON 请求体闸（H-3）
   - RED：RANDOM_PORT 真实 HTTP（chunked 无法用 MockMvc 造）——register 66KB JSON ⇒ 413 `PAYLOAD_TOO_LARGE`
     且零落库；chunked（无 CL）同 413；正常小 body 与 multipart 上传不受影响（回归用例同文件）。
@@ -232,9 +238,9 @@
     prod `require-bff-client: true`、双新桶注释在位）。⑦ **文档**：design D2/D3/D12 实测偏离、
     1.2 按用户指令暂缓与 stash@{0} 恢复指引均已登记。⑧ **最小改动**：diff 仅含本 change 相关文件，
     无顺手重构或依赖升级。
-  - **遗留偏离（非阻塞，用户已知）**：1.2（R2/R3 clientIp 全量收口与桶表自净）
-    按用户「先忽略，进行下一步」暂缓，9 处 XFF 读头仍在 `src/main`；
-    `security-hardening` delta 的 R2/R3 待恢复 1.2 后方可合入。Q1/Q2 裁决见下方。
+  - **当时遗留（同日已闭环）**：1.2（R2/R3）曾按用户「先忽略，进行下一步」暂缓；
+    用户「继续」后已 `git stash pop` 恢复并全量落地（见上方 tasks 1.2 实录，
+    `security-hardening` R2/R3 同步合入事实源，审计 868 条 / 2387 锚点 0 缺 0 越界）。Q1/Q2 裁决见下方。
 - [x] 4.5 验收后（用户确认才动）：合入 7 份 delta（MODIFIED 整块替换、ADDED 追加、delta 节头不带入）；
   `openspec/specs/README.md` 能力表新增 security-hardening 行并换 articles/qa/community/search/guides/bff 行；
   `docs/spec-coverage-audit.md` 逐能力补节/改行（新能力入册 §13，`quality-gates` 仍留另案）+ 头部统计 +

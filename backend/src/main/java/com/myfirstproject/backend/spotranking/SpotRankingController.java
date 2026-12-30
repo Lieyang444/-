@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.ClientIp;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -52,10 +53,6 @@ public class SpotRankingController {
     }
 
     private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+        return ClientIp.of(req);
     }
 }

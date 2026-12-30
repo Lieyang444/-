@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import com.myfirstproject.backend.auth.AuthContext;
 import com.myfirstproject.backend.auth.SlidingWindowRateLimiter;
+import com.myfirstproject.backend.common.ClientIp;
 import com.myfirstproject.backend.common.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -41,10 +42,6 @@ final class ArticleRateLimitGate {
     }
 
     private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+        return ClientIp.of(req);
     }
 }

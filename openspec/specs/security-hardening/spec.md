@@ -1,11 +1,11 @@
 # Capability: security-hardening — 公网上线前后端安全加固（已生效行为）
 
-> 合流自 archive/2026-12-30-harden-backend-for-public-launch（R1、R4–R8；零迁移零新增顶层错误码）。
-> 本能力只描述**已经生效**的行为。delta 原拟的 **R2 连接源地址业务层收口**与 **R3 限流桶表自净**
-> 对应用 tasks 1.2，按用户「先忽略，进行下一步」指令暂缓（半成品保留在 stash@{0}），
-> **未合入本事实源**：当前 9 处 XFF 读头仍在 `src/main`，`SlidingWindowRateLimiter` 桶表尚无自净。
-> 恢复 1.2 后须另行合入 R2/R3 并更新本段。
-> 测试锚点：backend `config/ProdConfigGuardTest`（7）、`config/MaxBodyFilterTest`（3）、
+> 合流自 archive/2026-12-30-harden-backend-for-public-launch（R1–R8；零迁移零新增顶层错误码）。
+> 本能力只描述**已经生效**的行为。R2/R3 原随 tasks 1.2 暂缓，2026-12-30 用户「继续」后已恢复实现
+> 并合入本事实源（`common/ClientIp` 单源、10 处委托、`forward-headers-strategy: native`、
+> `SlidingWindowRateLimiter` 桶表自净）；`grep -i x-forwarded-for backend/src/main` 归零。
+> 测试锚点：backend `config/ProdConfigGuardTest`（7）、`common/ClientIpTest`（3）+
+> `auth/SlidingWindowRateLimiterTest`（3）、`config/MaxBodyFilterTest`（3）、
 > `auth/LoginBudgetTest`（2）+`auth/LoginGlobalBudgetTest`（1）、`common/PagingTest`（5）+
 > `common/PagingCeilingTest`（3）、`qa/ChatImageTest`（12）中的两枚维度炸弹与 `qa/ChatImageTtlTest`（1）、
 > `common/LogRedactorTest`（2）；契约面 `error-codes.md` 三行同步，OpenAPI 413 可达面 35 处申报。
@@ -38,6 +38,35 @@
 #### Scenario: S1.4 prod 形态缺 env 先于守卫即失败
 - **WHEN** 以 `prod` profile 启动且未设 `DB_PASSWORD` 环境变量
 - **THEN** 占位符 `${DB_PASSWORD}` 解析失败 ⇒ 启动失败（无静默回退值）
+
+### Requirement: R2 限流与风控的客户端键 SHALL 只取连接源地址
+
+系统 SHALL 经唯一 helper `common/ClientIp.of(request)` 取客户端地址（= `getRemoteAddr()`），
+SHALL NOT 在业务代码中解析 `X-Forwarded-For` 或任何转发头；转发地址的采信 SHALL 整体委托容器
+（基线 `forward-headers-strategy: native`，Tomcat `RemoteIpValve` 仅在 socket 对端落入受信网段
+——默认回环+RFC1918，`TRUSTED_PROXIES` 可在 prod 覆盖——时才改写 remoteAddr；文档化的同机 BFF 拓扑据此不塌桶）。
+原 10 处复制的 `clientIp()` 私有实现 SHALL 全部改为委托该 helper。
+
+#### Scenario: S2.1 业务层无视转发头
+- **WHEN** 同一连接源每次请求携带不同的 `X-Forwarded-For` 首段打匿名限流面（连接源不受信/未过阀，如 MockMvc 直调）
+- **THEN** 全部落入同一 `ip:` 桶并按预算 429（业务代码不再换头换桶）
+
+#### Scenario: S2.2 十处闸同源
+- **WHEN** 静态检查 `src/main` 内 `x-forwarded-for`（大小写不敏感）
+- **THEN** 零命中；10 个控制器/闸的取址路径均经 `ClientIp.of`
+
+### Requirement: R3 限流桶表自净（防无界增长）
+
+`SlidingWindowRateLimiter` 的桶表 SHALL 满足：窗口过期清理后该键队列已空 ⇒ 删除键；桶总数 SHALL 有上限
+（50,000），超限按插入序逐出最旧键。
+
+#### Scenario: S3.1 窗口过后键消失
+- **WHEN** 某键打满后静置超过窗口时长再触发一次任意检查
+- **THEN** 桶表中该键不复存在（桶数回落）
+
+#### Scenario: S3.2 洪泛异键有界
+- **WHEN** 以 60,000 个互异键各写一次
+- **THEN** 桶表大小 ≤50,000，且逐出的是最早插入的键
 
 ### Requirement: R4 JSON 请求体全局预算
 

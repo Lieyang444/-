@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.myfirstproject.backend.common.ApiException;
+import com.myfirstproject.backend.common.ClientIp;
 import com.myfirstproject.backend.common.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -293,15 +294,11 @@ public class AuthController {
     }
 
     /**
-     * 注册限流的 IP 键：XFF 首值优先，否则直连地址。
-     * 灰带登记：生产拓扑 BFF 与后端同机，BFF 必须转发客户端真实 IP（16F 在 bff.ts 补 X-Forwarded-For），
-     * 否则全站注册流量共享一个桶。
+     * 注册/登录限流的连接源地址键，委托 {@link ClientIp#of}（R2）。
+     * 转发地址由容器 RemoteIpValve 按受信网段采信；生产 BFF 与后端同机拓扑据此不塌桶，
+     * 公网直连者伪造的转发头无效。
      */
     private String clientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return ClientIp.of(request);
     }
 }

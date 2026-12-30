@@ -273,7 +273,7 @@ PUT 成功返回 200 `{value}`；DELETE 成功返回 204 空体，且对"本来�
 `/api/v1/article-comments/*/replies`（Ant 语义匹配不到多尾段，漏登记即游客 401）；写侧
 （POST 评论、DELETE 评论、投票、收藏）SHALL NOT 出现在任何匿名清单内。
 系统 SHALL 使用三把**独立**限流桶，键为登录态 `u:<sub>`、游客 `ip:<连接源地址>`
-（由容器 RemoteIpValve/TRUSTED_PROXIES 判定；业务层取址收口见 security-hardening R2 另案）：
+（由容器 RemoteIpValve/TRUSTED_PROXIES 判定；业务层统一走 `common/ClientIp.of`，见 security-hardening R2）：
 `article-read`（120/分，覆盖列表、详情、评论列表、回复列表四条公开读）、
 `article-comment`（10/分，覆盖 POST 评论与 DELETE 评论）、
 `article-engagement`（60/分，覆盖 vote PUT/DELETE、favorite POST/DELETE、engagement GET）。

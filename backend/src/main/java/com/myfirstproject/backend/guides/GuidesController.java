@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.myfirstproject.backend.auth.AuthContext;
+import com.myfirstproject.backend.common.ClientIp;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,8 +12,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 公开读路由（permitAll，SecurityConfig 已放行 GET）。IP 口径与 BFF 透传约定一致：
- * 入站有 X-Forwarded-For 原样取首值，无则 socket 地址——不发明伪值（account 3.1 同款灰带）。
+ * 公开读路由（permitAll，SecurityConfig 已放行 GET）。匿名 IP 键走
+ * {@code common/ClientIp.of}（连接源地址，转发头由容器按受信网段判定；R2），不发明伪值。
  */
 @RestController
 public class GuidesController {
@@ -61,10 +62,6 @@ public class GuidesController {
     }
 
     private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+        return ClientIp.of(req);
     }
 }

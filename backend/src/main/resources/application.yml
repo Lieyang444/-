@@ -1,5 +1,9 @@
 server:
   port: ${SERVER_PORT:8090}
+  # 转发地址采信整体委托容器（harden-backend-for-public-launch R2）：Tomcat RemoteIpValve 仅在
+  # socket 对端落在受信网段（默认回环 + RFC1918；prod 由 TRUSTED_PROXIES 覆盖）时才改写 remoteAddr。
+  # 业务层一律走 common/ClientIp.of = getRemoteAddr()，不再自拆 XFF（那等于让请求自己挑限流桶）。
+  forward-headers-strategy: native
 
 spring:
   application:
